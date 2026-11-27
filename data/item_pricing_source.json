@@ -1,0 +1,19 @@
+{
+  "entryUrl": "https://tutien2d.online/",
+  "resolvedPageUrl": "https://tutien2d.com/",
+  "bundleUrl": "https://tutien2d.com/src/game.d72f502f81ee.js",
+  "checkedAt": "2026-11-27T01:21:41.614Z",
+  "bundleSha256": "0f4185895dda26b13bed97fedb4715061fde09988c0207bc05601676c06b21df",
+  "priceMapSha256": "333ebf72dddc3e8070561bfb4501b0e109f116d28a4b60db2ad1108ee8e1a28a",
+  "itemCount": 578,
+  "sellableItems": 290,
+  "notSellableItems": 288,
+  "verifiedShopRows": {
+    "Talismans": 9,
+    "Formations": 4,
+    "Food": 3,
+    "PhapBao": 14
+  },
+  "phapBaoDropOnly": true,
+  "note": "sellPrice is NPC resale in Linh Thach per unit. Zero means no NPC resale; it does not create an NPC purchase offer. All final item IDs, type/grade/slot, frontend resale outputs, outfit exclusions and these shop tables were verified against the public bundle."
+}

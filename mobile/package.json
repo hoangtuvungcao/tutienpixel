@@ -1,0 +1,19 @@
+{
+  "name": "tutienpixel-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tu Tiên Pixel Online — Android/iOS (Capacitor)",
+  "scripts": {
+    "sync": "node prepare-www.mjs && cap sync",
+    "android:build": "node prepare-www.mjs && cap sync android && cd android && ./gradlew assembleDebug",
+    "ios:open": "node prepare-www.mjs && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/ios": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

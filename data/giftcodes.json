@@ -1,0 +1,6 @@
+{
+  "_ghiChu": "Danh sách Gift Code (mỗi tài khoản dùng mỗi mã 1 lần). Sửa file này là có hiệu lực ngay, không cần khởi động lại.",
+  "TANTHU": { "stones": 2000, "exp": 500, "items": { "truc_co_dan": 2, "bao_menh_phu": 5, "tu_khi_dan": 5 } },
+  "TUTIEN": { "stones": 5000, "exp": 1000, "items": { "truc_co_dan": 3, "luyen_khi_dan": 5, "pha_canh_dan": 5 } },
+  "VIP2026": { "stones": 10000, "exp": 2500, "items": { "thanh_minh_kiem": 1, "ngung_nguyen_dan": 2, "bao_menh_phu": 10 } }
+}

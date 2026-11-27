@@ -1,0 +1,36 @@
+{
+  "name": "tutienpixel-react-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --host 0.0.0.0",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit",
+    "build:web": "npm run build",
+    "test:security": "node --test tests/security.test.cjs",
+    "build:pc": "npm run build && node ../scripts/package-pc.mjs",
+    "build:mobile": "npm run build && node ../scripts/package-mobile.mjs",
+    "test:packaging": "node --test tests/packaging.test.mjs",
+    "test:bootstrap": "node --test tests/bootstrap.test.cjs",
+    "test:pricing": "node --test tests/item-pricing.test.cjs",
+    "test:market": "node --test tests/market-retry.test.cjs tests/lamlang-retry.test.cjs tests/inventory-retry.test.cjs tests/formation-retry.test.cjs tests/auction-protocol.test.cjs tests/dao-gia-exchange.test.cjs",
+    "test:auction": "node --test tests/auction-protocol.test.cjs",
+    "test:dao-gia": "node --test tests/dao-gia-exchange.test.cjs",
+    "test:activities": "node --test tests/hu-thien-status.test.cjs",
+    "test:admin": "node --test tests/admin.test.cjs",
+    "preview": "vite preview --port 5173"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

@@ -1,0 +1,791 @@
+//! Player market. Listings hold the item in escrow; sold listings hold the
+//! seller's proceeds until claimed. Never credit another online save indirectly.
+use crate::state::{AppState, MarketListing, OnlinePlayer};
+use crate::systems::combat::{
+    add_bag_item, add_stones, bag_item_count, push_player_state, remove_bag_item,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+const TTL_MS: i64 = 172_800_000;
+const MAX_LISTINGS: usize = 10;
+const PAGE_SIZE: usize = 30;
+
+fn fail(why: &str) -> Value {
+    json!({"ok":false,"why":why})
+}
+
+fn available(listing: &MarketListing, now: i64) -> bool {
+    listing.auction.is_none()
+        && !listing.sold
+        && !listing.claimed
+        && listing.created_at.saturating_add(TTL_MS) > now
+}
+
+fn group(def: &Value) -> &'static str {
+    if def.get("slot").and_then(Value::as_str).is_some() {
+        "trang-bi"
+    } else if matches!(
+        def.get("type").and_then(Value::as_str),
+        Some("bi_tich" | "phu_chu")
+    ) {
+        "dao-thuat"
+    } else {
+        "vat-pham"
+    }
+}
+
+fn subgroup(def: &Value) -> &str {
+    if group(def) == "trang-bi" {
+        return def.get("slot").and_then(Value::as_str).unwrap_or("khac");
+    }
+    match def.get("type").and_then(Value::as_str).unwrap_or("") {
+        "dan_duoc" => "dan_duoc",
+        "duoc_lieu" => "duoc_lieu",
+        "hat_giong" => "hat_giong",
+        "nguyen_lieu" => "nguyen_lieu",
+        "nguyen_lieu_ren_khi" => "ren_khi",
+        "thuc_pham" | "thuc_an_linh_thu" => "thuc_pham",
+        "tran_ban" => "tran_ban",
+        "bi_tich" => "bi_tich",
+        "phu_chu" => "phu_chu",
+        _ => "khac",
+    }
+}
+
+pub(super) fn searchable(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ' | 'ắ'
+            | 'ặ' | 'ẳ' | 'ẵ' => 'a',
+            'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' => {
+                'e'
+            }
+            'ì' | 'í' | 'ị' | 'ỉ' | 'ĩ' => 'i',
+            'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ' | 'ớ'
+            | 'ợ' | 'ở' | 'ỡ' => 'o',
+            'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' => {
+                'u'
+            }
+            'ỳ' | 'ý' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
+            'đ' => 'd',
+            _ => c,
+        })
+        .collect()
+}
+
+pub(super) fn tradable(state: &AppState, item: &str) -> Result<(), &'static str> {
+    let def = state
+        .game_data
+        .get("ITEMS")
+        .and_then(|d| d.get(item))
+        .ok_or("Vật phẩm không tồn tại.")?;
+    let kind = def.get("type").and_then(Value::as_str).unwrap_or("");
+    if kind == "tien_te" || kind.contains("nhiem_vu") {
+        return Err("Vật phẩm này không được bày bán.");
+    }
+    // Use the complete hydrated progression-lock catalog and its MO_CHO exceptions.
+    if state.world_data["Market"]["KHOA_TIEN_TRINH"][item].as_bool() == Some(true)
+        && state.world_data["Market"]["MO_CHO"][item].as_bool() != Some(true)
+    {
+        return Err("Vật dẫn đường tu luyện không được bày bán.");
+    }
+    Ok(())
+}
+
+fn listing_packet(listing: &MarketListing, player_id: &str) -> Value {
+    json!({"id":listing.id,"sellerId":listing.seller_id,"sellerName":listing.seller_name,
+        "itemId":listing.item_id,"qty":listing.qty,"price":listing.price,
+        "createdAt":listing.created_at,"expiresAt":listing.created_at.saturating_add(TTL_MS),
+        "hetHan":listing.created_at.saturating_add(TTL_MS),"mine":listing.seller_id==player_id})
+}
+
+fn pending(state: &AppState, player_id: &str, now: i64) -> Option<Value> {
+    let mut stones = 0_i64;
+    let mut items = BTreeMap::<String, u64>::new();
+    for entry in state.market.iter() {
+        let m = entry.value();
+        if m.auction.is_some() || m.seller_id != player_id || m.claimed {
+            continue;
+        }
+        if m.sold {
+            stones = stones.saturating_add(m.price - (m.price / 10).max(1));
+        } else if !available(m, now) {
+            *items.entry(m.item_id.clone()).or_default() += u64::from(m.qty);
+        }
+    }
+    if stones == 0 && items.is_empty() {
+        return None;
+    }
+    Some(
+        json!({"stones":stones,"items":items.into_iter().map(|(id,n)| json!([id,n])).collect::<Vec<_>>()}),
+    )
+}
+
+fn fingerprint(cmd: &str, payload: &Value) -> Value {
+    json!({"cmd":cmd,"itemId":payload.get("itemId"),"qty":payload.get("qty"),
+        "price":payload.get("price"),"listingId":payload.get("listingId")})
+}
+
+/// Caller must hold AppState.market_lock and the player's room write lock.
+pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value) -> Value {
+    let mutating = matches!(
+        cmd,
+        "market.dang" | "market.mua" | "market.rut" | "market.nhan"
+    );
+    if mutating && !state.transaction_storage_ready() {
+        return fail("Giao dịch chợ chưa mở khi dùng PostgreSQL.");
+    }
+    let request = payload
+        .get("requestId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    if request.map(|s| s.len() > 128).unwrap_or(false) {
+        return fail("Mã yêu cầu quá dài.");
+    }
+    if !mutating {
+        return execute(state, p, cmd, payload, AppState::now_ms());
+    }
+    let key = fingerprint(cmd, payload);
+    let transaction = state.transact_market(p, |p| {
+        if let Some(id) = request {
+            if let Some(old) = p
+                .save
+                .get("flags")
+                .and_then(|f| f.get("market_requests"))
+                .and_then(|r| r.get(id))
+            {
+                let result = if old.get("request") == Some(&key) {
+                    old.get("result")
+                        .cloned()
+                        .unwrap_or_else(|| fail("Yêu cầu không hợp lệ."))
+                } else {
+                    fail("Mã yêu cầu đã được sử dụng.")
+                };
+                return (result, false);
+            }
+        }
+        let result = execute(state, p, cmd, payload, AppState::now_ms());
+        if result.get("ok").and_then(Value::as_bool) != Some(true) {
+            return (result, false);
+        }
+        if let Some(id) = request {
+            if !p.save.get("flags").map(Value::is_object).unwrap_or(false) {
+                p.save["flags"] = json!({});
+            }
+            if !p.save["flags"]
+                .get("market_requests")
+                .map(Value::is_object)
+                .unwrap_or(false)
+            {
+                p.save["flags"]["market_requests"] = json!({});
+            }
+            let cache = p.save["flags"]["market_requests"].as_object_mut().unwrap();
+            // Keep bounded response receipts. A post's request-derived listing
+            // ID remains one-use even after a response receipt ages out.
+            if cache.len() >= 128 {
+                if let Some(first) = cache.keys().next().cloned() {
+                    cache.remove(&first);
+                }
+            }
+            cache.insert(id.into(), json!({"request":key,"result":result}));
+        }
+        (result, true)
+    });
+    match transaction {
+        Ok(result) => {
+            if result.get("ok").and_then(Value::as_bool) == Some(true) {
+                push_player_state(p, cmd, None);
+            }
+            result
+        }
+        Err(error) => {
+            tracing::error!(%error, "Cannot durably confirm market request");
+            json!({"ok":false,"retryable":true,"why":"Chưa xác nhận được giao dịch. Vui lòng thử lại cùng mã yêu cầu."})
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::test_support;
+
+    fn player(state: &std::sync::Arc<AppState>) -> OnlinePlayer {
+        let account = state.create_or_get_guest(
+            &format!("market-{}", Uuid::new_v4().simple()),
+            &crate::config::ServerConfig::default(),
+        );
+        let mut player = test_support::player(state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id;
+        player
+    }
+
+    fn post(state: &AppState, seller: &mut OnlinePlayer, request: &str) -> Value {
+        handle(
+            state,
+            seller,
+            "market.dang",
+            &json!({"itemId":"linh_ngu","qty":2,"price":101,"requestId":request}),
+        )
+    }
+
+    #[test]
+    fn escrow_sale_and_claim_are_exactly_once_and_charge_public_fee() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({"linh_ngu":4});
+        seller.save["stones"] = json!(0);
+        let posted = post(&state, &mut seller, "one");
+        assert_eq!(posted["ok"], true);
+        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
+        assert_eq!(post(&state, &mut seller, "one"), posted);
+        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
+        let id = posted["listingId"].as_str().unwrap();
+        let mut buyer = player(&state);
+        buyer.save["bag"] = json!({});
+        buyer.save["stones"] = json!(1000);
+        let request = json!({"listingId":id,"requestId":"buy-one"});
+        let bought = handle(&state, &mut buyer, "market.mua", &request);
+        assert_eq!(bought["ok"], true);
+        assert_eq!(buyer.save["stones"], 899);
+        assert_eq!(bag_item_count(&buyer.save, "linh_ngu"), 2);
+        assert_eq!(handle(&state, &mut buyer, "market.mua", &request), bought);
+        assert_eq!(
+            handle(&state, &mut buyer, "market.mua", &json!({"listingId":id}))["ok"],
+            false
+        );
+        assert_eq!(
+            handle(&state, &mut seller, "market.cuatoi", &json!({}))["cho"]["stones"],
+            91
+        );
+        assert_eq!(
+            handle(&state, &mut seller, "market.nhan", &json!({}))["stones"],
+            91
+        );
+        assert_eq!(seller.save["stones"], 91);
+        assert_eq!(
+            handle(&state, &mut seller, "market.nhan", &json!({}))["ok"],
+            false
+        );
+        assert_eq!(seller.save["stones"], 91);
+    }
+
+    #[test]
+    fn locked_and_impossible_orders_leave_save_and_escrow_unchanged() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":4,"truc_tam":3});
+        p.save["bound"] = json!({"linh_ngu":3});
+        let before = p.save.clone();
+        for request in [
+            json!({"itemId":"linh_ngu","qty":2,"price":100}),
+            json!({"itemId":"linh_ngu","qty":1,"price":0}),
+            json!({"itemId":"linh_ngu","qty":0,"price":100}),
+            json!({"itemId":"truc_tam","qty":1,"price":100}),
+            json!({"itemId":"not_real","qty":1,"price":100}),
+        ] {
+            assert_eq!(handle(&state, &mut p, "market.dang", &request)["ok"], false);
+            assert_eq!(p.save, before);
+            assert!(state.market.is_empty());
+        }
+    }
+
+    #[test]
+    fn expired_items_and_withdrawal_return_only_to_the_seller_once() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":4});
+        let first = post(&state, &mut p, "first");
+        let id = first["listingId"].as_str().unwrap();
+        assert_eq!(
+            handle(&state, &mut p, "market.mua", &json!({"listingId":id}))["ok"],
+            false
+        );
+        state.market.get_mut(id).unwrap().created_at = AppState::now_ms() - TTL_MS - 1;
+        let own = handle(&state, &mut p, "market.cuatoi", &json!({}));
+        assert_eq!(own["hang"], json!([]));
+        assert_eq!(own["cho"]["items"], json!([["linh_ngu", 2]]));
+        assert_eq!(
+            handle(&state, &mut p, "market.nhan", &json!({}))["ok"],
+            true
+        );
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 4);
+        assert_eq!(
+            handle(&state, &mut p, "market.nhan", &json!({}))["ok"],
+            false
+        );
+        let second = post(&state, &mut p, "second");
+        let id = second["listingId"].as_str().unwrap();
+        let mut other = player(&state);
+        assert_eq!(
+            handle(&state, &mut other, "market.rut", &json!({"listingId":id}))["ok"],
+            false
+        );
+        assert_eq!(
+            handle(&state, &mut p, "market.rut", &json!({"listingId":id}))["ok"],
+            true
+        );
+        assert_eq!(
+            handle(&state, &mut p, "market.rut", &json!({"listingId":id}))["ok"],
+            false
+        );
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 4);
+    }
+
+    #[test]
+    fn market_filters_and_search_return_the_ui_contract() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":4});
+        post(&state, &mut p, "filter");
+        let found = handle(
+            &state,
+            &mut p,
+            "market.xem",
+            &json!({"nhom":"vat-pham","tim":"LINH NGU","phu":"duoc_lieu"}),
+        );
+        assert_eq!(found["hang"].as_array().unwrap().len(), 1);
+        assert_eq!(found["dem"]["duoc_lieu"], 1);
+        assert_eq!(found["dangTreo"], 1);
+        assert_eq!(found["soTrang"], 1);
+        assert_eq!(found["hang"][0]["mine"], true);
+        assert_eq!(
+            handle(&state, &mut p, "market.xem", &json!({"nhom":"trang-bi"}))["hang"],
+            json!([])
+        );
+        assert_eq!(
+            handle(
+                &state,
+                &mut p,
+                "market.dang",
+                &json!({"itemId":"linh_ngu","qty":1,"price":100,"requestId":"filter"})
+            )["ok"],
+            false
+        );
+    }
+
+    #[test]
+    fn listing_consumes_only_unbound_copies_and_old_request_cannot_post_twice() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":5});
+        p.save["bound"] = json!({"linh_ngu":3});
+        let first = post(&state, &mut p, "unbound");
+        assert_eq!(first["ok"], true);
+        assert_eq!(p.save["bound"]["linh_ngu"], 3);
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 3);
+        handle(
+            &state,
+            &mut p,
+            "market.rut",
+            &json!({"listingId":first["listingId"]}),
+        );
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
+        assert_eq!(p.save["bound"]["linh_ngu"], 3);
+        p.save["flags"]["market_requests"] = json!({});
+        assert_eq!(post(&state, &mut p, "unbound")["ok"], false);
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
+    }
+
+    #[test]
+    fn ordinary_reload_retains_escrow_and_claim_tombstones() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({"linh_ngu":2});
+        let posted = post(&state, &mut seller, "reload");
+        let id = posted["listingId"].as_str().unwrap();
+        let saved = std::fs::read_to_string(state.data_dir.join("market.json")).unwrap();
+        let listings: Vec<MarketListing> = serde_json::from_str(&saved).unwrap();
+        assert_eq!(listings.len(), 1);
+        assert!(!listings[0].claimed);
+        let restored = test_support::state();
+        let account = state.accounts.get(&seller.user_id).unwrap().value().clone();
+        restored.accounts.insert(account.user_id.clone(), account);
+        for listing in listings {
+            restored.market.insert(listing.id.clone(), listing);
+        }
+        assert_eq!(
+            handle(
+                &restored,
+                &mut seller,
+                "market.rut",
+                &json!({"listingId":id})
+            )["ok"],
+            true
+        );
+        let saved = std::fs::read_to_string(restored.data_dir.join("market.json")).unwrap();
+        let listings: Vec<MarketListing> = serde_json::from_str(&saved).unwrap();
+        assert!(listings[0].claimed);
+        assert_eq!(
+            handle(
+                &restored,
+                &mut seller,
+                "market.rut",
+                &json!({"listingId":id})
+            )["ok"],
+            false
+        );
+    }
+
+    #[test]
+    fn cached_market_retry_waits_for_blocked_materialization_without_double_debit() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({"linh_ngu":4});
+        let market_path = state.data_dir.join("market.json");
+        let journal_path = state.data_dir.join("market_transaction.json");
+        std::fs::create_dir(&market_path).unwrap();
+
+        let posted = post(&state, &mut seller, "blocked-materialization");
+        assert_eq!(posted["ok"], true);
+        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
+        assert_eq!(state.market.len(), 1);
+        assert!(journal_path.is_file());
+
+        let blocked = post(&state, &mut seller, "blocked-materialization");
+        assert_eq!(blocked["ok"], false);
+        assert_eq!(blocked["retryable"], true);
+        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
+        assert_eq!(state.market.len(), 1);
+        assert!(journal_path.is_file());
+
+        std::fs::remove_dir(&market_path).unwrap();
+        assert_eq!(post(&state, &mut seller, "blocked-materialization"), posted);
+        assert!(!journal_path.exists());
+        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
+        assert_eq!(state.market.len(), 1);
+
+        let accounts: Vec<crate::state::AccountRecord> = serde_json::from_str(
+            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
+        )
+        .unwrap();
+        let account = accounts
+            .iter()
+            .find(|account| account.user_id == seller.user_id)
+            .unwrap();
+        assert_eq!(bag_item_count(&account.save, "linh_ngu"), 2);
+        let listings: Vec<MarketListing> =
+            serde_json::from_str(&std::fs::read_to_string(&market_path).unwrap()).unwrap();
+        assert_eq!(listings.len(), 1);
+        assert_eq!(listings[0].id, posted["listingId"].as_str().unwrap());
+        assert_eq!(listings[0].qty, 2);
+    }
+
+    #[tokio::test]
+    async fn competing_buyers_in_different_rooms_cannot_buy_the_same_escrow() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({"linh_ngu":2});
+        let posted = post(&state, &mut seller, "race");
+        let id = posted["listingId"].as_str().unwrap();
+        let a = state.get_or_create_room("thanh_truc_lam", 1);
+        let b = state.get_or_create_room("tan_vien", 1);
+        for (room, name) in [(&a, "buyer-a"), (&b, "buyer-b")] {
+            let mut p = player(&state);
+            p.id = name.into();
+            p.save["bag"] = json!({});
+            p.save["stones"] = json!(1000);
+            room.write().await.players.insert(name.into(), p);
+        }
+        let payload = json!({"listingId":id});
+        let (x, y) = tokio::join!(
+            super::super::handle_social_cmd(&state, &a, "buyer-a", "market.mua", &payload),
+            super::super::handle_social_cmd(&state, &b, "buyer-b", "market.mua", &payload)
+        );
+        let wins = [x.unwrap(), y.unwrap()]
+            .into_iter()
+            .filter(|r| r["ok"] == true)
+            .count();
+        assert_eq!(wins, 1);
+        let aa = a.read().await;
+        let bb = b.read().await;
+        assert_eq!(
+            bag_item_count(&aa.players["buyer-a"].save, "linh_ngu")
+                + bag_item_count(&bb.players["buyer-b"].save, "linh_ngu"),
+            2
+        );
+    }
+}
+
+fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, now: i64) -> Value {
+    match cmd {
+        "market.xem" | "market.cuatoi" => {
+            let mine = cmd == "market.cuatoi";
+            let selected_group = payload.get("nhom").and_then(Value::as_str).unwrap_or("");
+            if !selected_group.is_empty()
+                && !["trang-bi", "vat-pham", "dao-thuat"].contains(&selected_group)
+            {
+                return fail("Nhóm vật phẩm không hợp lệ.");
+            }
+            let query = searchable(
+                payload
+                    .get("tim")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim(),
+            );
+            if query.chars().count() > 40 {
+                return fail("Từ khoá quá dài.");
+            }
+            let sub = payload.get("phu").and_then(Value::as_str).unwrap_or("");
+            let mut counts = BTreeMap::<String, usize>::new();
+            let mut listings = Vec::new();
+            let mut own_count = 0;
+            for entry in state.market.iter() {
+                let m = entry.value();
+                if !available(m, now) {
+                    continue;
+                }
+                if m.seller_id == p.id {
+                    own_count += 1;
+                }
+                if mine && m.seller_id != p.id {
+                    continue;
+                }
+                let Some(def) = state.game_data.get("ITEMS").and_then(|i| i.get(&m.item_id)) else {
+                    continue;
+                };
+                if !mine && !selected_group.is_empty() && group(def) != selected_group {
+                    continue;
+                }
+                let name = def
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&m.item_id);
+                if !query.is_empty()
+                    && !searchable(name).contains(&query)
+                    && !searchable(&m.item_id).contains(&query)
+                {
+                    continue;
+                }
+                *counts.entry("tatca".into()).or_default() += 1;
+                *counts.entry(subgroup(def).into()).or_default() += 1;
+                if !mine && !sub.is_empty() && subgroup(def) != sub {
+                    continue;
+                }
+                listings.push(m.clone());
+            }
+            let sort = payload.get("sap").and_then(Value::as_str).unwrap_or("moi");
+            listings.sort_by(|a, b| {
+                let order =
+                    match sort {
+                        "re" => (a.price as i128 * b.qty as i128)
+                            .cmp(&(b.price as i128 * a.qty as i128)),
+                        "dat" => (b.price as i128 * a.qty as i128)
+                            .cmp(&(a.price as i128 * b.qty as i128)),
+                        _ => b.created_at.cmp(&a.created_at),
+                    };
+                order.then_with(|| a.id.cmp(&b.id))
+            });
+            let total = listings.len();
+            let pages = if mine {
+                1
+            } else {
+                total.div_ceil(PAGE_SIZE).max(1)
+            };
+            let page = if mine {
+                0
+            } else {
+                (payload.get("trang").and_then(Value::as_u64).unwrap_or(0) as usize).min(pages - 1)
+            };
+            let items: Vec<Value> = listings
+                .iter()
+                .skip(page * PAGE_SIZE)
+                .take(if mine { usize::MAX } else { PAGE_SIZE })
+                .map(|m| listing_packet(m, &p.id))
+                .collect();
+            json!({"ok":true,"hang":items,"bayGio":now,"trang":page,"soTrang":pages,"tong":total,
+                "dangTreo":own_count,"dem":counts,"cho":pending(state,&p.id,now)})
+        }
+        "market.dang" => {
+            let Some(item) = payload.get("itemId").and_then(Value::as_str) else {
+                return fail("Thiếu vật phẩm.");
+            };
+            if let Err(why) = tradable(state, item) {
+                return fail(why);
+            }
+            let Some(qty) = payload
+                .get("qty")
+                .and_then(Value::as_u64)
+                .filter(|q| (1..=9999).contains(q))
+            else {
+                return fail("Số lượng không hợp lệ.");
+            };
+            let Some(price) = payload
+                .get("price")
+                .and_then(Value::as_i64)
+                .filter(|n| (10..=100_000_000).contains(n))
+            else {
+                return fail("Giá phải từ 10 tới 100.000.000 Linh Thạch.");
+            };
+            if state
+                .market
+                .iter()
+                .filter(|m| m.seller_id == p.id && available(m.value(), now))
+                .count()
+                >= MAX_LISTINGS
+            {
+                return fail("Mỗi người chỉ treo tối đa 10 món.");
+            }
+            let bound = p
+                .save
+                .get("bound")
+                .and_then(|b| b.get(item))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            if u64::from(bag_item_count(&p.save, item)).saturating_sub(bound) < qty {
+                return fail("Không đủ vật phẩm giao dịch được trong túi.");
+            }
+            let listing_id = if let Some(request) = payload
+                .get("requestId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                let digest =
+                    Sha256::digest(format!("{}:{}:{}", p.id.len(), p.id, request).as_bytes());
+                format!("cho_{}", hex::encode(digest))
+            } else {
+                format!("cho_{}", Uuid::new_v4().simple())
+            };
+            if state.market.contains_key(&listing_id) {
+                return fail("Mã đăng bán này đã được sử dụng.");
+            }
+            let listing = MarketListing {
+                id: listing_id,
+                seller_id: p.id.clone(),
+                seller_name: p.name.clone(),
+                item_id: item.into(),
+                qty: qty as u32,
+                price,
+                created_at: now,
+                sold: false,
+                claimed: false,
+                auction: None,
+            };
+            if !remove_bag_item(&mut p.save, item, qty as u32) {
+                return fail("Không đủ vật phẩm.");
+            }
+            // Inventory.remove normally consumes bound copies first. Escrow
+            // accepts only the unbound copies validated above, so retain every
+            // binding on the copies that stayed in the seller's bag.
+            if bound > 0 {
+                if !p.save.get("bound").map(Value::is_object).unwrap_or(false) {
+                    p.save["bound"] = json!({});
+                }
+                p.save["bound"][item] = json!(bound.min(u64::from(bag_item_count(&p.save, item))));
+            }
+            let packet = listing_packet(&listing, &p.id);
+            state.market.insert(listing.id.clone(), listing);
+            json!({"ok":true,"hang":packet,"listingId":packet["id"],"fee":(price/10).max(1),"payout":price-(price/10).max(1)})
+        }
+        "market.mua" | "market.rut" => {
+            let Some(id) = payload.get("listingId").and_then(Value::as_str) else {
+                return fail("Thiếu mã hàng.");
+            };
+            let Some(mut m) = state.market.get_mut(id) else {
+                return fail("Món hàng không còn.");
+            };
+            if m.auction.is_some() {
+                return fail("Phiên đấu giá chỉ được xử lý tại Đấu Giá Các.");
+            }
+            if m.claimed || m.sold {
+                return fail("Món hàng đã được xử lý.");
+            }
+            if cmd == "market.rut" {
+                if m.seller_id != p.id {
+                    return fail("Đây không phải hàng của ngươi.");
+                }
+                if bag_item_count(&p.save, &m.item_id)
+                    .checked_add(m.qty)
+                    .is_none()
+                {
+                    return fail("Túi đã đầy.");
+                }
+                add_bag_item(&mut p.save, &m.item_id, m.qty);
+                m.claimed = true;
+            } else {
+                if m.seller_id == p.id {
+                    return fail("Không thể mua hàng của chính mình.");
+                }
+                if !available(&m, now) {
+                    return fail("Món hàng đã hết hạn.");
+                }
+                if p.save.get("stones").and_then(Value::as_i64).unwrap_or(0) < m.price {
+                    return fail("Không đủ Linh Thạch.");
+                }
+                if bag_item_count(&p.save, &m.item_id)
+                    .checked_add(m.qty)
+                    .is_none()
+                {
+                    return fail("Túi đã đầy.");
+                }
+                add_stones(&mut p.save, -m.price);
+                add_bag_item(&mut p.save, &m.item_id, m.qty);
+                m.sold = true;
+            }
+            json!({"ok":true,"listingId":id,"itemId":m.item_id,"qty":m.qty,"stones":p.save["stones"]})
+        }
+        "market.nhan" => {
+            let claims: Vec<MarketListing> = state
+                .market
+                .iter()
+                .filter(|m| {
+                    m.auction.is_none()
+                        && m.seller_id == p.id
+                        && !m.claimed
+                        && (m.sold || !available(m.value(), now))
+                })
+                .map(|m| m.value().clone())
+                .collect();
+            if claims.is_empty() {
+                return fail("Không có tiền hoặc vật phẩm chờ nhận.");
+            }
+            let mut stones = 0_i64;
+            let mut items = BTreeMap::<String, u32>::new();
+            for m in &claims {
+                if m.sold {
+                    let Some(total) = stones.checked_add(m.price - (m.price / 10).max(1)) else {
+                        return fail("Số Linh Thạch vượt giới hạn.");
+                    };
+                    stones = total;
+                } else {
+                    let n = items.entry(m.item_id.clone()).or_default();
+                    let Some(total) = n.checked_add(m.qty) else {
+                        return fail("Số vật phẩm vượt giới hạn.");
+                    };
+                    *n = total;
+                }
+            }
+            if p.save
+                .get("stones")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .checked_add(stones)
+                .is_none()
+            {
+                return fail("Số Linh Thạch vượt giới hạn.");
+            }
+            for (id, n) in &items {
+                if bag_item_count(&p.save, id).checked_add(*n).is_none() {
+                    return fail("Túi đã đầy.");
+                }
+            }
+            for m in &claims {
+                if let Some(mut listing) = state.market.get_mut(&m.id) {
+                    listing.claimed = true;
+                }
+            }
+            add_stones(&mut p.save, stones);
+            for (id, n) in &items {
+                add_bag_item(&mut p.save, id, *n);
+            }
+            json!({"ok":true,"stones":stones,"items":items.into_iter().map(|(id,n)|json!([id,n])).collect::<Vec<_>>(),"cho":null})
+        }
+        _ => fail("Lệnh chợ không hợp lệ."),
+    }
+}

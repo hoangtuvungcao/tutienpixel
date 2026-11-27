@@ -1,0 +1,24 @@
+{
+  "name": "tutienpixel-pc-desktop",
+  "version": "1.0.0",
+  "description": "Tu Tiên Pixel Online — Bản PC Desktop (Linux / Windows)",
+  "author": "Tu Tien Pixel",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:linux": "electron-builder --linux --publish never",
+    "build:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "32.3.3",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "vn.tutienpixel.online",
+    "productName": "TuTienPixel",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "icon.png", "package.json"],
+    "linux": { "target": ["AppImage"], "icon": "icon.png", "category": "Game" },
+    "win": { "target": ["nsis"], "icon": "icon.png" }
+  }
+}

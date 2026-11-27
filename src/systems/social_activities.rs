@@ -1,0 +1,420 @@
+use crate::state::{AppState, MapRoom, SectRecord};
+use crate::systems::combat::{add_bag_item, add_stones, push_player_state};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+#[path = "social_auction.rs"]
+mod auction;
+#[path = "social_companions.rs"]
+mod companions;
+#[path = "social_encounters.rs"]
+mod encounters;
+#[path = "social_dao_gia.rs"]
+mod dao_gia;
+#[path = "social_feedback.rs"]
+mod feedback;
+#[path = "social_giftcode.rs"]
+mod giftcode;
+#[path = "social_hac_thi.rs"]
+mod hac_thi;
+#[path = "social_inspect.rs"]
+mod inspect;
+#[path = "social_lam_lang.rs"]
+mod lam_lang;
+#[path = "social_market.rs"]
+mod market;
+#[path = "social_public_rules.rs"]
+mod public_rules;
+#[path = "social_rank.rs"]
+mod rank;
+#[path = "social_sect.rs"]
+mod sect;
+#[path = "social_transport.rs"]
+mod transport;
+#[path = "social_transactions.rs"]
+mod transactions;
+
+pub(crate) fn commit_gameplay(
+    state: &AppState,
+    player: &mut crate::state::OnlinePlayer,
+    command: &str,
+    payload: &Value,
+    mutate: impl FnOnce(&mut crate::state::OnlinePlayer) -> Value,
+) -> Value { transactions::commit(state,player,command,payload,mutate) }
+
+pub async fn tick_companions(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
+    companions::tick(state,room,now).await;
+}
+
+pub fn tick_encounters(state: &AppState, room: &mut MapRoom, now: i64) { encounters::tick(state,room,now); }
+
+pub fn hit_activity_enemy(state: &AppState, room: &mut MapRoom, attacker: &str, enemy: &str, damage: f64, now: i64) -> bool {
+    encounters::hit(state,room,attacker,enemy,damage,now)
+}
+
+pub(crate) fn start_party_activity(state: &AppState, players: &mut [crate::state::OnlinePlayer], now: i64) -> Value {
+    encounters::start(state,players,"huyetsac",now)
+}
+
+pub fn companion_owner_hurt(player: &mut crate::state::OnlinePlayer, damage: f64, now: i64) {
+    companions::on_hurt(player,damage,now);
+}
+
+pub fn activity_active(player: &crate::state::OnlinePlayer) -> bool {
+    player.save["svActivity"]["active"] == true
+}
+
+pub fn pending_activity_warp(player: &crate::state::OnlinePlayer) -> Option<Value> {
+    player.save["svActivity"]["pendingWarp"].as_object().map(|_|player.save["svActivity"]["pendingWarp"].clone())
+}
+
+// The transport compares the queued warp and commits this mutation with the
+// destination position in its player transaction.
+pub fn ack_activity_warp(player: &mut crate::state::OnlinePlayer) {
+    if let Some(object) = player.save["svActivity"].as_object_mut() { object.remove("pendingWarp"); }
+}
+
+pub fn activity_entry_error(save: &Value, map: &str, khu: u32, now: i64) -> Option<String> {
+    let private = khu>=1_000_000 || ["chien_truong","tam_lo","linh_thu","tam_ma","tam_canh","lam_lang","hu_thien_1","hu_thien_2","hu_thien_3","hu_thien_4","rung_mang_xa","mach_dat_dong","dam_lay_boss","yen_lang_son"].contains(&map);
+    if private && (save["svActivity"]["active"] != true || save["svActivity"]["map"] != map ||
+        save["svActivity"]["khu"].as_u64() != Some(khu as u64) ||
+        save["svActivity"]["end"].as_i64().unwrap_or(0) <= now) {
+        Some("Lối vào này cần phiên hoạt động còn hiệu lực của máy chủ.".into())
+    } else {None}
+}
+
+pub fn pending_stuck_warp(player: &mut crate::state::OnlinePlayer, now: i64) -> Option<Value> {
+    transport::pending_stuck(player, now)
+}
+
+pub fn active_title(state: &AppState, save: &Value, now: i64) -> Option<String> {
+    public_rules::active_title(state, save, now)
+}
+
+pub fn record_enemy_kill(state: &AppState, save: &mut Value, kind: &str) {
+    hac_thi::record_enemy_kill(state, save, kind);
+}
+
+pub fn map_entry_error(state: &AppState, save: &Value, map: &str, now: i64) -> Option<String> {
+    hac_thi::map_entry_error(state, save, map, now)
+}
+
+pub fn movement_allowed(
+    state: &AppState,
+    save: &Value,
+    map: &str,
+    x: f64,
+    y: f64,
+    now: i64,
+) -> bool {
+    hac_thi::movement_allowed(state, save, map, x, y, now)
+}
+
+pub fn sect_packet(state: &AppState, record: &SectRecord, player_id: &str) -> Value {
+    sect::packet(state, record, player_id)
+}
+
+pub fn tick_player(state: &AppState, player: &mut crate::state::OnlinePlayer, now: i64) -> bool {
+    let title = active_title(state, &player.save, now);
+    let changed = title != player.danh_hieu;
+    player.danh_hieu = title;
+    hac_thi::release_prison(state, player, now) || changed
+}
+
+pub fn sect_invites(state: &AppState, player_id: &str) -> Vec<Value> {
+    sect::pending_invites(state, player_id)
+}
+
+pub fn sect_task_state(state: &AppState, player: &crate::state::OnlinePlayer) -> Value {
+    sect::task_state(state, player)
+}
+
+pub(crate) fn market_item_error(state: &AppState, item: &str) -> Option<&'static str> {
+    market::tradable(state, item).err()
+}
+
+pub(crate) fn can_add_item(state: &AppState, save: &Value, item: &str, qty: u32) -> bool {
+    public_rules::can_add(state, save, item, qty)
+}
+
+fn skill_exists(state: &AppState, id: &str) -> bool {
+    id == "loi_chuong"
+        || state
+            .game_data
+            .get("Skills_DEFS")
+            .and_then(|s| s.get(id))
+            .is_some()
+}
+
+fn pref_map(state: &AppState, input: Option<&Value>) -> Value {
+    let mut output = serde_json::Map::new();
+    if let Some(input) = input.and_then(Value::as_object) {
+        for (id, value) in input.iter().take(200) {
+            if skill_exists(state, id)
+                && (value.as_bool() == Some(true) || value.as_u64().unwrap_or(0) > 0)
+            {
+                output.insert(id.clone(), json!(1));
+            }
+        }
+    }
+    Value::Object(output)
+}
+
+fn pref_order(state: &AppState, input: Option<&Value>) -> Value {
+    let Some(input) = input.and_then(Value::as_array) else {
+        return Value::Null;
+    };
+    let mut ids = Vec::new();
+    for id in input.iter().take(200).filter_map(Value::as_str) {
+        if skill_exists(state, id) && !ids.contains(&json!(id)) {
+            ids.push(json!(id));
+        }
+    }
+    json!(ids)
+}
+
+fn preference(state: &AppState, save: &mut Value, cmd: &str, payload: &Value) -> Value {
+    if cmd == "pref.vongCung" {
+        let Some(input) = payload
+            .get("vong")
+            .and_then(Value::as_array)
+            .filter(|a| a.len() == 4)
+        else {
+            return json!({"ok":false,"why":"Vòng cung phải có bốn ô."});
+        };
+        let mut seen = Vec::<String>::new();
+        let slots: Vec<Value> = input
+            .iter()
+            .map(|v| {
+                match v
+                    .as_str()
+                    .filter(|id| skill_exists(state, id) && !seen.iter().any(|s| s == id))
+                {
+                    Some(id) => {
+                        seen.push(id.into());
+                        json!(id)
+                    }
+                    None => Value::Null,
+                }
+            })
+            .collect();
+        if !save.get("flags").map(Value::is_object).unwrap_or(false) {
+            save["flags"] = json!({});
+        }
+        save["flags"]["vong_cung"] = json!(slots);
+        save["activeSkills"] = json!(slots);
+        return json!({"ok":true,"vong":slots});
+    }
+    let Some(timestamp) = payload
+        .get("t")
+        .and_then(Value::as_u64)
+        .filter(|t| *t <= 9_007_199_254_740_991)
+    else {
+        return json!({"ok":false,"why":"Thời điểm tuỳ chọn không hợp lệ."});
+    };
+    if let Some(old) = save.get("flags").and_then(|f| f.get("thanh_chieu")) {
+        if old.get("t").and_then(Value::as_u64).unwrap_or(0) > timestamp {
+            return json!({"ok":true,"thanhChieu":old});
+        }
+    }
+    let tat = pref_map(state, payload.get("tat"));
+    let an = pref_map(state, payload.get("an"));
+    let order = pref_order(state, payload.get("thuTu"));
+    let mut combos = Vec::new();
+    if let Some(bo) = payload.get("bo").and_then(Value::as_array) {
+        for combo in bo.iter().take(6).filter(|v| v.is_object()) {
+            let name = combo
+                .get("ten")
+                .and_then(Value::as_str)
+                .unwrap_or("Combo")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(14)
+                .collect::<String>();
+            combos.push(json!({"ten":name.trim(),"tat":pref_map(state,combo.get("tat")),"an":pref_map(state,combo.get("an")),"thuTu":pref_order(state,combo.get("thuTu"))}));
+        }
+    }
+    if combos.is_empty() {
+        combos.push(json!({"ten":"Combo 1","tat":tat,"an":an,"thuTu":order}));
+    }
+    let active = payload
+        .get("dung")
+        .and_then(Value::as_u64)
+        .filter(|i| (*i as usize) < combos.len())
+        .unwrap_or(0);
+    combos[active as usize]["tat"] = tat.clone();
+    combos[active as usize]["an"] = an.clone();
+    combos[active as usize]["thuTu"] = order.clone();
+    let mut targets = serde_json::Map::new();
+    for kind in ["boss", "quai", "nguoi"] {
+        if let Some(i) = payload
+            .get("loai")
+            .and_then(|v| v.get(kind))
+            .and_then(Value::as_u64)
+            .filter(|i| (*i as usize) < combos.len())
+        {
+            targets.insert(kind.into(), json!(i));
+        }
+    }
+    let value = json!({"tat":tat,"an":an,"thuTu":order,"t":timestamp,"bo":combos,"dung":active,"loai":targets});
+    if !save.get("flags").map(Value::is_object).unwrap_or(false) {
+        save["flags"] = json!({});
+    }
+    save["flags"]["thanh_chieu"] = value.clone();
+    json!({"ok":true,"thanhChieu":value})
+}
+
+pub async fn handle_social_cmd(
+    state: &Arc<AppState>,
+    room_arc: &Arc<tokio::sync::RwLock<MapRoom>>,
+    player_id: &str,
+    cmd: &str,
+    payload: &Value,
+) -> Option<Value> {
+    if cmd.starts_with("sect.") {
+        return sect::handle(state, room_arc, player_id, cmd, payload).await;
+    }
+    // Always take the shared market lock before a room lock. Trades involving
+    // players in different rooms then observe one authoritative escrow state.
+    let _market_guard =
+        if cmd.starts_with("market.") || cmd == "lamlang.doi" || auction::handles(cmd) {
+            Some(state.market_lock.lock().await)
+        } else {
+            None
+        };
+    let mut room = room_arc.write().await;
+    let now = AppState::now_ms();
+    if let Some(result)=encounters::handle(state,&mut room,player_id,cmd,payload,now) {return Some(result);}
+    let p = room.players.get_mut(player_id)?;
+
+    if auction::handles(cmd) {
+        return Some(auction::handle(state, p, cmd, payload));
+    }
+    if cmd.starts_with("market.") {
+        return Some(market::handle(state, p, cmd, payload));
+    }
+    if cmd == "lamlang.doi" {
+        return Some(lam_lang::handle(state, p, payload));
+    }
+    if cmd == "daogia.buy" {
+        return Some(dao_gia::handle(state, p, payload));
+    }
+    let now = AppState::now_ms();
+    if let Some(result) = companions::handle(state,p,cmd,payload,now) {return Some(result);}
+    if let Some(result) = public_rules::handle(state, p, cmd, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = hac_thi::handle(state, p, cmd, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = transport::handle(state, p, cmd, now) {
+        return Some(result);
+    }
+
+    match cmd {
+        "pref.thanhChieu" | "pref.vongCung" => {
+            let result = preference(state, &mut p.save, cmd, payload);
+            if result["ok"] == true {
+                push_player_state(p, cmd, None);
+            }
+            Some(result)
+        }
+        "keThu" => Some(
+            json!({ "ok": true, "ds": p.save.get("keThu").filter(|v|v.is_array()).cloned().unwrap_or_else(||json!([])) }),
+        ),
+
+        "player.inspect" => Some(inspect::handle(state, &mut room, player_id, payload)),
+
+        "gopy" => Some(feedback::handle(state, p, payload)),
+
+        // Welfare, Giftcode, Check-in, Events
+        "phucloi.diemdanh" => {
+            // mỗi ngày (giờ Việt Nam) chỉ điểm danh 1 lần
+            let today = (AppState::now_ms() + 25_200_000) / 86_400_000;
+            if p.save.get("svDiemDanh").and_then(|v| v.as_i64()) == Some(today) {
+                return Some(json!({ "ok": false, "why": "Hôm nay đã điểm danh rồi." }));
+            }
+            p.save["svDiemDanh"] = json!(today);
+            add_stones(&mut p.save, 300);
+            add_bag_item(&mut p.save, "tu_khi_dan", 2);
+            push_player_state(p, "phucloi.diemdanh", None);
+            Some(json!({
+                "ok": true,
+                "toast": "Điểm danh thành công! Nhận +300 Linh Thạch và 2 Tụ Khí Đan!"
+            }))
+        }
+
+        "giftcode" => Some(giftcode::redeem(state, p, payload)),
+
+        // Leaderboards (Bảng Xếp Hạng)
+        "xephang.xem" | "xephang.tusi" | "vinhdanh.xem" => {
+            Some(rank::handle(state, p, cmd, payload))
+        }
+
+        // Activities, Arenas, Bosses, Preferences
+        "hoatdong.xem" => Some(json!({"ok":true,
+            "vanTieu":crate::systems::social_competitions::convoy_activity(state,p,now)})),
+        "sukien.xem" | "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua"
+        | "linhsung.xem" | "hacthi.dauGia" | "lamlang.xem" | "tamma.xem" | "phongdia.xem"
+        | "daihoi.doi" | "daiphu.thachDau" | "vetnut.muaVe" | "tanNien.xem" | "tanNien.phong"
+        | "khaosat.gui" | "email.soat" => Some(
+            json!({ "ok": false,"why":"Chức năng này chưa có bộ luật và trạng thái máy chủ tương ứng." }),
+        ),
+
+        // Acknowledging a UI-open telemetry event does not grant an item,
+        // currency, progression, or imply that the underlying activity ran.
+        "ui.mo" => Some(json!({"ok":true})),
+
+        _ if cmd.starts_with("chientruong.")
+            || cmd.starts_with("tamlo.")
+            || cmd.starts_with("tmc.")
+            || cmd.starts_with("vetnut.")
+            || cmd.starts_with("linhthu.") =>
+        {
+            Some(json!({ "ok": false, "why": "Hoạt động này chưa mở trên máy chủ." }))
+        }
+
+        // Lệnh lạ: báo thẳng là chưa hỗ trợ thay vì giả vờ thành công
+        _ => Some(json!({ "ok": false, "why": format!("Máy chủ chưa hỗ trợ: {}", cmd) })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::test_support;
+
+    #[test]
+    fn preference_updates_persist_clean_values_and_reject_older_versions() {
+        let state = test_support::state();
+        let mut p = test_support::player(&state);
+        let result = preference(
+            &state,
+            &mut p.save,
+            "pref.thanhChieu",
+            &json!({"t":200,"tat":{"hoa_cau":true,"not_a_skill":true},"an":{},"thuTu":["hoa_cau","hoa_cau","missing"],"bo":[{"ten":"Bộ \n Một","tat":{},"an":{}}],"dung":0,"loai":{"boss":0,"quai":9}}),
+        );
+        assert_eq!(result["ok"], true);
+        assert_eq!(p.save["flags"]["thanh_chieu"]["tat"], json!({"hoa_cau":1}));
+        assert_eq!(p.save["flags"]["thanh_chieu"]["thuTu"], json!(["hoa_cau"]));
+        let before = p.save.clone();
+        assert_eq!(
+            preference(&state, &mut p.save, "pref.thanhChieu", &json!({"t":100}))["ok"],
+            true
+        );
+        assert_eq!(p.save, before);
+        assert_eq!(
+            preference(
+                &state,
+                &mut p.save,
+                "pref.vongCung",
+                &json!({"vong":["hoa_cau","missing","hoa_cau",null]})
+            )["ok"],
+            true
+        );
+        assert_eq!(
+            p.save["flags"]["vong_cung"],
+            json!(["hoa_cau", null, null, null])
+        );
+    }
+}

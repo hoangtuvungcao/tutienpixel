@@ -1,0 +1,13 @@
+{
+  "appId": "vn.tutienpixel.online",
+  "appName": "Tu Tiên Pixel Online",
+  "webDir": "www",
+  "server": {
+    "url": "http://10.0.2.2:3001/?choi",
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": []
+  },
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false },
+  "_ghiChu": "server.url = địa chỉ máy chủ game (10.0.2.2 = máy host khi chạy Android emulator). Đổi thành IP/tên miền thật trước khi phát hành."
+}

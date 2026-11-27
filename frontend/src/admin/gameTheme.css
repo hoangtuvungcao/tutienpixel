@@ -1,0 +1,328 @@
+/* Match the live game: styles/main.css, styles/hud-skin.css and auth.css.
+   Keep the admin layout independent from the canvas game's global styles. */
+:root {
+  --font-ui: "Segoe UI", "Noto Sans", Tahoma, Arial, sans-serif;
+  --font-serif: "Noto Serif", "Times New Roman", Georgia, serif;
+  --parchment: #e7dabb;
+  --wood: #392b1e;
+  --wood-dark: #241a12;
+  --gold: #e4c172;
+  --jade: #9fd9bb;
+  --bg: #17120d;
+  --panel: #2b2118;
+  --line: #79613e;
+  --muted: #c0ad8c;
+  --accent: #e4c172;
+  --game-panel: radial-gradient(ellipse at 50% 0, #be9b6018, transparent 62%),
+    linear-gradient(155deg, #413223f7, #251c14fa 66%, #1e1711fa);
+  --game-button: radial-gradient(120% 80% at 50% 0%, #ffdc962b, transparent 60%),
+    linear-gradient(180deg, #5a4229, #2e2015 70%, #22170e);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--parchment);
+  background: var(--bg);
+  scrollbar-color: #ba914a #21180f;
+}
+
+body {
+  background: linear-gradient(#17120de8, #17120df7),
+    url('/landing-assets/dang-nhap/chan-nui.webp') center / cover fixed;
+}
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 700; letter-spacing: 0; }
+input, select, textarea {
+  border-color: #92774480;
+  border-radius: 3px;
+  background: #150f0bbf;
+  color: #f2e6cc;
+  box-shadow: inset 0 2px 4px #0006;
+}
+input::placeholder, textarea::placeholder { color: #a38d70; }
+input:focus, textarea:focus, select:focus { border-color: #e4c172; }
+input[type=checkbox] { accent-color: #d6ad5e; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, summary:focus-visible { outline-color: #ffe2a0; }
+label, .form-grid label { color: #dfcda8; }
+code, pre { color: #d6c4a3; }
+.eyebrow, .section-tag, .title-dot { color: #e4c172; }
+.status-dot { background: var(--jade); box-shadow: 0 0 0 3px #9fd9bb12; }
+.tiny-dot { background: currentColor; }
+
+.brand { color: #f6e2a4; font-family: var(--font-serif); font-size: 19px; font-weight: 700; }
+.brand b { color: #f6e2a4; }
+.brand small { font-family: var(--font-ui); font-size: 8px; letter-spacing: 1.3px; color: #c5aa73; }
+.brand-mark { width: 46px; height: 46px; border: 0; background: none; padding: 0; }
+.game-seal { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-mark .game-seal { filter: drop-shadow(0 2px 3px #0009); }
+.btn, .icon-btn {
+  border-radius: 3px;
+  border-color: #cfa45688;
+  background: var(--game-button);
+  color: #f0dfba;
+  box-shadow: 0 1px 3px #0005, inset 0 1px 0 #ffeec62b, inset 0 -2px 3px #0005;
+  font-weight: 600;
+}
+.btn { font-size: 12px; }
+.action-form .btn, .moderation .btn, .heading-actions .btn { font-size: 12px; }
+.btn.small, .player-actions .btn.small { font-size: 11px; }
+.btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) {
+  background: linear-gradient(#795934, #3d2b1b 70%, #2a1d11);
+  border-color: #f0cd7a;
+  color: #fff1c4;
+}
+.btn.primary, .hero-link {
+  color: #2b1906;
+  background: linear-gradient(180deg, #fff0b8, #ebc56c 45%, #c38f35);
+  border: 1px solid #fff3c6;
+  text-shadow: 0 1px 0 #fff5d26b;
+  box-shadow: 0 0 0 1px #3a2408, 0 2px 6px #0006, inset 0 1px 0 #ffffff80;
+  border-radius: 3px;
+}
+.btn.primary:hover:not(:disabled), .hero-link:hover {
+  background: linear-gradient(#fff6d2, #f3d27e 45%, #cc9e47);
+  border-color: #fff6da;
+  color: #2b1906;
+}
+.btn.danger { background: linear-gradient(#7e3e2e, #4b211b); border-color: #bb7660; color: #ffe0cf; }
+.btn:active:not(:disabled), .hero-link:active { transform: translateY(1px); }
+.text-link { color: #f0cf86; font-size: 11px; }
+.text-link:hover { color: #fff1c4; }
+.badge, .count-pill, .reward-chips>span { border-radius: 2px; }
+.badge { color: #ceba96; border-color: #aa885b55; background: #2e211466; }
+.badge.green { color: #b3d6ad; background: #49634433; border-color: #8ba67866; }
+.badge.red { color: #f2bba1; background: #8b3c2426; border-color: #b8654c66; }
+
+.sidebar {
+  background: radial-gradient(100% 35% at 50% 0, #d6ad5e14, transparent),
+    linear-gradient(90deg, #342517fa, #241a10fc);
+  border-right: 2px solid #ad884b;
+  box-shadow: 4px 0 16px #0005, inset -3px 0 0 #0f0a05;
+}
+.workspace-chip {
+  border-radius: 3px;
+  border-color: #a17c414d;
+  background: #120d0980;
+  box-shadow: inset 0 1px 3px #0006;
+}
+.workspace-icon, .admin-avatar { color: #e4c172; background: #74552222; border-radius: 3px; }
+.workspace-chip strong { color: #ead6ad; font-size: 12px; }
+.workspace-chip div>span { color: #bba17d; font-size: 10px; }
+.nav-group { color: #bda172; font-size: 9px; letter-spacing: 1.4px; }
+.nav-item { border: 1px solid transparent; border-radius: 3px; font-size: 13px; color: #cfba97; }
+.nav-item:hover { color: #fff0c8; background: #b38a3821; border-color: #c3a05f44; }
+.nav-item.active {
+  color: #f6e2a4;
+  background: linear-gradient(90deg, #745626aa, #5d45254d);
+  border-color: #bd955a99;
+  box-shadow: inset 0 1px 0 #ffedbd18, 0 2px 4px #0003;
+}
+.nav-item.active svg, .nav-count { color: #f6dc95; }
+.nav-indicator { background: #e4c172; width: 2px; }
+.secure-note strong { color: #dfcda8; font-size: 11px; }
+.secure-note span, .sidebar-version, .sidebar-version span { color: #ad9470; font-size: 9px; }
+.sidebar-version { border-top-color: #b08a4944; letter-spacing: .4px; }
+.topbar {
+  background: linear-gradient(180deg, #3f2d1df7, #241a12fa);
+  border-bottom: 1px solid #b58e4d;
+  box-shadow: 0 3px 12px #0005, inset 0 -2px 0 #0f0a05;
+}
+.breadcrumb { color: #bba480; font-size: 11px; }
+.breadcrumb strong, .admin-role strong { color: #e7dabb; }
+.admin-role span { color: #bda881; }
+.live-badge { color: #b3d6ad; }
+.topbar-divider { background: #84693e80; }
+.page-heading h1 { color: #f3dfa8; font-size: 29px; text-shadow: 0 2px 1px #000a; font-weight: 700; }
+.page-heading p { color: #c4af8d; font-size: 12px; }
+.data-toolbar, .refresh-toggle { color: #baa37f; font-size: 10px; }
+.main-footer { border-color: #b58e4d55; color: #ae9670; }
+
+.overview-hero {
+  isolation: isolate;
+  padding: 28px;
+  min-height: 215px;
+  border: 1px solid #c8a15d;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #21160ff5 15%, #21160fbb 60%, #17120d42),
+    url('/landing-assets/dang-nhap/chan-nui.webp') center 46% / cover;
+  box-shadow: 0 0 0 1px #0f0905, inset 0 0 0 4px #17100a88, inset 0 0 0 5px #c9a45c55, 0 6px 18px #0005;
+}
+.overview-hero:after { display: none; }
+.overview-hero h2 { color: #f6e2a4; font-size: 29px; letter-spacing: 0; font-weight: 700; }
+.overview-hero p { color: #ddcaa7; font-size: 12px; }
+.hero-link { display: inline-flex; padding: 10px 14px; margin-top: 21px; font-size: 12px; font-weight: 700; }
+.hero-emblem { width: 132px; color: #e4c172; margin-right: 15px; gap: 10px; }
+.hero-emblem .game-seal { width: 105px; height: 105px; filter: drop-shadow(0 5px 12px #000b); }
+.hero-emblem span { font-family: var(--font-serif); font-size: 10px; letter-spacing: 1px; color: #f6e2a4; text-shadow: 0 2px 2px #000; }
+.panel, .modal, .login-card {
+  background: var(--game-panel);
+  border: 5px solid #b9914e;
+  border-image: url('/assets/ui/hud-pixel/khung.png') 6 / 6px / 0 stretch;
+  border-radius: 0;
+  box-shadow: 0 6px 20px #08050366, inset 0 1px 0 #eed5a61a;
+}
+.stat-card {
+  background: var(--game-panel);
+  border: 1px solid #a7834f99;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #0f090544, inset 0 1px 0 #eed5a61a, 0 4px 10px #0003;
+}
+.stat-top { color: #d8c39d; font-size: 12px; }
+.stat-card>strong { color: #f6e2a4; font-size: 32px; font-family: var(--font-serif); font-weight: 700; }
+.stat-card>small { color: #bba783; font-size: 10px; }
+.stat-icon, .timeline-icon, .quick-action>span, .empty-icon, .world-card-icon, .item-icon, .confirm-symbol {
+  border-radius: 3px;
+  color: #e4c172;
+  background: #120d0944;
+  border-color: #c9a45c44;
+}
+.panel-heading, .modal-heading {
+  background: linear-gradient(#3e2f20d9, #30251ae6);
+  border-bottom-color: #c5a86e80;
+}
+.panel-heading h2 { color: #f0dfba; font-size: 17px; font-weight: 700; }
+.panel-heading p, .modal-heading p { color: #bfa986; font-size: 11px; }
+.panel-heading>svg { color: #cfb174; }
+.timeline-row, .quick-action, td, .pager, .player-actions>section, .inventory-list>div,
+.starter-rows>div, .modal-footer, .gift-item-editor, .main-footer { border-color: #ad8b4c40; }
+.quick-action strong, .timeline-row strong { font-size: 12px; color: #e7dabb; }
+.quick-action small, .timeline-row p { color: #bda581; font-size: 11px; }
+.timeline-row time { color: #b49c78; font-size: 10px; }
+.quick-foot { color: #c2ad87; }
+.empty h3 { font-family: var(--font-serif); font-size: 16px; color: #dac59e; }
+.empty p { color: #b69f7d; font-size: 12px; }
+.filters { background: #1a130b44; }
+.search-box { border-color: #92774480; background: #150f0bbf; color: #b99e70; border-radius: 3px; }
+.search-box input { box-shadow: none; font-size: 12px; }
+.filters>select { font-size: 12px; }
+th { background: #150f0b66; color: #cfb47f; font-family: var(--font-serif); font-size: 12px; font-weight: 700; }
+td, .table-scroll td { font-size: 12px; color: #dbc8a7; }
+td strong { color: #f0dfba; font-weight: 600; }
+tbody tr:hover { background: #e4c17207; }
+.person-avatar { border-radius: 3px; color: #efdcad; border-color: #b58e4d66; background: #84643c33; }
+.person-cell small, .table-sub, .inventory-list code, .starter-rows code { color: #baa17c; font-size: 10px; }
+.coin-value, .gift-code { color: #f1cf7a; }
+.pager { font-size: 11px; color: #c5ad85; }
+.info-strip { color: #d9c49d; background: #8d6b2a17; border-color: #b58e4d55; font-size: 12px; }
+.mini-stats>span { color: #c5ad85; font-size: 12px; }
+.mini-stats strong { color: #f6e2a4; }
+.world-card { border-color: #a7834f66; border-radius: 3px; background: #1a120d80; }
+.world-card>strong { color: #e7dabb; font-size: 13px; }
+.world-card>code, .world-card>div:last-child { color: #bba480; font-size: 10px; }
+.form-grid label, .action-form label, .announcement-form>label { font-size: 12px; }
+.form-grid input, .form-grid select, .action-form input, .action-form select,
+.confirm-form textarea, .announcement-form textarea { font-size: 13px; }
+.input-unit>span { color: #b79e73; }
+.save-bar { background: #2b2014f5; border-color: #c5a05c; border-radius: 3px; }
+.save-bar>div { color: #e4ce9e; font-size: 11px; }
+.modal-backdrop { background: #080604cf; backdrop-filter: blur(4px); }
+.modal-heading h2 { color: #f6e2a4; font-size: 24px; letter-spacing: 0; }
+.player-summary>div>strong { color: #ead6ad; font-size: 14px; }
+.player-summary>div>span { color: #c7b08a; font-size: 12px; line-height: 1.7; }
+.subtabs { border-color: #b58e4d55; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.subtabs button {
+  padding: 8px 12px;
+  border: 1px solid #b18f5666;
+  border-radius: 2px;
+  background: #120d0966;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: #cfba97;
+}
+.subtabs button.active { background: #67775b75; border-color: #ab9869; color: #f2dfb5; }
+.player-actions h3, .gift-item-editor h3 { color: #eddbb7; font-size: 15px; }
+.inventory-list strong, .starter-rows strong { color: #e2cea9; font-size: 12px; }
+.starter-rows input, .action-mode>select { font-size: 12px; }
+.reward-chips>span, .json-details summary { font-size: 11px; }
+.moderation p, .starter-editor>.muted { color: #bfa986; font-size: 11px; }
+.confirm-form>p { color: #e0ccaa; font-size: 13px; }
+.confirm-form label, .checkbox-label { font-size: 12px; }
+.data-preview pre, .json-details pre { background: #17100b; color: #cabb9d; border-radius: 2px; }
+.toast { background: linear-gradient(#33442a, #1e2c1a); border-color: #a1b08388; color: #d6e7c1; border-radius: 3px; }
+
+.login-page {
+  background: linear-gradient(90deg, #080b08b3, #080b0852 50%, #080b08ad),
+    url('/landing-assets/dang-nhap/chan-nui.webp') center / cover;
+}
+.login-ornament { background: linear-gradient(0deg, #070a08c9, transparent 35%, #070a0870); mask-image: none; }
+.login-top { border-bottom-color: #e4c17244; background: #17120d80; }
+.login-layout { max-width: 1150px; gap: 80px; }
+.login-story h1 { color: #f6e2a4; font-size: clamp(35px, 4.2vw, 54px); line-height: 1.5; letter-spacing: 0; font-weight: 700; text-shadow: 0 3px 4px #000; }
+.login-story h1 em { display: inline-block; color: #dfcda8; font-size: .63em; font-weight: 600; }
+.login-story>p, .login-benefits span { color: #ecdfc3; text-shadow: 0 1px 2px #000; }
+.login-benefits svg { color: #e4c172; }
+.login-footnote { border-color: #e4c17255; color: #eddbb7; }
+.login-footnote small { color: #c8b998; }
+.login-card { position: relative; padding: 30px; background: linear-gradient(#1a150ef0, #0b0907f5); }
+.login-symbol { width: 76px; height: 76px; border: 0; background: none; padding: 0; margin: -4px 0 20px; }
+.login-symbol .game-seal { filter: drop-shadow(0 3px 8px #0008); }
+.login-card h2 { color: #f6e2a4; font-size: 26px; letter-spacing: 0; }
+.login-card>p { color: #c8b998; font-size: 12px; }
+.login-card label { color: #e7dabb; font-size: 12px; }
+.login-card label span, .login-server { color: #bda67c; }
+.login-card input { background: #0e0b08; border-color: #9a794b88; border-radius: 3px; font-size: 13px; }
+.login-security { color: #bca888; font-size: 11px; }
+.login-server { border-color: #e4c17233; font-size: 10px; }
+.login-server code { color: #d8c29c; }
+.login-bottom { background: #0b0907a6; border-color: #e4c17233; color: #c5ae86; font-size: 9px; letter-spacing: .5px; }
+
+@media (max-width: 960px) {
+  .brand { font-size: 17px; }
+  .nav-item { font-size: 12px; }
+  .workspace-chip strong { font-size: 11px; }
+  .overview-hero h2 { font-size: 25px; }
+  .overview-hero p { max-width: 290px; }
+}
+@media (max-width: 760px) {
+  .sidebar { width: 270px; }
+  .sidebar .brand, .login-top .brand { font-size: 18px; }
+  .sidebar .brand-mark { width: 42px; height: 42px; }
+  .sidebar .brand small { font-size: 8px; }
+  .sidebar-scrim { background: #080604b3; }
+  .login-layout { padding: 34px 20px 45px; }
+  .login-top { padding: 20px; gap: 12px; }
+  .login-card { padding: 26px; }
+  .login-top .text-link { font-size: 10px; }
+}
+@media (max-width: 480px) {
+  .page-heading h1 { font-size: 26px; }
+  .page-heading p { font-size: 12px; }
+  .overview-hero { padding: 23px 18px; min-height: 230px; }
+  .overview-hero h2 { font-size: 25px; max-width: 240px; line-height: 1.55; }
+  .overview-hero p { max-width: 235px; font-size: 11px; }
+  .overview-hero .section-tag { font-size: 8px; letter-spacing: 1px; }
+  .hero-emblem { width: 74px; top: 40px; right: 4px; opacity: .58; }
+  .hero-emblem .game-seal { width: 70px; height: 70px; }
+  .hero-emblem span { display: none; }
+  .hero-link { font-size: 11px; }
+  .stat-top { font-size: 11px; }
+  .stat-card>strong { font-size: 28px; }
+  .stat-card>small { font-size: 10px; }
+  .panel-heading h2 { font-size: 16px; }
+  .panel-heading p { font-size: 10px; }
+  .panel-heading .text-link { font-size: 10px; }
+  .table-scroll td { font-size: 12px; }
+  .filters>select { font-size: 12px; }
+  .pager { font-size: 10px; flex-wrap: wrap; }
+  .info-strip, .mini-stats>span { font-size: 11px; }
+  .world-card>strong { font-size: 12px; }
+  .world-card>code, .world-card>div:last-child { font-size: 10px; }
+  .config-section-title h2 { font-size: 16px; }
+  .save-bar { align-items: flex-start; flex-wrap: wrap; }
+  .save-bar>div { font-size: 11px; }
+  .save-bar .btn { font-size: 11px; margin-left: auto; }
+  .modal-heading h2 { font-size: 22px; }
+  .player-summary>div>strong { font-size: 13px; }
+  .player-summary>div>span { font-size: 11px; }
+  .subtabs { gap: 6px; padding-left: 12px; padding-right: 12px; }
+  .subtabs button { font-size: 12px; }
+  .player-actions h3 { font-size: 15px; }
+  .moderation .row-actions>.btn { font-size: 11px; }
+  .inventory-list strong { font-size: 12px; }
+  .confirm-form>p { font-size: 13px; }
+  .main-footer { gap: 12px; flex-wrap: wrap; }
+  .main-footer, .main-footer>span:last-child { font-size: 9px; }
+  .action-mode { align-items: flex-start; flex-wrap: wrap; }
+  .action-mode>select { font-size: 11px; }
+  .login-top .brand { font-size: 16px; }
+  .login-top .brand-mark { width: 38px; height: 38px; }
+}

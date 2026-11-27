@@ -1,0 +1,61 @@
+{
+  "current": {
+    "schedule": {
+      "id": "dai_hoi:1795832160000",
+      "slot": 0,
+      "opens": 1795831200000,
+      "lobby": 1795832100000,
+      "begins": 1795832160000,
+      "ends": 1795833960000
+    },
+    "brackets": {
+      "luyen_khi": {
+        "entrants": [],
+        "rounds": [],
+        "next_round": 0,
+        "done": false,
+        "champion": null,
+        "teams": {}
+      },
+      "truc_co": {
+        "entrants": [],
+        "rounds": [],
+        "next_round": 0,
+        "done": false,
+        "champion": null,
+        "teams": {}
+      }
+    }
+  },
+  "previous": {
+    "schedule": {
+      "id": "dai_hoi:1795785360000",
+      "slot": 3,
+      "opens": 1795784400000,
+      "lobby": 1795785300000,
+      "begins": 1795785360000,
+      "ends": 1795787160000
+    },
+    "brackets": {
+      "luyen_khi": {
+        "entrants": [],
+        "rounds": [],
+        "next_round": 0,
+        "done": true,
+        "champion": null,
+        "teams": {}
+      },
+      "truc_co": {
+        "entrants": [],
+        "rounds": [],
+        "next_round": 0,
+        "done": true,
+        "champion": null,
+        "teams": {}
+      }
+    }
+  },
+  "rewards": [],
+  "spectators": {},
+  "warps": {}
+}
