@@ -459,7 +459,10 @@ fn execute_task(
             let Some(rule) = rules(state)["NHIEM_VU"].get(id) else {
                 return failed("Không có nhiệm vụ ấy.", p, &book);
             };
-            if !matches!(rule["loai"].as_str(), Some("nop" | "giet" | "chat_cay" | "huyet_sac")) {
+            if !matches!(
+                rule["loai"].as_str(),
+                Some("nop" | "giet" | "chat_cay" | "huyet_sac")
+            ) {
                 return failed("Nhiệm vụ này chưa có sự kiện máy chủ xác nhận.", p, &book);
             }
             if book["dang"].is_object() {
@@ -1329,12 +1332,12 @@ pub(super) async fn handle(
     let mut room_guard = room.write().await;
     let p = room_guard.players.get_mut(id)?;
     let sender_previous_sect = member_sect(state, id);
-    let task_transaction = matches!(cmd,"sect.nv.nop"|"sect.giaiTan");
+    let task_transaction = matches!(cmd, "sect.nv.nop" | "sect.giaiTan");
     let mut result = if task_transaction {
         match state.transact_sect_task(p, |p| {
             let before = p.save.clone();
             let result = execute(state, p, cmd, payload, invite_target.as_ref());
-            let changed = p.save != before || (cmd=="sect.giaiTan" && result["ok"]==true);
+            let changed = p.save != before || (cmd == "sect.giaiTan" && result["ok"] == true);
             (result, changed)
         }) {
             Ok(result) => result,

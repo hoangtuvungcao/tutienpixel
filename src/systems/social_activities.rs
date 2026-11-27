@@ -7,10 +7,10 @@ use std::sync::Arc;
 mod auction;
 #[path = "social_companions.rs"]
 mod companions;
-#[path = "social_encounters.rs"]
-mod encounters;
 #[path = "social_dao_gia.rs"]
 mod dao_gia;
+#[path = "social_encounters.rs"]
+mod encounters;
 #[path = "social_feedback.rs"]
 mod feedback;
 #[path = "social_giftcode.rs"]
@@ -29,10 +29,10 @@ mod public_rules;
 mod rank;
 #[path = "social_sect.rs"]
 mod sect;
-#[path = "social_transport.rs"]
-mod transport;
 #[path = "social_transactions.rs"]
 mod transactions;
+#[path = "social_transport.rs"]
+mod transport;
 
 pub(crate) fn commit_gameplay(
     state: &AppState,
@@ -40,24 +40,39 @@ pub(crate) fn commit_gameplay(
     command: &str,
     payload: &Value,
     mutate: impl FnOnce(&mut crate::state::OnlinePlayer) -> Value,
-) -> Value { transactions::commit(state,player,command,payload,mutate) }
+) -> Value {
+    transactions::commit(state, player, command, payload, mutate)
+}
 
 pub async fn tick_companions(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
-    companions::tick(state,room,now).await;
+    companions::tick(state, room, now).await;
 }
 
-pub fn tick_encounters(state: &AppState, room: &mut MapRoom, now: i64) { encounters::tick(state,room,now); }
-
-pub fn hit_activity_enemy(state: &AppState, room: &mut MapRoom, attacker: &str, enemy: &str, damage: f64, now: i64) -> bool {
-    encounters::hit(state,room,attacker,enemy,damage,now)
+pub fn tick_encounters(state: &AppState, room: &mut MapRoom, now: i64) {
+    encounters::tick(state, room, now);
 }
 
-pub(crate) fn start_party_activity(state: &AppState, players: &mut [crate::state::OnlinePlayer], now: i64) -> Value {
-    encounters::start(state,players,"huyetsac",now)
+pub fn hit_activity_enemy(
+    state: &AppState,
+    room: &mut MapRoom,
+    attacker: &str,
+    enemy: &str,
+    damage: f64,
+    now: i64,
+) -> bool {
+    encounters::hit(state, room, attacker, enemy, damage, now)
+}
+
+pub(crate) fn start_party_activity(
+    state: &AppState,
+    players: &mut [crate::state::OnlinePlayer],
+    now: i64,
+) -> Value {
+    encounters::start(state, players, "huyetsac", now)
 }
 
 pub fn companion_owner_hurt(player: &mut crate::state::OnlinePlayer, damage: f64, now: i64) {
-    companions::on_hurt(player,damage,now);
+    companions::on_hurt(player, damage, now);
 }
 
 pub fn activity_active(player: &crate::state::OnlinePlayer) -> bool {
@@ -65,22 +80,48 @@ pub fn activity_active(player: &crate::state::OnlinePlayer) -> bool {
 }
 
 pub fn pending_activity_warp(player: &crate::state::OnlinePlayer) -> Option<Value> {
-    player.save["svActivity"]["pendingWarp"].as_object().map(|_|player.save["svActivity"]["pendingWarp"].clone())
+    player.save["svActivity"]["pendingWarp"]
+        .as_object()
+        .map(|_| player.save["svActivity"]["pendingWarp"].clone())
 }
 
 // The transport compares the queued warp and commits this mutation with the
 // destination position in its player transaction.
 pub fn ack_activity_warp(player: &mut crate::state::OnlinePlayer) {
-    if let Some(object) = player.save["svActivity"].as_object_mut() { object.remove("pendingWarp"); }
+    if let Some(object) = player.save["svActivity"].as_object_mut() {
+        object.remove("pendingWarp");
+    }
 }
 
 pub fn activity_entry_error(save: &Value, map: &str, khu: u32, now: i64) -> Option<String> {
-    let private = khu>=1_000_000 || ["chien_truong","tam_lo","linh_thu","tam_ma","tam_canh","lam_lang","hu_thien_1","hu_thien_2","hu_thien_3","hu_thien_4","rung_mang_xa","mach_dat_dong","dam_lay_boss","yen_lang_son"].contains(&map);
-    if private && (save["svActivity"]["active"] != true || save["svActivity"]["map"] != map ||
-        save["svActivity"]["khu"].as_u64() != Some(khu as u64) ||
-        save["svActivity"]["end"].as_i64().unwrap_or(0) <= now) {
+    let private = khu >= 1_000_000
+        || [
+            "chien_truong",
+            "tam_lo",
+            "linh_thu",
+            "tam_ma",
+            "tam_canh",
+            "lam_lang",
+            "hu_thien_1",
+            "hu_thien_2",
+            "hu_thien_3",
+            "hu_thien_4",
+            "rung_mang_xa",
+            "mach_dat_dong",
+            "dam_lay_boss",
+            "yen_lang_son",
+        ]
+        .contains(&map);
+    if private
+        && (save["svActivity"]["active"] != true
+            || save["svActivity"]["map"] != map
+            || save["svActivity"]["khu"].as_u64() != Some(khu as u64)
+            || save["svActivity"]["end"].as_i64().unwrap_or(0) <= now)
+    {
         Some("Lối vào này cần phiên hoạt động còn hiệu lực của máy chủ.".into())
-    } else {None}
+    } else {
+        None
+    }
 }
 
 pub fn pending_stuck_warp(player: &mut crate::state::OnlinePlayer, now: i64) -> Option<Value> {
@@ -264,6 +305,32 @@ fn preference(state: &AppState, save: &mut Value, cmd: &str, payload: &Value) ->
     json!({"ok":true,"thanhChieu":value})
 }
 
+fn email_status(state: &AppState, player: &crate::state::OnlinePlayer) -> Value {
+    if player.id != player.user_id
+        || player.tx.is_closed()
+        || !state.active_sessions.contains_key(&player.user_id)
+    {
+        return json!({"ok":false,"code":"auth","why":"Phiên đăng nhập đã thay đổi."});
+    }
+    let Some(account) = state.accounts.get(&player.user_id) else {
+        return json!({"ok":false,"code":"auth","why":"Không tìm thấy tài khoản."});
+    };
+    let address = account
+        .linked_email_verified
+        .then(|| account.linked_email.as_deref())
+        .flatten();
+    let masked = address.map(mask_email);
+    json!({"ok":true,"verified":address.is_some(),"email":masked})
+}
+
+fn mask_email(address: &str) -> String {
+    let Some((local, domain)) = address.split_once('@') else {
+        return String::new();
+    };
+    let visible = local.chars().next().unwrap_or('*');
+    format!("{visible}***@{domain}")
+}
+
 pub async fn handle_social_cmd(
     state: &Arc<AppState>,
     room_arc: &Arc<tokio::sync::RwLock<MapRoom>>,
@@ -284,7 +351,9 @@ pub async fn handle_social_cmd(
         };
     let mut room = room_arc.write().await;
     let now = AppState::now_ms();
-    if let Some(result)=encounters::handle(state,&mut room,player_id,cmd,payload,now) {return Some(result);}
+    if let Some(result) = encounters::handle(state, &mut room, player_id, cmd, payload, now) {
+        return Some(result);
+    }
     let p = room.players.get_mut(player_id)?;
 
     if auction::handles(cmd) {
@@ -300,7 +369,9 @@ pub async fn handle_social_cmd(
         return Some(dao_gia::handle(state, p, payload));
     }
     let now = AppState::now_ms();
-    if let Some(result) = companions::handle(state,p,cmd,payload,now) {return Some(result);}
+    if let Some(result) = companions::handle(state, p, cmd, payload, now) {
+        return Some(result);
+    }
     if let Some(result) = public_rules::handle(state, p, cmd, payload, now) {
         return Some(result);
     }
@@ -326,6 +397,10 @@ pub async fn handle_social_cmd(
         "player.inspect" => Some(inspect::handle(state, &mut room, player_id, payload)),
 
         "gopy" => Some(feedback::handle(state, p, payload)),
+
+        // The account-link flow calls this after its HTTP verification step.
+        // Report persisted account state; never accept an email from the game client.
+        "email.soat" => Some(email_status(state, p)),
 
         // Welfare, Giftcode, Check-in, Events
         "phucloi.diemdanh" => {
@@ -357,7 +432,7 @@ pub async fn handle_social_cmd(
         "sukien.xem" | "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua"
         | "linhsung.xem" | "hacthi.dauGia" | "lamlang.xem" | "tamma.xem" | "phongdia.xem"
         | "daihoi.doi" | "daiphu.thachDau" | "vetnut.muaVe" | "tanNien.xem" | "tanNien.phong"
-        | "khaosat.gui" | "email.soat" => Some(
+        | "khaosat.gui" => Some(
             json!({ "ok": false,"why":"Chức năng này chưa có bộ luật và trạng thái máy chủ tương ứng." }),
         ),
 
@@ -383,6 +458,35 @@ pub async fn handle_social_cmd(
 mod tests {
     use super::*;
     use crate::state::test_support;
+
+    #[test]
+    fn email_status_reads_verified_account_state_and_masks_address() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("email-status", &Default::default());
+        let mut player = test_support::player(&state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id.clone();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        player.tx = tx;
+        state
+            .active_sessions
+            .insert(account.user_id.clone(), "fixture-session".into());
+
+        assert_eq!(email_status(&state, &player)["verified"], false);
+        {
+            let mut persisted = state.accounts.get_mut(&account.user_id).unwrap();
+            persisted.linked_email = Some("private.owner@example.test".into());
+            persisted.linked_email_verified = true;
+        }
+        let response = email_status(&state, &player);
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["verified"], true);
+        assert_eq!(response["email"], "p***@example.test");
+        assert!(!response.to_string().contains("private.owner"));
+
+        state.active_sessions.remove(&account.user_id);
+        assert_eq!(email_status(&state, &player)["code"], "auth");
+    }
 
     #[test]
     fn preference_updates_persist_clean_values_and_reject_older_versions() {

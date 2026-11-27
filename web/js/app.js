@@ -255,7 +255,7 @@ const AuthGateOverlay = () => {
                     id: "auth-quen-ten",
                     type: "text",
                     autoComplete: "username",
-                    maxLength: 12,
+                    maxLength: 64,
                     placeholder: "Đạo hiệu đăng nhập",
                     spellCheck: "false"
                   }

@@ -113882,6 +113882,8 @@ var require_engine_vfx_cutscenes = __commonJS({
                       })(t5) : n.khoiLoiBay = t5.l || [], void (e.KhoiLoiUI && e.KhoiLoiUI.veLai && e.KhoiLoiUI.veLai());
                     "phien" !== t5.act ? "vo" === t5.act && e.KhoiLoiFX && e.KhoiLoiFX.vo(t5) : e.KhoiLoiUI && e.KhoiLoiUI.dat(t5);
                   })(t4);
+                case "activity":
+                  return void (e.LocalActivityUI && e.LocalActivityUI.receive(t4));
                 case "linhsung":
                   return void ("phien" === t4.act ? e.LinhSungUI && e.LinhSungUI.dat(t4) : e.LinhSungFX && e.LinhSungFX.onMsg(t4));
                 case "hacthi":

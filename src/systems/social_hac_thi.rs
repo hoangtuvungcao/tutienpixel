@@ -83,9 +83,15 @@ fn reputation(state: &AppState, save: &Value) -> usize {
 // Each item has 20 purchases and 20 contribution-only units per Vietnam day.
 fn sale_price(id: &str) -> Option<i64> {
     Some(match id {
-        "linh_ngu" => 100, "linh_ke_can" => 80, "tran_than_thach" => 500,
-        "co_bich_moc" => 120, "pha_canh_dan" => 250, "ngu_hanh_thao" => 180,
-        "nguu_sung" => 100, "nanh_ho" => 100, "yeu_dan_cap_1" => 200,
+        "linh_ngu" => 100,
+        "linh_ke_can" => 80,
+        "tran_than_thach" => 500,
+        "co_bich_moc" => 120,
+        "pha_canh_dan" => 250,
+        "ngu_hanh_thao" => 180,
+        "nguu_sung" => 100,
+        "nanh_ho" => 100,
+        "yeu_dan_cap_1" => 200,
         _ => return None,
     })
 }
@@ -103,48 +109,81 @@ fn sale_board(state: &AppState, save: &Value, now: i64) -> Vec<Value> {
     }).collect()
 }
 
-fn sell_bundle(state: &AppState, p: &mut OnlinePlayer, payload: &Value, donate: bool, now: i64) -> Value {
-    if p.map_id != text(state,"MAP_CHO") || !near_npc(state,p,text(state,"NPC_QUY_NHA")) {
+fn sell_bundle(
+    state: &AppState,
+    p: &mut OnlinePlayer,
+    payload: &Value,
+    donate: bool,
+    now: i64,
+) -> Value {
+    if p.map_id != text(state, "MAP_CHO") || !near_npc(state, p, text(state, "NPC_QUY_NHA")) {
         return fail("Hãy tới quầy Quỷ Nha trong Hắc Thị.");
     }
     let hour = (now + 25_200_000).rem_euclid(86_400_000) / 3_600_000;
-    if !(11..24).contains(&hour) { return fail("Quầy nhận hàng từ 11h đến 24h Việt Nam."); }
+    if !(11..24).contains(&hour) {
+        return fail("Quầy nhận hàng từ 11h đến 24h Việt Nam.");
+    }
     let id = payload["itemId"].as_str().unwrap_or("");
-    let Some(row) = sale_board(state,&p.save,now).into_iter().find(|r|r["id"]==id) else { return fail("Quỷ Nha không thu món này."); };
-    if row["khoa"] == true { return fail("Chưa đủ Hắc Danh."); }
-    let Some(qty) = payload["qty"].as_u64().filter(|n|*n>0 && *n<=20) else { return fail("Số lượng phải từ 1 đến 20."); };
-    if count(&p.save,id) < qty as u32 || row[if donate {"cc"} else {"con"}].as_u64().unwrap_or(0) < qty {
+    let Some(row) = sale_board(state, &p.save, now)
+        .into_iter()
+        .find(|r| r["id"] == id)
+    else {
+        return fail("Quỷ Nha không thu món này.");
+    };
+    if row["khoa"] == true {
+        return fail("Chưa đủ Hắc Danh.");
+    }
+    let Some(qty) = payload["qty"].as_u64().filter(|n| *n > 0 && *n <= 20) else {
+        return fail("Số lượng phải từ 1 đến 20.");
+    };
+    if count(&p.save, id) < qty as u32
+        || row[if donate { "cc" } else { "con" }].as_u64().unwrap_or(0) < qty
+    {
         return fail("Không đủ hàng trong tay nải hoặc đã hết hạn mức hôm nay.");
     }
     let today = (now + 25_200_000).div_euclid(86_400_000);
-    if p.save["hacThi"]["thuMua"]["ngay"].as_i64()!=Some(today) {
+    if p.save["hacThi"]["thuMua"]["ngay"].as_i64() != Some(today) {
         p.save["hacThi"]["thuMua"] = json!({"ngay":today,"ban":{},"cong":{}});
     }
     let price = row["gia"].as_i64().unwrap_or(0);
     let tickets_cents = price.saturating_mul(qty as i64).saturating_mul(4); // 80% / 20 LT per ticket, in hundredths.
-    let already = if p.save["hacThi"]["phieuNgay"]["ngay"].as_i64()==Some(today) {
+    let already = if p.save["hacThi"]["phieuNgay"]["ngay"].as_i64() == Some(today) {
         p.save["hacThi"]["phieuNgay"]["n"].as_f64().unwrap_or(0.0)
-    } else {0.0};
-    if !donate && already + tickets_cents as f64/100.0 > cfg(state)["TRAN_PHIEU_NGAY"].as_f64().unwrap_or(600.0) {
+    } else {
+        0.0
+    };
+    if !donate
+        && already + tickets_cents as f64 / 100.0
+            > cfg(state)["TRAN_PHIEU_NGAY"].as_f64().unwrap_or(600.0)
+    {
         return fail("Đã đủ Hắc Phiếu kiếm được hôm nay.");
     }
     let cents = p.save["hacThi"]["le"].as_u64().unwrap_or(0).min(99) + tickets_cents as u64;
-    let tickets = if donate {0} else {(cents/100) as u32};
-    if tickets>0 && !can_add(state,&p.save,text(state,"HAC_PHIEU"),tickets) { return fail("Túi đã đầy."); }
-    take_bundle(&mut p.save,id,qty as u32);
-    let field = if donate {"cong"} else {"ban"};
-    let used = p.save["hacThi"]["thuMua"][field][id].as_u64().unwrap_or(0);
-    p.save["hacThi"]["thuMua"][field][id] = json!(used+qty);
-    let points = price.saturating_mul(qty as i64)/20;
-    p.save["hacThi"]["danh"] = json!(p.save["hacThi"]["danh"].as_i64().unwrap_or(0).saturating_add(points));
-    p.save["hacThi"]["duaTop"] = json!(p.save["hacThi"]["duaTop"].as_i64().unwrap_or(0).saturating_add(points));
-    if !donate {
-        add_stones(&mut p.save,price.saturating_mul(qty as i64)/5);
-        add_bag_item(&mut p.save,text(state,"HAC_PHIEU"),tickets);
-        p.save["hacThi"]["le"] = json!(cents%100);
-        p.save["hacThi"]["phieuNgay"] = json!({"ngay":today,"n":already+tickets_cents as f64/100.0});
+    let tickets = if donate { 0 } else { (cents / 100) as u32 };
+    if tickets > 0 && !can_add(state, &p.save, text(state, "HAC_PHIEU"), tickets) {
+        return fail("Túi đã đầy.");
     }
-    snapshot(state,&p.save,now)
+    take_bundle(&mut p.save, id, qty as u32);
+    let field = if donate { "cong" } else { "ban" };
+    let used = p.save["hacThi"]["thuMua"][field][id].as_u64().unwrap_or(0);
+    p.save["hacThi"]["thuMua"][field][id] = json!(used + qty);
+    let points = price.saturating_mul(qty as i64) / 20;
+    p.save["hacThi"]["danh"] = json!(p.save["hacThi"]["danh"]
+        .as_i64()
+        .unwrap_or(0)
+        .saturating_add(points));
+    p.save["hacThi"]["duaTop"] = json!(p.save["hacThi"]["duaTop"]
+        .as_i64()
+        .unwrap_or(0)
+        .saturating_add(points));
+    if !donate {
+        add_stones(&mut p.save, price.saturating_mul(qty as i64) / 5);
+        add_bag_item(&mut p.save, text(state, "HAC_PHIEU"), tickets);
+        p.save["hacThi"]["le"] = json!(cents % 100);
+        p.save["hacThi"]["phieuNgay"] =
+            json!({"ngay":today,"n":already+tickets_cents as f64/100.0});
+    }
+    snapshot(state, &p.save, now)
 }
 fn snapshot(state: &AppState, save: &Value, now: i64) -> Value {
     let rank = reputation(state, save);
@@ -584,7 +623,10 @@ fn handle_uncommitted(
         .as_str()
         .filter(|s| !s.is_empty() && s.len() <= 96);
     let fingerprint = json!({"cmd":cmd,"ma":payload["ma"],"nhanh":payload["nhanh"],"itemId":payload["itemId"],"qty":payload["qty"]});
-    if matches!(cmd, "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong") {
+    if matches!(
+        cmd,
+        "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong"
+    ) {
         if let Some(request) = request {
             if let Some(old) = p.save["svHacThiReceipts"]
                 .as_array()
@@ -608,11 +650,16 @@ fn handle_uncommitted(
             narrative(state, p, cmd, payload, now)
         }
         "hacthi.dauGia" => json!({"ok":true,"mo":false,"phien":[],"cho":null,"bayGio":now}),
-        "hacthi.ban" | "hacthi.cong" => sell_bundle(state,p,payload,cmd=="hacthi.cong",now),
+        "hacthi.ban" | "hacthi.cong" => sell_bundle(state, p, payload, cmd == "hacthi.cong", now),
         _ => return None,
     };
     if result["ok"] == true && cmd != "hacthi.dauGia" {
-        if let Some(request) = request.filter(|_| matches!(cmd, "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong")) {
+        if let Some(request) = request.filter(|_| {
+            matches!(
+                cmd,
+                "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong"
+            )
+        }) {
             let mut receipts = p.save["svHacThiReceipts"]
                 .as_array()
                 .cloned()
@@ -630,21 +677,40 @@ fn handle_uncommitted(
     Some(result)
 }
 
-pub(super) fn handle(state: &AppState,p:&mut OnlinePlayer,cmd:&str,payload:&Value,now:i64)->Option<Value>{
-    if !cmd.starts_with("hacthi."){return None;}
-    if matches!(cmd,"hacthi.xem"|"hacthi.tayNai"|"hacthi.dauGia"){
-        return handle_uncommitted(state,p,cmd,payload,now);
+pub(super) fn handle(
+    state: &AppState,
+    p: &mut OnlinePlayer,
+    cmd: &str,
+    payload: &Value,
+    now: i64,
+) -> Option<Value> {
+    if !cmd.starts_with("hacthi.") {
+        return None;
     }
-    Some(super::commit_gameplay(state,p,cmd,payload,|p|handle_uncommitted(state,p,cmd,payload,now).unwrap_or_else(||fail("Thao tác chợ không hợp lệ."))))
+    if matches!(cmd, "hacthi.xem" | "hacthi.tayNai" | "hacthi.dauGia") {
+        return handle_uncommitted(state, p, cmd, payload, now);
+    }
+    Some(super::commit_gameplay(state, p, cmd, payload, |p| {
+        handle_uncommitted(state, p, cmd, payload, now)
+            .unwrap_or_else(|| fail("Thao tác chợ không hợp lệ."))
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::test_support;
-    fn handle(state:&AppState,p:&mut OnlinePlayer,cmd:&str,payload:&Value,now:i64)->Option<Value>{
-        if !state.accounts.contains_key(&p.user_id){super::super::transactions::enroll(state,p);}
-        super::handle(state,p,cmd,payload,now)
+    fn handle(
+        state: &AppState,
+        p: &mut OnlinePlayer,
+        cmd: &str,
+        payload: &Value,
+        now: i64,
+    ) -> Option<Value> {
+        if !state.accounts.contains_key(&p.user_id) {
+            super::super::transactions::enroll(state, p);
+        }
+        super::handle(state, p, cmd, payload, now)
     }
     fn at_npc(state: &AppState, p: &mut OnlinePlayer, id: &str) {
         for map in state.world_data["MapData"].as_object().unwrap().values() {

@@ -1,6 +1,7 @@
 //! Public-auction protocol and price rules from DauGia/DauGiaUI. The offer
 //! rotation, escrow schema and settlement policy are explicit local rules;
-//! see AUCTION_LOCAL_RULES_2026-11-27.md. No client controls reward identity.
+//! see the local-rule boundary in workspace PROJECT_STATUS.md. No client
+//! controls reward identity.
 use super::public_rules::{add_bound, can_add, fail};
 use crate::state::{all_realm_stats, AppState, MarketListing, OnlinePlayer};
 use crate::systems::combat::{add_bag_item, push_player_state};
@@ -493,9 +494,6 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, data: &V
 }
 
 fn handle_at(state: &AppState, p: &mut OnlinePlayer, cmd: &str, data: &Value, now: i64) -> Value {
-    if !state.transaction_storage_ready() {
-        return fail("Đấu giá chưa hỗ trợ chế độ PostgreSQL.");
-    }
     let committed = state.transact_market(p, |p| match execute(state, p, cmd, data, now) {
         Err(error) => (fail(&error.to_string()), false),
         Ok(plan) => apply(state, p, plan),

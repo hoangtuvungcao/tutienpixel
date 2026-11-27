@@ -192,7 +192,8 @@ mod tests {
         assert!(PostgresStorage::start(&pool).is_err(),"another process cannot silently overwrite this server");
         state.try_save_accounts().unwrap();
         let listing=MarketListing{id:"sql-escrow".into(),seller_id:player.id.clone(),seller_name:player.name.clone(),
-            item_id:"linh_ngu".into(),qty:2,price:100,created_at:AppState::now_ms(),sold:false,claimed:false,auction:None};
+            item_id:"linh_ngu".into(),qty:2,price:100,created_at:AppState::now_ms(),sold:false,claimed:false,
+            auction:Some(json!({"version":1,"probe":"auction-persisted"}))};
         state.transact_market(&mut player,|p|{
             p.save["bag"]["linh_ngu"]=json!(3);p.save["flags"]["sqlOnce"]=json!(true);
             state.market.insert(listing.id.clone(),listing.clone());(json!({"ok":true}),true)
@@ -201,6 +202,8 @@ mod tests {
         assert_eq!(snapshot[0]["save"]["bag"]["linh_ngu"],3);
         assert_eq!(snapshot[0]["save"]["flags"]["sqlOnce"],true);
         let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM market_listings WHERE id='sql-escrow' AND qty=2").fetch_one(&pool).await.unwrap();assert_eq!(count,1);
+        let auction:serde_json::Value=sqlx::query_scalar("SELECT auction FROM market_listings WHERE id='sql-escrow'").fetch_one(&pool).await.unwrap();
+        assert_eq!(auction["probe"],"auction-persisted");
         sqlx::query("ALTER TABLE market_listings ADD CONSTRAINT completion_qty CHECK(qty<=2)").execute(&pool).await.unwrap();
         let before=player.save.clone();
         assert!(state.transact_market(&mut player,|p|{
@@ -212,6 +215,7 @@ mod tests {
         let reloaded=test_support::state();crate::database::load_all_from_postgres(&reloaded,&pool).await.unwrap();
         assert_eq!(reloaded.accounts.get(&account.user_id).unwrap().save["bag"]["linh_ngu"],3);
         assert_eq!(reloaded.market.get("sql-escrow").unwrap().qty,2);
+        assert_eq!(reloaded.market.get("sql-escrow").unwrap().auction.as_ref().unwrap()["probe"],"auction-persisted");
         state.delete_account_durable(&account.user_id,&account.token).unwrap();
         let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM accounts").fetch_one(&pool).await.unwrap();assert_eq!(count,0);
         let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM market_listings").fetch_one(&pool).await.unwrap();assert_eq!(count,0);

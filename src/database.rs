@@ -234,7 +234,8 @@ pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<(
     }
 
     let market_rows = sqlx::query(
-        "SELECT id, seller_id, seller_name, item_id, qty, price, created_at FROM market_listings",
+        "SELECT id, seller_id, seller_name, item_id, qty, price, created_at,
+                sold, claimed, auction FROM market_listings",
     )
     .fetch_all(pool)
     .await?;
@@ -252,9 +253,9 @@ pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<(
             qty: row.get::<i32, _>("qty") as u32,
             price: row.get("price"),
             created_at: row.get("created_at"),
-            sold: false,
-            claimed: false,
-            auction: None,
+            sold: row.try_get("sold").unwrap_or(false),
+            claimed: row.try_get("claimed").unwrap_or(false),
+            auction: row.try_get("auction").ok(),
         };
         state.market.insert(id, m);
     }

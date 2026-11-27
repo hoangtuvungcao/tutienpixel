@@ -22445,8 +22445,14 @@ try {
         if (!e.classList.contains("busy")) {
           i.classList.add("hidden"), u.classList.remove("hidden"), s.trang.classList.add("hidden"), m(1), h("");
           var t2 = n("auth-name"), a2 = t2 ? t2.value.trim() : "";
-          if (!a2 || /@/.test(a2) || s.ten.value || (s.ten.value = a2.slice(0, 12)), !c.turnstileSiteKey || !l())
-            return s.gui.disabled = true, void h("Máy chủ này chưa bật tìm lại mật khẩu — hỏi Box Zalo nhé.", "warn");
+          if (!a2 || /@/.test(a2) || s.ten.value || (s.ten.value = a2.slice(0, 64)), !l())
+            return s.gui.disabled = true, void h("Chưa kết nối được máy chủ tài khoản.", "warn");
+          if (!c.turnstileSiteKey) {
+            s.gui.disabled = false, r = "server-rate-limit", s.cap.classList.remove("co");
+            return void setTimeout(function() {
+              (s.ten.value ? s.gui : s.ten).focus();
+            }, 60);
+          }
           s.gui.disabled = false, null === o ? (s.cap.classList.add("co"), (d || (d = new Promise(function(t3, n2) {
             if (window.turnstile)
               t3();
@@ -22514,7 +22520,7 @@ try {
       r = "", h(t2, "warn"), s.trang.classList.remove("hidden");
     }
     function g() {
-      if (r = "", window.turnstile && null !== o)
+      if (r = c.turnstileSiteKey ? "" : "server-rate-limit", window.turnstile && null !== o)
         try {
           window.turnstile.reset(o);
         } catch (t2) {
