@@ -1,0 +1,335 @@
+/* Ink & Jade. Loaded after the legacy skins; game geometry stays engine-owned. */
+:root {
+  --ui-surface: #101d1c;
+  --ui-surface-raised: #172725;
+  --ui-border: rgba(165, 205, 185, .18);
+  --ui-accent: #8ce0bb;
+  --ui-text: #e8eee8;
+  --ui-muted: #97aaa2;
+  --ui-gold: #cfba87;
+  --ui-shadow: 0 12px 32px rgba(0, 8, 7, .3);
+  --ui-panel-bg: linear-gradient(145deg, rgba(23, 39, 37, .97), rgba(12, 24, 23, .97));
+}
+
+/* A quiet shell lets the pixel world and its item art remain the focus. */
+#hud .panel,
+#hud #hud-right.td-dep,
+#mate-menu,
+.map-load-box {
+  color: var(--ui-text);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: var(--ui-shadow), inset 0 1px rgba(226, 255, 241, .035);
+  text-shadow: none;
+}
+#hud .panel::before,
+#hud .panel::after,
+#hud #hud-right.td-dep::before,
+#hud #hud-right.td-dep::after {
+  content: none !important;
+}
+#hud #hud-left { padding: 11px 12px; }
+#hud #hud-left:hover,
+#hud #hud-left:focus-visible {
+  border-color: rgba(140, 224, 187, .6);
+  filter: none;
+}
+#hud .hud-id {
+  margin: 0 0 9px;
+  padding: 0 0 9px;
+  border-bottom: 1px solid var(--ui-border);
+  background: none;
+}
+#hud-name {
+  color: var(--ui-text);
+  background: none;
+  filter: none;
+  font: 650 14px/1.5 var(--font-ui);
+  letter-spacing: .015em;
+  text-shadow: none;
+}
+#hud .hud-info #hud-realm {
+  color: var(--ui-accent) !important;
+  font: 500 11px/1.5 var(--font-ui);
+  letter-spacing: .025em;
+}
+#hud .hud-wallet {
+  color: #cbede4;
+  background: rgba(140, 224, 187, .065);
+  border: 1px solid rgba(140, 224, 187, .18);
+  border-radius: 7px;
+  box-shadow: none;
+  min-height: 27px;
+}
+#hud .hud-wallet .stone-mark { color: var(--ui-accent); text-shadow: none; }
+#hud #hud-left .bar {
+  background: #0a1514;
+  border: 1px solid rgba(208, 235, 221, .09);
+  border-radius: 4px;
+  box-shadow: none;
+}
+#hud #hud-left .bar::before { content: none; }
+#hud #hud-left .resource-bar { height: 16px; margin-top: 5px; }
+#hud #hud-left .bar .fill { border-radius: 3px; }
+#hud #hud-left .fill.hp { background: linear-gradient(90deg, #8d3b47, #cb6670); }
+#hud #hud-left .fill.mp { background: linear-gradient(90deg, #2f648b, #619bc2); }
+#hud #hud-left .fill.sp { background: linear-gradient(90deg, #66518a, #a28ac4); }
+#hud #hud-left .fill.bp { background: linear-gradient(90deg, #807047, #bba36a); }
+#hud #hud-left .fill.xp { background: linear-gradient(90deg, #3c7c65, #8ce0bb); }
+#hud #hud-left .resource-bar .resource-icon { top: -1px; left: -4px; }
+#hud #hud-left .resource-bar .bar-label,
+#hud #hud-left .resource-bar .bar-value {
+  top: 0;
+  bottom: 0;
+  line-height: 14px;
+  letter-spacing: 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .8) !important;
+}
+#hud #hud-left #row-xp { height: 6px; margin-top: 8px; overflow: hidden; }
+#hud #hud-left #row-xp > span { display: none; }
+
+/* Persistent labels make the small pixel icons easier to learn. */
+#hud #hud-btns { gap: 5px; }
+#hud #hud-btns button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 49px;
+  min-height: 49px;
+  padding: 5px 1px;
+  color: var(--ui-muted);
+  background: #132320;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgba(0, 8, 7, .18);
+  text-shadow: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#hud #hud-btns .hud-icon { width: 23px; height: 23px; object-fit: contain; filter: none; }
+.hud-line-icon { width: 21px; height: 23px; flex-shrink: 0; }
+.hud-action-label { font: 500 9px/1.2 var(--font-ui); white-space: nowrap; }
+#hud #hud-btns #btn-chat-compose { min-width: 0; }
+#hud #hud-btns button:hover,
+#hud #hud-btns button:focus-visible,
+#hud #hud-btns button.active {
+  color: var(--ui-accent) !important;
+  background: #213d32 !important;
+  border-color: rgba(140, 224, 187, .48) !important;
+  box-shadow: 0 3px 12px rgba(0, 8, 7, .2) !important;
+  filter: none;
+}
+#hud #hud-btns #btn-fishing-stop { color: #efb4aa; font-size: 10px; }
+#hud #hud-journal { top: calc(var(--hud-btns-top) + 56px); }
+
+#hud #quest-tracker { padding: 7px 9px; }
+#hud #quest-open {
+  color: var(--ui-gold);
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-shadow: none !important;
+}
+#hud .quest-head { border-bottom: 1px solid var(--ui-border); padding-bottom: 5px; }
+#hud #quest-objectives { color: #c4d4ca; line-height: 1.65; }
+#hud .q-so { color: var(--ui-accent); background: rgba(140, 224, 187, .07); box-shadow: none; text-shadow: none; }
+#hud .q-dau { border-color: #8aab97; background: #172f25; box-shadow: none; }
+#hud .q-dong::before { background: linear-gradient(90deg, rgba(140, 224, 187, .025), rgba(140, 224, 187, .1)); }
+#hud .q-collapse,
+#hud .party-manage,
+#hud .party-fold,
+#hud .thu-close {
+  color: var(--ui-muted);
+  background: rgba(180, 220, 199, .06);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  box-shadow: none;
+  text-shadow: none;
+}
+#hud .buff-chip { border-color: var(--ui-border); border-radius: 6px; background: #152b25; }
+
+#hud #hud-right { padding: 6px; }
+#hud #hud-right #minimap {
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  box-shadow: none;
+  background-color: #11241d;
+}
+#hud #hud-right #hud-map {
+  height: 25px;
+  color: var(--ui-text);
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  font: 600 11px/24px var(--font-ui);
+  text-shadow: none;
+  letter-spacing: 0;
+}
+#hud #hud-right #hud-map::after { border-color: var(--ui-accent); filter: none; }
+#hud .td-nut::before { content: none; }
+#hud .td-nut button {
+  color: var(--ui-accent);
+  background: #172e25;
+  border: 1px solid rgba(140, 224, 187, .35);
+  border-radius: 5px;
+  box-shadow: none;
+  text-shadow: none;
+}
+#hud .td-vung { border-radius: 4px; box-shadow: none; text-shadow: none; }
+#hud #hud-foot { color: #c4d4ca; font: 500 10px/1.5 var(--font-ui); letter-spacing: .02em; }
+#hud #hud-foot #game-clock { color: #c4d4ca; text-shadow: 0 1px 3px #000; }
+
+/* The same material carries through chat, skills and the side drawer. */
+#hud .hotbar,
+#hud .phu-bar {
+  background: rgba(12, 26, 23, .95);
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  box-shadow: var(--ui-shadow);
+}
+#hud .hb-o,
+#hud .phu-o {
+  border-color: rgba(165, 205, 185, .25);
+  background: #1a3029;
+  border-radius: 7px;
+  box-shadow: inset 0 1px rgba(226, 255, 241, .04);
+}
+#hud .hb-o:hover,
+#hud .phu-o:hover,
+#hud .phu-o.chon { border-color: var(--ui-accent); box-shadow: 0 0 0 2px rgba(140, 224, 187, .12); }
+#hud .hb-o::before,
+#hud .phu-o::before { background: none; }
+#hud .hb-so { color: var(--ui-accent); background: #0c211a; border-radius: 6px 0 5px 0; }
+#hud .hb-thu { color: var(--ui-muted); background: #172b24; border-color: var(--ui-border); box-shadow: none; }
+#hud .hb-hoi { background: rgba(3, 14, 11, .7); border-radius: 6px; }
+#hud .tt-cot { background: #101f1a; border-right: 1px solid var(--ui-border); box-shadow: var(--ui-shadow); }
+#hud .tt-mo { color: var(--ui-accent); background: #172f25; border-color: var(--ui-border); box-shadow: 2px 0 10px rgba(0, 8, 7, .2); }
+#hud .tt-mo span { border-left-color: var(--ui-accent); }
+#hud .tay-trai.mo .tt-mo span { border-right-color: var(--ui-accent); }
+#hud .tt-nut { font-family: var(--font-ui); color: #cbd8cf; text-shadow: none; }
+#hud .tt-tron { background: #223c30; border: 1px solid rgba(140, 224, 187, .24); border-radius: 12px; box-shadow: none; }
+#hud .tt-nut:hover .tt-tron { background: #2d503f; border-color: var(--ui-accent); }
+#hud .tt-tron svg { stroke: var(--ui-accent); }
+#hud .tt-kethu { border-color: var(--ui-border); }
+#hud .tt-kethu h3 { color: var(--ui-gold); font-family: var(--font-ui); text-shadow: none; }
+#hud .thu-head { background: none; border-bottom-color: var(--ui-border); }
+#hud .thu-title { color: var(--ui-text); font-family: var(--font-ui); text-shadow: none; }
+#hud .thu-rail { background: rgba(0, 8, 7, .15); border-right-color: var(--ui-border); }
+#hud .thu-row { border-top-color: var(--ui-border); }
+#hud #thu-input,
+#hud #quick-chat-input {
+  color: var(--ui-text);
+  background: #0b1b16;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  box-shadow: none;
+  font-family: var(--font-ui);
+}
+#hud #thu-input::placeholder,
+#hud #quick-chat-input::placeholder { color: var(--ui-muted); }
+#hud .thu-send,
+#hud #quick-chat-send {
+  color: #0b2117 !important;
+  background: var(--ui-accent) !important;
+  border: 1px solid var(--ui-accent) !important;
+  border-radius: 7px;
+  box-shadow: none;
+  text-shadow: none;
+}
+#hud #quick-chat-send:disabled { opacity: .45 !important; cursor: not-allowed; }
+#hud .quick-chat-channel { color: var(--ui-muted); background: transparent; border-color: var(--ui-border); border-radius: 6px; box-shadow: none; text-shadow: none; }
+#hud .quick-chat-channel.on { color: var(--ui-accent); background: #233e2f; border-color: rgba(140, 224, 187, .35); }
+#hud .quick-chat-action.secondary { color: var(--ui-muted); background: #20372b; border-color: var(--ui-border); border-radius: 7px; box-shadow: none; text-shadow: none; }
+#hud #hud-target .t-head { color: var(--ui-text); text-shadow: none; }
+#hud #invite-hud .invite-kicker { color: var(--ui-accent); letter-spacing: .12em; }
+
+#loading { background: radial-gradient(ellipse at 50% 40%, #19392d, #0a1512 72%); }
+#loading h1 { color: var(--ui-text); letter-spacing: .035em; text-shadow: none; }
+#loading #load-phase { color: var(--ui-accent); letter-spacing: .03em; }
+#loading #load-bar { height: 5px; border: 0; background: #20372b; box-shadow: none; }
+#loading #load-bar-fill { background: linear-gradient(90deg, #3b8766, var(--ui-accent)); box-shadow: none; }
+#loading .load-meta { color: var(--ui-muted); letter-spacing: .02em; }
+#loading #load-pct { color: var(--ui-accent); }
+#loading #load-tip { color: var(--ui-muted) !important; opacity: 1; }
+.map-load-box #map-load-name { color: var(--ui-text); letter-spacing: .02em; }
+
+/* Onboarding uses the same calm material as the controls it explains. */
+#tut-card, #hint-card {
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid rgba(140, 224, 187, .35);
+  border-radius: 12px;
+  box-shadow: var(--ui-shadow);
+}
+#tut-card .tut-head, #hint-card .tut-head { color: var(--ui-accent); }
+#tut-card .tut-title, #hint-card .tut-title { color: var(--ui-text); font-family: var(--font-ui); }
+#tut-card .tut-body b, #hint-card .tut-body b { color: #c6ead8; }
+#tut-card .tut-skip, #hint-card .tut-skip { color: var(--ui-muted); text-underline-offset: 3px; }
+#tut-card .tut-ack, #hint-card .tut-ack {
+  color: #10291e;
+  background: var(--ui-accent);
+  border: 1px solid var(--ui-accent);
+  border-radius: 7px;
+  box-shadow: none;
+  text-shadow: none;
+  font-family: var(--font-ui);
+  padding: 6px 12px;
+}
+#tut-card .tut-dots i.cur, #tut-card .tut-dots i.on { background: var(--ui-accent); box-shadow: none; }
+#hint-x { color: var(--ui-accent); background: var(--ui-surface); border-color: var(--ui-accent); box-shadow: none; }
+
+#hud button:focus-visible,
+#hud [role="button"]:focus-visible,
+#hud input:focus-visible {
+  outline: 2px solid var(--ui-accent) !important;
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: rgba(0, 10, 7, .15); box-shadow: none; }
+  ::-webkit-scrollbar-thumb { border: 0; background: #476153; box-shadow: none; }
+  ::-webkit-scrollbar-thumb:hover { background: #6a8e79; }
+}
+@media (min-width: 761px) and (min-height: 521px) {
+  #hud { --hud-col-w: 246px; }
+  #hud #hud-left,
+  #hud #hud-btns,
+  #hud #hud-journal { left: max(18px, env(safe-area-inset-left)); }
+  #hud #hud-left { top: max(18px, env(safe-area-inset-top)); }
+  #hud { --hud-btns-top: calc(18px + var(--hud-left-h, 155px) + 7px); }
+  #hud #hud-journal { width: var(--hud-col-w); }
+  #hud #quest-tracker { width: 100%; }
+  #hud #quest-objectives { max-height: 8em; }
+  #hud #hud-right { right: max(18px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); }
+  #hud .hb-o { width: 46px; height: 44px; }
+}
+@media (max-width: 760px) {
+  #hud #hud-btns {
+    width: min(230px, calc(var(--ui-vw) - 148px));
+    transform: none;
+  }
+  #hud #hud-journal { top: calc(var(--hud-btns-top) + 57px); }
+  #hud .hud-action-label { font-size: 9px; }
+}
+@media (max-width: 360px) {
+  #hud .hud-action-label { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #hud #hud-journal { top: 12px; }
+  #hud #hud-left { padding: 7px 9px; }
+  #hud .hud-id { padding-bottom: 5px; margin-bottom: 5px; }
+  #hud #hud-btns { width: 240px; transform: scale(var(--hud-left-scale)); }
+  #hud #hud-btns button { height: 43px; min-height: 43px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud *, #hud *::before, #hud *::after,
+  #loading *, #loading *::after { animation: none !important; transition: none !important; }
+}

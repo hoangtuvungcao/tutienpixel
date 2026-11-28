@@ -1,3 +1,5 @@
+name: tutienpixel
+
 services:
   postgres:
     image: postgres:16-bookworm
@@ -37,6 +39,7 @@ services:
       PORT: 3001
       GAME_BASE_DIR: /app
       RUST_LOG: ${RUST_LOG:-info}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:?Set an explicit admission ceiling measured for this deployment}
       ADMIN_TOKEN_FILE: /run/secrets/admin_token
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432

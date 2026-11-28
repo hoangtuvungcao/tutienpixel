@@ -50,6 +50,7 @@ export const HudOverlay: React.FC = () => {
       <button id="btn-su-kien" type="button" title="Sự Kiện" aria-label="Mở bảng Sự Kiện"
               aria-haspopup="dialog">
         <img className="hud-icon" src="assets/ui/hud-icons/icon-hud-event.png" alt="" />
+        <span className="hud-action-label" aria-hidden="true">Sự kiện</span>
       </button>
       <button id="btn-fishing-stop" className="hidden" type="button"
               title="Dừng tự động câu cá" aria-label="Dừng tự động câu cá">
@@ -57,17 +58,23 @@ export const HudOverlay: React.FC = () => {
       </button>
       <button id="btn-chat-compose" type="button" title="Chat nhanh (Enter)"
               aria-label="Mở thanh chat" aria-controls="quick-chat"
-              aria-expanded="false">Chat</button>
+              aria-expanded="false">
+        <svg className="hud-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-9L4 21V6a1.5 1.5 0 0 1 1-1.5Z"/><path d="M8 9h9M8 13h6"/></svg>
+        <span className="hud-action-label" aria-hidden="true">Chat</span>
+      </button>
       <button id="btn-chat" title="Thư" aria-label="Mở khung Thư"
               aria-controls="thu" aria-haspopup="dialog" aria-expanded="false">
         <img className="hud-icon" src="assets/ui/hud-icons/icon-hud-mail.png" alt="" />
+        <span className="hud-action-label" aria-hidden="true">Thư</span>
       </button>
       <button id="btn-sect" title="Tông Môn" aria-label="Mở Tông Môn">
         <img className="hud-icon" src="assets/ui/hud-icons/icon-hud-sect.png" alt="" />
+        <span className="hud-action-label" aria-hidden="true">Tông môn</span>
       </button>
       <button id="btn-settings" type="button" title="Cài Đặt · Settings"
               aria-label="Cài Đặt và tài khoản (Settings &amp; Account)">
         <img className="hud-icon" src="assets/ui/hud-icons/icon-hud-gear.png" alt="" />
+        <span className="hud-action-label" aria-hidden="true">Cài đặt</span>
       </button>
     </div>
     <div id="hud-journal">

@@ -16,6 +16,15 @@ jobs:
       - name: Select Xcode
         run: xcodebuild -version
 
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            mobile/package-lock.json
+
       - name: Validate mobile server URL
         run: |
           test -n "$GAME_SERVER_URL" || { echo "Set the GAME_SERVER_URL repository secret." >&2; exit 1; }
@@ -26,7 +35,7 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm install --no-audit --no-fund
+        run: npm ci
 
       - name: Install mobile dependencies
         working-directory: mobile

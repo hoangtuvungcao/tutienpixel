@@ -12,6 +12,33 @@ use uuid::Uuid;
 const TTL_MS: i64 = 172_800_000;
 const MAX_LISTINGS: usize = 10;
 const PAGE_SIZE: usize = 30;
+const MAX_PENDING_LISTINGS: usize = 40;
+pub(super) const MAX_MARKET_ROWS: usize = 4096;
+const MAX_REQUESTS: usize = 128;
+const MAX_SEQUENCE: u64 = 9_007_199_254_740_990;
+
+fn next_sequence(player: &OnlinePlayer) -> u64 {
+    player.save["flags"]["market_sequence"]
+        .as_u64()
+        .unwrap_or(0)
+        .saturating_add(1)
+}
+
+fn sequence_valid(player: &OnlinePlayer) -> bool {
+    let sequence = &player.save["flags"]["market_sequence"];
+    sequence.is_null() || sequence.as_u64().is_some_and(|sequence| sequence <= MAX_SEQUENCE)
+}
+
+fn request_error(player: &OnlinePlayer, code: &str, why: &str) -> Value {
+    json!({"ok":false,"code":code,"why":why,"nextRequestSeq":next_sequence(player)})
+}
+
+/// Only consumed ordinary escrow is removable. The durable sequence watermark
+/// rejects old packets even after both their listing and response age out.
+/// Legacy requests without a sequence are rejected, including after migration.
+pub(super) fn prune_settled(state: &AppState) {
+    state.market.retain(|_, row| row.auction.is_some() || !row.claimed);
+}
 
 fn fail(why: &str) -> Value {
     json!({"ok":false,"why":why})
@@ -127,7 +154,8 @@ fn pending(state: &AppState, player_id: &str, now: i64) -> Option<Value> {
 
 fn fingerprint(cmd: &str, payload: &Value) -> Value {
     json!({"cmd":cmd,"itemId":payload.get("itemId"),"qty":payload.get("qty"),
-        "price":payload.get("price"),"listingId":payload.get("listingId")})
+        "price":payload.get("price"),"listingId":payload.get("listingId"),
+        "requestSeq":payload.get("requestSeq")})
 }
 
 /// Caller must hold AppState.market_lock and the player's room write lock.
@@ -147,11 +175,27 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
         return fail("Mã yêu cầu quá dài.");
     }
     if !mutating {
-        return execute(state, p, cmd, payload, AppState::now_ms());
+        let mut reply = execute(state, p, cmd, payload, AppState::now_ms());
+        reply["nextRequestSeq"] = if sequence_valid(p) && next_sequence(p) <= MAX_SEQUENCE {
+            json!(next_sequence(p))
+        } else { Value::Null };
+        return reply;
     }
+    if !sequence_valid(p) {
+        return json!({"ok":false,"code":"market_sequence_unavailable","nextRequestSeq":null,
+            "why":"Mã giao dịch chợ cần được quản trị viên kiểm tra. Tiền và vật phẩm đang được giữ nguyên."});
+    }
+    let Some(sequence) = payload.get("requestSeq").and_then(Value::as_u64)
+        .filter(|sequence| (1..=MAX_SEQUENCE).contains(sequence)) else {
+        return request_error(p, "market_sequence_required", "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.");
+    };
+    let Some(request) = request else {
+        return request_error(p, "market_sequence_required", "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.");
+    };
     let key = fingerprint(cmd, payload);
     let transaction = state.transact_market(p, |p| {
-        if let Some(id) = request {
+        {
+            let id = request;
             if let Some(old) = p
                 .save
                 .get("flags")
@@ -168,14 +212,24 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
                 return (result, false);
             }
         }
-        let result = execute(state, p, cmd, payload, AppState::now_ms());
+        if sequence < next_sequence(p) {
+            return (request_error(p, "market_request_expired", "Giao dịch này đã được xử lý. Hãy kiểm tra túi và mở lại bảng chợ."), false);
+        }
+        if sequence != next_sequence(p) {
+            return (request_error(p, "market_sequence_conflict", "Hãy đồng bộ bảng chợ trước khi thực hiện giao dịch tiếp theo."), false);
+        }
+        let mut result = execute(state, p, cmd, payload, AppState::now_ms());
         if result.get("ok").and_then(Value::as_bool) != Some(true) {
+            result["nextRequestSeq"] = json!(next_sequence(p));
             return (result, false);
         }
-        if let Some(id) = request {
+        {
+            let id = request;
             if !p.save.get("flags").map(Value::is_object).unwrap_or(false) {
                 p.save["flags"] = json!({});
             }
+            p.save["flags"]["market_sequence"] = json!(sequence);
+            result["nextRequestSeq"] = json!(next_sequence(p));
             if !p.save["flags"]
                 .get("market_requests")
                 .map(Value::is_object)
@@ -184,15 +238,17 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
                 p.save["flags"]["market_requests"] = json!({});
             }
             let cache = p.save["flags"]["market_requests"].as_object_mut().unwrap();
-            // Keep bounded response receipts. A post's request-derived listing
-            // ID remains one-use even after a response receipt ages out.
-            if cache.len() >= 128 {
-                if let Some(first) = cache.keys().next().cloned() {
+            cache.insert(id.into(), json!({"request":key,"result":result,"sequence":sequence}));
+            while cache.len() > MAX_REQUESTS {
+                if let Some(first) = cache.iter().min_by_key(|(_, row)| row["sequence"].as_u64().unwrap_or(0))
+                    .map(|(id, _)| id.clone()) {
                     cache.remove(&first);
+                } else {
+                    break;
                 }
             }
-            cache.insert(id.into(), json!({"request":key,"result":result}));
         }
+        prune_settled(state);
         (result, true)
     });
     match transaction {
@@ -213,6 +269,21 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
 mod tests {
     use super::*;
     use crate::state::test_support;
+
+    // Existing escrow-rule cases use the same sequencing contract as the UI.
+    // Explicit protocol/replay tests below call super::handle with raw packets.
+    fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value) -> Value {
+        let mut payload = payload.clone();
+        if matches!(cmd, "market.dang" | "market.mua" | "market.rut" | "market.nhan") {
+            let id = payload["requestId"].as_str().map(str::to_owned)
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
+            let sequence = p.save["flags"]["market_requests"][&id]["request"]["requestSeq"].as_u64()
+                .unwrap_or_else(|| next_sequence(p));
+            payload["requestId"] = json!(id);
+            payload["requestSeq"] = json!(sequence);
+        }
+        super::handle(state, p, cmd, &payload)
+    }
 
     fn player(state: &std::sync::Arc<AppState>) -> OnlinePlayer {
         let account = state.create_or_get_guest(
@@ -376,6 +447,7 @@ mod tests {
         p.save["bag"] = json!({"linh_ngu":5});
         p.save["bound"] = json!({"linh_ngu":3});
         let first = post(&state, &mut p, "unbound");
+        let old_sequence = p.save["flags"]["market_sequence"].clone();
         assert_eq!(first["ok"], true);
         assert_eq!(p.save["bound"]["linh_ngu"], 3);
         assert_eq!(bag_item_count(&p.save, "linh_ngu"), 3);
@@ -388,12 +460,13 @@ mod tests {
         assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
         assert_eq!(p.save["bound"]["linh_ngu"], 3);
         p.save["flags"]["market_requests"] = json!({});
-        assert_eq!(post(&state, &mut p, "unbound")["ok"], false);
+        assert_eq!(super::handle(&state, &mut p, "market.dang", &json!({"itemId":"linh_ngu", "qty":2,
+            "price":101,"requestId":"unbound","requestSeq":old_sequence}))["ok"], false);
         assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
     }
 
     #[test]
-    fn ordinary_reload_retains_escrow_and_claim_tombstones() {
+    fn ordinary_reload_retains_escrow_and_prunes_consumed_rows() {
         let state = test_support::state();
         let mut seller = player(&state);
         seller.save["bag"] = json!({"linh_ngu":2});
@@ -418,7 +491,7 @@ mod tests {
             true
         );
         let listings = crate::state::test_support::saved_market(&restored);
-        assert!(listings[0].claimed);
+        assert!(listings.is_empty());
         assert_eq!(
             handle(
                 &restored,
@@ -446,7 +519,7 @@ mod tests {
             p.save["stones"] = json!(1000);
             room.write().await.players.insert(name.into(), p);
         }
-        let payload = json!({"listingId":id});
+        let payload = json!({"listingId":id,"requestId":"competing-buy","requestSeq":1});
         let (x, y) = tokio::join!(
             super::super::handle_social_cmd(&state, &a, "buyer-a", "market.mua", &payload),
             super::super::handle_social_cmd(&state, &b, "buyer-b", "market.mua", &payload)
@@ -463,6 +536,106 @@ mod tests {
                 + bag_item_count(&bb.players["buyer-b"].save, "linh_ngu"),
             2
         );
+    }
+
+    #[test]
+    fn market_sequence_prunes_settled_rows_and_rejects_evicted_replay_after_reload() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":2});
+        let first = json!({"itemId":"linh_ngu","qty":2,"price":100,
+            "requestId":"first-post","requestSeq":1});
+        for turn in 0..(MAX_REQUESTS + 2) {
+            let post = if turn == 0 { first.clone() } else {
+                json!({"itemId":"linh_ngu","qty":2,"price":100,
+                    "requestId":format!("post-{turn}"),"requestSeq":next_sequence(&p)})
+            };
+            let posted = super::handle(&state, &mut p, "market.dang", &post);
+            assert_eq!(posted["ok"], true, "{posted}");
+            let withdraw = json!({"listingId":posted["listingId"],
+                "requestId":format!("withdraw-{turn}"),"requestSeq":next_sequence(&p)});
+            let withdrawn = super::handle(&state, &mut p, "market.rut", &withdraw);
+            assert_eq!(withdrawn["ok"], true, "{withdrawn}");
+            assert_eq!(super::handle(&state, &mut p, "market.rut", &withdraw), withdrawn);
+            assert_eq!(bag_item_count(&p.save, "linh_ngu"), 2);
+            assert!(state.market.is_empty(), "consumed escrow must not accumulate tombstones");
+        }
+        assert_eq!(p.save["flags"]["market_requests"].as_object().unwrap().len(), MAX_REQUESTS);
+        assert!(p.save["flags"]["market_requests"].get("first-post").is_none());
+        let restored = test_support::state();
+        let account = crate::state::test_support::saved_accounts(&state).into_iter()
+            .find(|account| account.user_id == p.user_id).unwrap();
+        p.save = account.save.clone();
+        restored.accounts.insert(account.user_id.clone(), account);
+        let before = p.save.clone();
+        let reply = super::handle(&restored, &mut p, "market.dang", &first);
+        assert_eq!(reply["code"], "market_request_expired");
+        assert_eq!(p.save, before);
+        assert!(restored.market.is_empty());
+    }
+
+    #[test]
+    fn market_protocol_rejects_legacy_invalid_and_out_of_order_sequences_without_mutation() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":4});
+        let before = p.save.clone();
+        for sequence in [Value::Null, json!(0), json!(-1), json!(1.5), json!(MAX_SEQUENCE + 1), json!(2)] {
+            let result = super::handle(&state, &mut p, "market.dang", &json!({
+                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid","requestSeq":sequence}));
+            assert_eq!(result["ok"], false, "{result}");
+            assert_eq!(result["nextRequestSeq"], 1);
+            assert_eq!(p.save, before);
+            assert!(state.market.is_empty());
+        }
+        let result = super::handle(&state, &mut p, "market.dang", &json!({
+            "itemId":"linh_ngu","qty":2,"price":100,"requestSeq":1}));
+        assert_eq!(result["code"], "market_sequence_required");
+        assert_eq!(p.save, before);
+        assert_eq!(super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"], 1);
+        for watermark in [json!(MAX_SEQUENCE), json!(MAX_SEQUENCE + 1), json!(u64::MAX), json!(-1), json!("bad")] {
+            p.save["flags"]["market_sequence"] = watermark;
+            let before = p.save.clone();
+            assert!(super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"].is_null());
+            let result = super::handle(&state, &mut p, "market.dang", &json!({
+                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid-state","requestSeq":1}));
+            assert_eq!(result["ok"], false);
+            assert_eq!(p.save, before);
+            assert!(state.market.is_empty());
+        }
+    }
+
+    #[test]
+    fn pending_and_global_market_ceilings_preserve_expired_items_and_sold_proceeds() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["bag"] = json!({"linh_ngu":4});
+        for index in 0..MAX_PENDING_LISTINGS {
+            state.market.insert(format!("pending-{index}"), MarketListing {
+                id: format!("pending-{index}"), seller_id: p.id.clone(),
+                seller_name: p.name.clone(), item_id: "linh_ngu".into(),
+                qty: 1, price: 100, created_at: 0, sold: index % 2 == 0,
+                claimed: false, auction: None,
+            });
+        }
+        assert_eq!(post(&state, &mut p, "pending-limit")["ok"], false);
+        assert_eq!(state.market.len(), MAX_PENDING_LISTINGS);
+        let claim = handle(&state, &mut p, "market.nhan", &json!({}));
+        assert_eq!(claim["ok"], true, "{claim}");
+        assert_eq!(claim["stones"], (MAX_PENDING_LISTINGS / 2) as i64 * 90);
+        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 4 + MAX_PENDING_LISTINGS as u32 / 2);
+        assert!(state.market.is_empty());
+        for index in 0..MAX_MARKET_ROWS {
+            state.market.insert(format!("global-{index}"), MarketListing {
+                id: format!("global-{index}"), seller_id: "other".into(),
+                seller_name: "Other".into(), item_id: "linh_ngu".into(),
+                qty: 1, price: 100, created_at: 0, sold: false, claimed: false, auction: None,
+            });
+        }
+        let before = p.save.clone();
+        assert_eq!(post(&state, &mut p, "global-limit")["ok"], false);
+        assert_eq!(p.save, before);
+        assert_eq!(state.market.len(), MAX_MARKET_ROWS);
     }
 }
 
@@ -585,6 +758,13 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
                 >= MAX_LISTINGS
             {
                 return fail("Mỗi người chỉ treo tối đa 10 món.");
+            }
+            if state.market.iter().filter(|listing| listing.auction.is_none()
+                && listing.seller_id == p.id && !listing.claimed).count() >= MAX_PENDING_LISTINGS {
+                return fail("Hãy nhận tiền và vật phẩm chờ nhận trước khi đăng thêm hàng.");
+            }
+            if state.market.iter().filter(|listing| !listing.claimed || listing.auction.is_some()).count() >= MAX_MARKET_ROWS {
+                return fail("Chợ đang đầy. Hãy nhận hàng chờ hoặc thử lại sau.");
             }
             let bound = p
                 .save

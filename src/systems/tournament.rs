@@ -1716,37 +1716,65 @@ mod tests {
             state.accounts.get_mut(id).unwrap().save = candidate.persisted_save();
         }
         state.try_save_accounts().unwrap();
-        let room = state.get_or_create_room("tan_vien",1);
-        room.write().await.players.insert(p.id.clone(),p);
-        let rewards: Vec<_> = [&online.user_id,&offline.user_id].into_iter().enumerate().map(|(i,id)| Reward {
-            receipt:format!("atomic-tournament-{i}"), player:id.clone(), bracket:"luyen_khi".into(),
-            wins:2, champion:true, rank:1, participated:true, day:20_000, team_mode:false,
-        }).collect();
+        let room = state.get_or_create_room("tan_vien", 1);
+        room.write().await.players.insert(p.id.clone(), p);
+        let rewards: Vec<_> = [&online.user_id, &offline.user_id]
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| Reward {
+                receipt: format!("atomic-tournament-{i}"),
+                player: id.clone(),
+                bracket: "luyen_khi".into(),
+                wins: 2,
+                champion: true,
+                rank: 1,
+                participated: true,
+                day: 20_000,
+                team_mode: false,
+            })
+            .collect();
         state.tournament.lock().await.rewards = rewards.clone();
-        test_support::fail_writes(&state,true);
+        test_support::fail_writes(&state, true);
         settle_rewards(&state).await;
-        assert_eq!(room.read().await.players[&online.user_id].save["stones"],0);
-        assert_eq!(state.accounts.get(&offline.user_id).unwrap().save["stones"],0);
-        assert_eq!(state.tournament.lock().await.rewards.len(),2);
+        assert_eq!(room.read().await.players[&online.user_id].save["stones"], 0);
+        assert_eq!(
+            state.accounts.get(&offline.user_id).unwrap().save["stones"],
+            0
+        );
+        assert_eq!(state.tournament.lock().await.rewards.len(), 2);
         assert!(rx.try_recv().is_err());
-        test_support::fail_writes(&state,false);
-        test_support::fail_document(&state,"tournaments",true);
+        test_support::fail_writes(&state, false);
+        test_support::fail_document(&state, "tournaments", true);
         settle_rewards(&state).await;
-        let balances: Vec<_> = [&online.user_id,&offline.user_id].into_iter().map(|id| {
-            state.accounts.get(id).unwrap().save["stones"].as_i64().unwrap()
-        }).collect();
-        assert!(balances.iter().all(|balance| *balance>0));
-        assert_eq!(state.tournament.lock().await.rewards.len(),2);
-        test_support::fail_document(&state,"tournaments",false);
+        let balances: Vec<_> = [&online.user_id, &offline.user_id]
+            .into_iter()
+            .map(|id| {
+                state.accounts.get(id).unwrap().save["stones"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect();
+        assert!(balances.iter().all(|balance| *balance > 0));
+        assert_eq!(state.tournament.lock().await.rewards.len(), 2);
+        test_support::fail_document(&state, "tournaments", false);
         settle_rewards(&state).await;
         assert!(state.tournament.lock().await.rewards.is_empty());
-        let after:Vec<_> = [&online.user_id,&offline.user_id].into_iter().map(|id| {
-            state.accounts.get(id).unwrap().save["stones"].as_i64().unwrap()
-        }).collect();
-        assert_eq!(after,balances);
-        let restarted=test_support::restart(&state);
+        let after: Vec<_> = [&online.user_id, &offline.user_id]
+            .into_iter()
+            .map(|id| {
+                state.accounts.get(id).unwrap().save["stones"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(after, balances);
+        let restarted = test_support::restart(&state);
         for reward in rewards {
-            assert_eq!(restarted.accounts.get(&reward.player).unwrap().save["flags"]["svDaiHoiRewards"][reward.receipt],true);
+            assert_eq!(
+                restarted.accounts.get(&reward.player).unwrap().save["flags"]["svDaiHoiRewards"]
+                    [reward.receipt],
+                true
+            );
         }
     }
 

@@ -13,6 +13,22 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
 
+/// `ps` is the animation name consumed by the public remote-player renderer.
+/// Keep it to the finite client animation vocabulary instead of relaying an
+/// arbitrary, potentially very large string in every room snapshot.
+fn sanitize_move_pose(value: Option<&Value>) -> Option<String> {
+    let pose = value?.as_str()?;
+    if pose.len() > 8
+        || !matches!(
+            pose,
+            "idle" | "attack" | "seal" | "palm" | "gather" | "guard" | "cast"
+        )
+    {
+        return None;
+    }
+    Some(pose.to_owned())
+}
+
 #[cfg(test)]
 #[path = "ws_account_tests.rs"]
 mod account_integration_tests;
@@ -21,22 +37,53 @@ mod account_integration_tests;
 mod territory_integration_tests;
 use uuid::Uuid;
 
+#[path = "ws_appearance.rs"]
+mod appearance;
+#[path = "ws_movement.rs"]
+mod movement;
+#[path = "ws_transport.rs"]
+mod transport;
+
+pub(crate) fn refresh_public_appearance(state: &AppState, player: &mut OnlinePlayer) {
+    appearance::refresh(state, player);
+}
+
+/// Animation intent is cosmetic. In particular, only the meditate command can
+/// enable resource recovery; a movement packet may only cancel it by moving.
+fn apply_move_animation(player: &mut OnlinePlayer, packet: &Value, moved: bool) {
+    if moved {
+        player.meditating = false;
+    }
+    if player.meditating {
+        player.state = "sit".into();
+        player.pose = None;
+        return;
+    }
+    let requested = packet["st"].as_str().unwrap_or("idle");
+    player.state = match requested {
+        "run" if social_competitions::has_convoy(player) => "walk",
+        "idle" | "walk" | "run" | "attack" | "cast" | "pose" => requested,
+        _ => "idle",
+    }
+    .into();
+    player.pose = if player.state == "pose" {
+        sanitize_move_pose(packet.get("ps"))
+    } else {
+        None
+    };
+}
+
 pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
-    let (mut ws_tx, mut ws_rx) = socket.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (ws_tx, mut ws_rx) = socket.split();
+    let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     let writer_task = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            if !matches!(
-                tokio::time::timeout(
-                    std::time::Duration::from_secs(10),
-                    ws_tx.send(Message::Text(msg))
-                )
-                .await,
-                Ok(Ok(()))
-            ) {
-                break;
-            }
+        let reason = transport::run_writer(ws_tx, rx, transport::WriterLimits::default()).await;
+        if reason != transport::WriterExit::InputClosed {
+            tracing::warn!(
+                ?reason,
+                "WebSocket writer closed a failed or slow connection"
+            );
         }
     });
 
@@ -47,13 +94,25 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
     let mut authenticated_token = String::new();
     let mut move_at = AppState::now_ms();
     let mut move_credit = 64.0_f64;
+    let mut movement_geometry = movement::MovementGeometry::default();
     let mut rate_window = AppState::now_ms();
     let mut rate_count = 0_u32;
     let mut shutdown = state.shutdown_receiver();
+    let hello_deadline = tokio::time::Instant::now() + crate::ws_admission::HELLO_TIMEOUT;
+    let hello_timeout = tokio::time::sleep_until(hello_deadline);
+    tokio::pin!(hello_timeout);
     let mut transport_tick = tokio::time::interval(std::time::Duration::from_millis(100));
+    // Travel/storage delays should not replay a backlog of identical warp
+    // checks against the same connection when its handler becomes runnable.
+    transport_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
         if *shutdown.borrow() {
+            break;
+        }
+        // Neither pings, malformed packets nor unsuccessful authentication
+        // reset this deadline. Authenticated sessions keep their normal life.
+        if current_user_id.is_none() && tokio::time::Instant::now() >= hello_deadline {
             break;
         }
         // Administrative bans and revoked sessions also terminate idle sockets.
@@ -70,8 +129,11 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
         }
         let message = tokio::select! {
             _ = shutdown.changed() => break,
+            _ = tx.closed() => break,
+            _ = &mut hello_timeout, if current_user_id.is_none() => break,
             _ = transport_tick.tick() => {
                 if let (Some(pid), Some(uid), Some(room)) = (&current_player_id, &current_user_id, &current_room) {
+                    social_activities::tick_tam_ma(&state, pid).await;
                     let admin_warp = state.admin_warps.remove(uid).map(|(_, warp)| warp);
                     let is_admin_warp = admin_warp.is_some();
                     let (warp, warp_kind) = if admin_warp.is_some() { (admin_warp, 0) } else { match tournament::pending_warp(&state, pid).await {
@@ -201,6 +263,31 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
             parsed.get("op").and_then(|v| v.as_str()).unwrap_or("")
         };
 
+        // Admission is durable before travel, and the physical map remains
+        // protected until return finishes. Ordinary combat and party protocols
+        // must not bypass the match's roles, deaths or private chat channels.
+        if matches!(
+            op,
+            "attack" | "skill" | "dosat" | "duel" | "party" | "formation" | "daihoi"
+        ) {
+            if let (Some(pid), Some(room)) = (&current_player_id, &current_room) {
+                if room
+                    .read()
+                    .await
+                    .players
+                    .get(pid)
+                    .is_some_and(social_activities::tam_ma_active)
+                {
+                    let _ = tx.send(
+                        json!({"op":"err","code":"activity",
+                        "msg":"Trong Cổ Viện, hãy dùng hành động của Tâm Ma hoặc rời ván trước."})
+                        .to_string(),
+                    );
+                    continue;
+                }
+            }
+        }
+
         match op {
             "ping" => {
                 let t = parsed
@@ -225,15 +312,27 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         continue;
                     }
                 };
-                if !flush_disconnected_player(&state, &acc.user_id).await {
-                    let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Trạng thái phiên trước đang chờ lưu. Vui lòng thử kết nối lại."}).to_string());
-                    continue;
+                match tokio::time::timeout_at(
+                    hello_deadline,
+                    flush_disconnected_player(&state, &acc.user_id),
+                )
+                .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Trạng thái phiên trước đang chờ lưu. Vui lòng thử kết nối lại."}).to_string());
+                        continue;
+                    }
+                    Err(_) => break,
+                }
+                if tokio::time::Instant::now() >= hello_deadline {
+                    break;
                 }
                 let Some(current) = authenticated_account(&state, token) else {
                     continue;
                 };
                 acc = current;
-                if !claim_session(&state, &acc.user_id, &session_id) {
+                if !state.claim_authenticated_session(&acc.user_id, token, &session_id) {
                     let _ = tx.send(json!({"op":"err","code":"session","msg":"Tài khoản đang kết nối ở nơi khác."}).to_string());
                     continue;
                 }
@@ -265,7 +364,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     "hasChar": acc.has_char,
                     "snap": 2,
                     "ep": 1,
-                    "appearance": if acc.has_char { acc.appearance.clone() } else { Value::Null },
+                    "appearance": if acc.has_char { appearance::public(&state, &acc) } else { Value::Null },
                     "appearanceShop": app_shop,
                     "features": features
                 });
@@ -300,58 +399,21 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     .get("appearance")
                     .cloned()
                     .unwrap_or_else(|| json!({}));
-                if !raw_appearance.is_object() {
-                    let _ = tx.send(json!({"op":"err","code":"character_invalid","msg":"Thông tin nhân vật không hợp lệ."}).to_string());
-                    continue;
-                }
-                let mut appearance = raw_appearance;
-                let char_name = appearance
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("ĐạoHữu")
-                    .trim()
-                    .to_string();
-                if !(3..=12).contains(&char_name.chars().count())
-                    || !char_name.chars().all(|c| c.is_alphanumeric())
-                    || !char_name
-                        .chars()
-                        .next()
-                        .map(|c| c.is_alphabetic())
-                        .unwrap_or(false)
-                {
-                    let _ = tx.send(json!({"op":"err","code":"character_invalid","msg":"Tên nhân vật phải có 3–12 chữ hoặc số và bắt đầu bằng chữ."}).to_string());
-                    continue;
-                }
-                appearance["name"] = json!(char_name);
-                appearance["realm"] = json!("Phàm Nhân");
+                let appearance = match appearance::creation(&state, &raw_appearance) {
+                    Ok(appearance) => appearance,
+                    Err(message) => {
+                        let _ = tx.send(
+                            json!({"op":"err","code":"character_invalid","msg":message})
+                                .to_string(),
+                        );
+                        continue;
+                    }
+                };
                 let outfit = appearance
                     .get("outfit")
                     .and_then(|v| v.as_str())
                     .unwrap_or("nam_luyen_khi_thanh_van")
                     .to_string();
-                let gender = appearance
-                    .get("gender")
-                    .and_then(Value::as_str)
-                    .unwrap_or("male");
-                if !["male", "female"].contains(&gender)
-                    || !state
-                        .game_data
-                        .get("OPTIONS")
-                        .and_then(|o| o.get("BO_TAN_THU"))
-                        .and_then(Value::as_array)
-                        .map(|a| {
-                            a.iter().any(|d| {
-                                d.get("id").and_then(Value::as_str) == Some(outfit.as_str())
-                                    && d.get("gender").and_then(Value::as_str) == Some(gender)
-                            })
-                        })
-                        .unwrap_or(false)
-                {
-                    let _ = tx.send(
-                        json!({"op":"err","msg":"Ngoại trang tân thủ không hợp lệ."}).to_string(),
-                    );
-                    continue;
-                }
 
                 let cfg = state.config.read().await.clone();
                 let updated_acc = match state.update_account_durable(&uid, |acc_entry| {
@@ -379,6 +441,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         let (code, msg) = match &error {
                             AccountCommitError::Conflict => ("character_exists", "Tài khoản đã có nhân vật."),
                             AccountCommitError::Stale => ("auth", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
+                            AccountCommitError::DeletionBlocked(message) => ("account_busy", *message),
+                            AccountCommitError::AccountOnline => ("account_online", "Hãy ngắt kết nối nhân vật trước khi xóa tài khoản."),
                             AccountCommitError::Storage { published: true, .. } => ("persistence_pending", "Nhân vật đã được ghi nhưng chưa xác nhận lưu an toàn. Vui lòng kết nối lại để kiểm tra."),
                             AccountCommitError::Storage { published: false, .. } => ("persistence_unavailable", "Chưa lưu được nhân vật. Vui lòng thử lại sau."),
                         };
@@ -459,8 +523,13 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
 
             "resync" => {
                 if let (Some(pid), Some(room_arc)) = (&current_player_id, &current_room) {
-                    let room = room_arc.read().await;
-                    let pf: Vec<Value> = room.players.values().map(|p| p.to_snap_json()).collect();
+                    let mut room = room_arc.write().await;
+                    let pf: Vec<Value> = room
+                        .players
+                        .values()
+                        .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
+                        .map(|p| social_activities::tam_ma_world_player(&room, p))
+                        .collect();
                     let ef: Vec<Value> = room
                         .enemies
                         .values()
@@ -485,17 +554,58 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         })
                         .to_string(),
                     );
+                    // This out-of-band state may be newer than the tick cache.
+                    // Rebase every recipient on the next tick before deltas.
+                    room.snapshot_cache.force_full();
                 }
             }
 
             "move" => {
-                if let (Some(pid), Some(room_arc)) =
-                    (&current_player_id, &current_room)
-                {
+                if let (Some(pid), Some(room_arc)) = (&current_player_id, &current_room) {
                     let mut room = room_arc.write().await;
+                    let cut_tiles = social_activities::tam_ma_cut_tiles(&room, pid);
+                    let transport_locked = social_activities::tam_ma_transport_locked(&room, pid);
                     if let Some(p) = room.players.get_mut(pid) {
+                        // Ferry positions belong to the match tick. Do not let
+                        // passengers walk off the boat or bank movement credit.
+                        if transport_locked {
+                            move_credit = 0.0;
+                            move_at = AppState::now_ms();
+                            send_to_player(
+                                p,
+                                &json!({"op":"you","fix":true,"x":p.x,"y":p.y,"ep":p.map_epoch}),
+                            );
+                            continue;
+                        }
+                        if parsed
+                            .get("ep")
+                            .is_some_and(|epoch| epoch.as_u64() != Some(u64::from(p.map_epoch)))
+                        {
+                            send_to_player(
+                                p,
+                                &json!({"op":"you","fix":true,"x":p.x,"y":p.y,"ep":p.map_epoch}),
+                            );
+                            continue;
+                        }
                         let now = AppState::now_ms();
-                        let movement = combat::movement_multiplier_with_passives(&state, p, now);
+                        let authorized_fly = movement::allowed_fly(
+                            &state,
+                            p,
+                            parsed
+                                .get("fly")
+                                .and_then(Value::as_i64)
+                                .unwrap_or(i64::from(p.fly)),
+                        );
+                        // Haste/passive allowance uses this move's authorized
+                        // mode, including takeoff/landing, without publishing
+                        // any state before the complete intent is accepted.
+                        let previous_fly = std::mem::replace(&mut p.fly, authorized_fly);
+                        let multiplier = if p.map_id == "tam_ma" {
+                            combat::movement_slow_multiplier(p, now)
+                        } else {
+                            combat::movement_multiplier_with_passives(&state, p, now)
+                        };
+                        p.fly = previous_fly;
                         let (speed_per_ms, burst) =
                             match social_competitions::convoy_speed(&state, p) {
                                 Some(rank_speed) => {
@@ -516,34 +626,46 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                         },
                                     )
                                 }
-                                None => (0.36 * movement, 128.0 * movement),
+                                None => {
+                                    let speed =
+                                        movement::speed_per_second(&state, p, authorized_fly)
+                                            * multiplier;
+                                    (
+                                        speed / 1000.0,
+                                        if speed > 0.0 {
+                                            (speed * 0.35).max(4.0)
+                                        } else {
+                                            0.0
+                                        },
+                                    )
+                                }
                             };
                         move_credit = (move_credit
                             + (now - move_at).clamp(0, 1000) as f64 * speed_per_ms)
                             .min(burst);
                         move_at = now;
+                        let coordinates_valid = ["x", "y"].iter().all(|key| {
+                            parsed
+                                .get(*key)
+                                .is_none_or(|value| value.as_f64().is_some_and(f64::is_finite))
+                        });
                         let x = parsed.get("x").and_then(Value::as_f64).unwrap_or(p.x);
                         let y = parsed.get("y").and_then(Value::as_f64).unwrap_or(p.y);
-                        let distance = ((x - p.x).powi(2) + (y - p.y).powi(2)).sqrt();
-                        let in_bounds = state
-                            .find_map_def(&p.map_id)
-                            .map(|m| {
-                                x >= 0.0
-                                    && y >= 0.0
-                                    && x < m.get("width").and_then(Value::as_f64).unwrap_or(40.0)
-                                        * 32.0
-                                    && y < m.get("height").and_then(Value::as_f64).unwrap_or(30.0)
-                                        * 32.0
-                            })
-                            .unwrap_or(false);
+                        let distance = movement_geometry.checked_distance_with_blocked(
+                            &state,
+                            p,
+                            x,
+                            y,
+                            authorized_fly,
+                            move_credit,
+                            &cut_tiles,
+                        );
                         if p.downed
-                            || !x.is_finite()
-                            || !y.is_finite()
-                            || !in_bounds
+                            || !coordinates_valid
                             || !social_activities::movement_allowed(
                                 &state, &p.save, &p.map_id, x, y, now,
                             )
-                            || distance > move_credit
+                            || distance.is_none()
                         {
                             send_to_player(
                                 p,
@@ -551,6 +673,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             );
                             continue;
                         }
+                        let distance = distance.expect("accepted geometry has a distance");
                         move_credit -= distance;
                         p.x = x;
                         p.y = y;
@@ -559,30 +682,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                 p.dir = dir as i32;
                             }
                         }
-                        if let Some(st) = parsed.get("st").and_then(|v| v.as_str()) {
-                            if !["idle", "walk", "run", "sit", "attack", "cast"].contains(&st) {
-                                continue;
-                            }
-                            p.state = if st == "run" && social_competitions::has_convoy(p) {
-                                "walk".into()
-                            } else {
-                                st.to_string()
-                            };
-                            p.meditating = st == "sit";
-                        }
-                        p.pose = parsed
-                            .get("ps")
-                            .and_then(|v| v.as_str())
-                            .map(|s| s.to_string());
-                        if let Some(fly) = parsed.get("fly").and_then(|v| v.as_i64()) {
-                            p.fly = if social_competitions::has_convoy(p)
-                                || social_competitions::ladder_active(p)
-                            {
-                                0
-                            } else {
-                                fly as i32
-                            };
-                        }
+                        apply_move_animation(p, &parsed, distance > 0.0);
+                        p.fly = authorized_fly;
                     }
                 }
             }
@@ -1063,6 +1164,15 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     if text_msg.chars().count() > 300 {
                         continue;
                     }
+                    let in_tam_ma = room_arc
+                        .read()
+                        .await
+                        .players
+                        .get(pid)
+                        .is_some_and(social_activities::tam_ma_active);
+                    if in_tam_ma && social_activities::tam_ma_chat(&state, pid, &text_msg).await {
+                        continue;
+                    }
                     let ch = parsed
                         .get("channel")
                         .or_else(|| parsed.get("ch"))
@@ -1466,6 +1576,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
     }
 
     writer_task.abort();
+    let _ = writer_task.await;
     if let Some(uid) = current_user_id {
         state.admin_warps.remove(&uid);
         state
@@ -1486,6 +1597,10 @@ async fn handle_whisper(
     let failure = |code: &str| {
         let _ = sender.send(json!({"op":"whisper","err":code,"toName":to_name}).to_string());
     };
+    if source_room.read().await.map_id == "tam_ma" {
+        failure("busy");
+        return;
+    }
     if text.is_empty() {
         failure("empty");
         return;
@@ -1525,6 +1640,10 @@ async fn handle_whisper(
                 || crate::admin::is_banned(state, &player.user_id)
             {
                 continue;
+            }
+            if room.map_id == "tam_ma" {
+                failure("busy");
+                return;
             }
             // Legacy saves can contain duplicate character names. Never send
             // private content to an arbitrary account in that case.
@@ -1711,6 +1830,9 @@ async fn transfer_player(
                 .unwrap_or(account);
             let room = state.get_or_create_room(&canonical.map_id, canonical.khu);
             let mut retained = previous;
+            if retained.map_id != canonical.map_id {
+                retained.revives_used = 0;
+            }
             retained.map_id = canonical.map_id;
             retained.khu = canonical.khu;
             retained.x = canonical.x;
@@ -1778,6 +1900,7 @@ fn authenticated_account(state: &AppState, token: &str) -> Option<AccountRecord>
     (acc.token == token).then(|| acc.clone())
 }
 
+#[cfg(test)]
 fn claim_session(state: &AppState, user_id: &str, session_id: &str) -> bool {
     match state.active_sessions.entry(user_id.to_string()) {
         dashmap::mapref::entry::Entry::Vacant(entry) => {
@@ -1817,6 +1940,54 @@ mod audit_tests {
     };
     type Client = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
+    #[test]
+    fn movement_pose_only_relays_public_animation_names() {
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        for pose in ["attack", "seal", "palm", "gather", "guard", "cast"] {
+            player.pose = sanitize_move_pose(Some(&json!(pose)));
+            assert_eq!(player.to_snap_json()["ps"], pose);
+        }
+
+        for invalid in [
+            json!("ma"),
+            json!("down"),
+            json!("hurt"),
+            json!("sit"),
+            json!("internal-role-or-arbitrary-name"),
+            json!("x".repeat(4_096)),
+            json!(42),
+            Value::Null,
+        ] {
+            player.pose = sanitize_move_pose(Some(&invalid));
+            assert!(player.to_snap_json()["ps"].is_null());
+        }
+    }
+
+    #[test]
+    fn movement_visuals_cannot_enable_meditation_or_report_fake_death() {
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        apply_move_animation(&mut player, &json!({"st":"sit","ps":"down"}), false);
+        assert!(!player.meditating);
+        assert_eq!(player.state, "idle");
+        assert!(player.pose.is_none());
+        apply_move_animation(&mut player, &json!({"st":"pose","ps":"palm"}), false);
+        assert_eq!(player.state, "pose");
+        assert_eq!(player.pose.as_deref(), Some("palm"));
+        apply_move_animation(&mut player, &json!({"st":"pose","ps":"down"}), false);
+        assert!(player.pose.is_none());
+        assert!(!player.downed);
+
+        player.meditating = true;
+        apply_move_animation(&mut player, &json!({"st":"idle"}), false);
+        assert!(player.meditating);
+        assert_eq!(player.state, "sit");
+        apply_move_animation(&mut player, &json!({"st":"walk"}), true);
+        assert!(!player.meditating);
+        assert_eq!(player.state, "walk");
+    }
+
     async fn network() -> (Arc<AppState>, String, tokio::task::JoinHandle<()>) {
         let state = test_support::state();
         let app = axum::Router::new()
@@ -1844,6 +2015,99 @@ mod audit_tests {
         })
         .await
         .unwrap_or_else(|_| panic!("WebSocket response timeout waiting for {op}"))
+    }
+
+    async fn ping_fence(client: &mut Client, id: u64) {
+        client
+            .send(ClientMessage::Text(json!({"op":"ping","t":id}).to_string()))
+            .await
+            .unwrap();
+        assert_eq!(packet(client, "pong").await["t"], id);
+    }
+
+    #[tokio::test]
+    async fn live_moves_bound_animation_flight_epoch_coordinates_and_speed() {
+        let (state, url, task) = network().await;
+        let (mut client, id) = whisper_client(&state, &url, "MoveBounds", "tan_vien").await;
+        let room = state.get_or_create_room("tan_vien", 1);
+        let (x, y, epoch) = {
+            let locked = room.read().await;
+            let player = &locked.players[&id];
+            (player.x, player.y, player.map_epoch)
+        };
+        client.send(ClientMessage::Text(json!({"op":"move","x":x,"y":y,"st":"sit","ps":"down","fly":2147483649i64,"ep":epoch}).to_string())).await.unwrap();
+        ping_fence(&mut client, 1).await;
+        {
+            let locked = room.read().await;
+            let player = &locked.players[&id];
+            assert_eq!((player.x, player.y), (x, y));
+            assert_eq!(player.state, "idle");
+            assert!(!player.meditating);
+            assert!(player.pose.is_none());
+            assert_eq!(player.fly, 0);
+        }
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"move","x":x+1.0,"y":y,"st":"pose","ps":"palm","ep":epoch}).to_string(),
+            ))
+            .await
+            .unwrap();
+        ping_fence(&mut client, 2).await;
+        {
+            let locked = room.read().await;
+            let player = &locked.players[&id];
+            assert_eq!((player.x, player.y), (x + 1.0, y));
+            assert_eq!(player.state, "pose");
+            assert_eq!(player.pose.as_deref(), Some("palm"));
+        }
+        for (fence, payload) in [
+            (
+                3,
+                json!({"op":"move","x":x+2.0,"y":y,"st":"run","ep":epoch+1}),
+            ),
+            (
+                4,
+                json!({"op":"move","x":"NaN","y":y,"st":"run","ep":epoch}),
+            ),
+            (
+                5,
+                json!({"op":"move","x":x+900.0,"y":y,"st":"run","ep":epoch}),
+            ),
+            (6, json!({"op":"move","x":-1.0,"y":y,"st":"run","ep":epoch})),
+        ] {
+            client
+                .send(ClientMessage::Text(payload.to_string()))
+                .await
+                .unwrap();
+            let correction = packet(&mut client, "you").await;
+            assert_eq!(correction["fix"], true);
+            assert_eq!(correction["x"], x + 1.0);
+            ping_fence(&mut client, fence).await;
+        }
+        client.close(None).await.unwrap();
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn live_ordinary_world_heartbeat_and_chat_skip_busy_tam_ma_registry() {
+        let (state, url, task) = network().await;
+        let (mut client, _) = whisper_client(&state, &url, "FreeChat", "tan_vien").await;
+        let registry = state.tam_ma.lock().await;
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"chat","text":"ordinary chat","ch":"map"}).to_string(),
+            ))
+            .await
+            .unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            ping_fence(&mut client, 99),
+        )
+        .await
+        .expect("ordinary sockets must not wait behind the Tâm Ma activity mutex");
+        drop(registry);
+        client.close(None).await.unwrap();
+        task.abort();
     }
 
     async fn rejected_revive(client: &mut Client, rid: u64, code: &str) {
@@ -3474,60 +3738,195 @@ mod audit_tests {
     #[tokio::test]
     async fn spawn_storage_failure_emits_no_character_state_and_retry_commits() {
         let state = test_support::state();
-        let account = state.create_or_get_guest("spawn-storage",&Default::default());
+        let account = state.create_or_get_guest("spawn-storage", &Default::default());
         let before = account.save.clone();
-        let (tx,mut rx) = mpsc::unbounded_channel();
-        test_support::fail_writes(&state,true);
-        let failure = spawn_player_into_world(&state,&account,tx.clone(),1,None).await;
-        assert!(matches!(failure,Err(AccountCommitError::Storage { published:false,.. })));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        test_support::fail_writes(&state, true);
+        let failure = spawn_player_into_world(&state, &account, tx.clone(), 1, None).await;
+        assert!(matches!(
+            failure,
+            Err(AccountCommitError::Storage {
+                published: false,
+                ..
+            })
+        ));
         assert!(rx.try_recv().is_err());
         assert!(!state.online_users.contains_key(&account.user_id));
-        assert_eq!(state.accounts.get(&account.user_id).unwrap().save,before);
-        test_support::fail_writes(&state,false);
-        let room=spawn_player_into_world(&state,&account,tx,1,None).await.unwrap();
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save, before);
+        test_support::fail_writes(&state, false);
+        let room = spawn_player_into_world(&state, &account, tx, 1, None)
+            .await
+            .unwrap();
         assert!(room.read().await.players.contains_key(&account.user_id));
         assert!(rx.try_recv().is_ok());
-        let restarted=test_support::restart(&state);
-        assert_eq!(restarted.accounts.get(&account.user_id).unwrap().save,room.read().await.players[&account.user_id].persisted_save());
+        let restarted = test_support::restart(&state);
+        assert_eq!(
+            restarted.accounts.get(&account.user_id).unwrap().save,
+            room.read().await.players[&account.user_id].persisted_save()
+        );
     }
 
     #[tokio::test]
     async fn disconnected_progress_is_retained_until_durable_before_next_session() {
-        let state=test_support::state();
-        let account=state.create_or_get_guest("disconnect-storage",&Default::default());
-        let mut p=test_support::player(&state);
-        p.id=account.user_id.clone();p.user_id=account.user_id.clone();
-        p.save=account.save.clone();p.save["stones"]=json!(1234);
-        let room=state.get_or_create_room("tan_vien",1);
-        room.write().await.players.insert(p.id.clone(),p);
-        formation::detach_disconnected_owner(&mut *room.write().await,&account.user_id).unwrap();
-        test_support::fail_writes(&state,true);
-        assert!(!flush_disconnected_player(&state,&account.user_id).await);
-        assert!(room.read().await.formation_disconnects.contains_key(&account.user_id));
-        assert_eq!(state.accounts.get(&account.user_id).unwrap().save["stones"],account.save["stones"]);
-        test_support::fail_writes(&state,false);
-        assert!(flush_disconnected_player(&state,&account.user_id).await);
+        let state = test_support::state();
+        let account = state.create_or_get_guest("disconnect-storage", &Default::default());
+        let mut p = test_support::player(&state);
+        p.id = account.user_id.clone();
+        p.user_id = account.user_id.clone();
+        p.save = account.save.clone();
+        p.save["stones"] = json!(1234);
+        let room = state.get_or_create_room("tan_vien", 1);
+        room.write().await.players.insert(p.id.clone(), p);
+        formation::detach_disconnected_owner(&mut *room.write().await, &account.user_id).unwrap();
+        test_support::fail_writes(&state, true);
+        assert!(!flush_disconnected_player(&state, &account.user_id).await);
+        assert!(room
+            .read()
+            .await
+            .formation_disconnects
+            .contains_key(&account.user_id));
+        assert_eq!(
+            state.accounts.get(&account.user_id).unwrap().save["stones"],
+            account.save["stones"]
+        );
+        test_support::fail_writes(&state, false);
+        assert!(flush_disconnected_player(&state, &account.user_id).await);
         assert!(room.read().await.formation_disconnects.is_empty());
-        assert_eq!(test_support::restart(&state).accounts.get(&account.user_id).unwrap().save["stones"],1234);
+        assert_eq!(
+            test_support::restart(&state)
+                .accounts
+                .get(&account.user_id)
+                .unwrap()
+                .save["stones"],
+            1234
+        );
     }
 
     #[tokio::test]
     async fn khu_transfer_preserves_valid_positions_before_first_tile_center() {
-        let state=test_support::state();
-        let account=state.create_or_get_guest("edge-khu",&Default::default());
-        let mut p=test_support::player(&state);
-        p.id=account.user_id.clone();p.user_id=account.user_id.clone();
-        p.save=account.save.clone();p.x=4.0;p.y=5.0;
-        let room=state.get_or_create_room("tan_vien",1);
-        room.write().await.players.insert(p.id.clone(),p);
-        let (tx,_)=mpsc::unbounded_channel();
-        let next=transfer_after_command(&state,&room,&account.user_id,&account.user_id,
-            &json!({"map":"tan_vien","khu":2,"tx":0,"ty":0,"_preservePosition":true}),tx).await.unwrap().unwrap();
-        let next=next.room.read().await;
-        let p=&next.players[&account.user_id];
-        assert_eq!((p.x,p.y,p.khu),(4.0,5.0,2));
-        let saved=state.accounts.get(&account.user_id).unwrap();
-        assert_eq!((saved.x,saved.y,saved.khu),(4.0,5.0,2));
+        let state = test_support::state();
+        let account = state.create_or_get_guest("edge-khu", &Default::default());
+        let mut p = test_support::player(&state);
+        p.id = account.user_id.clone();
+        p.user_id = account.user_id.clone();
+        p.save = account.save.clone();
+        p.x = 4.0;
+        p.y = 5.0;
+        p.revives_used = 2;
+        let room = state.get_or_create_room("tan_vien", 1);
+        room.write().await.players.insert(p.id.clone(), p);
+        let (tx, _) = mpsc::unbounded_channel();
+        let next = transfer_after_command(
+            &state,
+            &room,
+            &account.user_id,
+            &account.user_id,
+            &json!({"map":"tan_vien","khu":2,"tx":0,"ty":0,"_preservePosition":true}),
+            tx,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let next = next.room.read().await;
+        let p = &next.players[&account.user_id];
+        assert_eq!((p.x, p.y, p.khu), (4.0, 5.0, 2));
+        assert_eq!(p.revives_used, 2, "same-map khu change keeps map quota");
+        let saved = state.accounts.get(&account.user_id).unwrap();
+        assert_eq!((saved.x, saved.y, saved.khu), (4.0, 5.0, 2));
+    }
+
+    #[tokio::test]
+    async fn map_transfer_resets_spot_revive_quota() {
+        let state = test_support::state();
+        let mut account = state.create_or_get_guest("revive-map-transfer", &Default::default());
+        account.has_char = true;
+        account.map_id = "tan_vien".into();
+        let id = account.user_id.clone();
+        let mut p = test_support::player(&state);
+        p.id = id.clone();
+        p.user_id = id.clone();
+        p.map_id = "tan_vien".into();
+        p.save = account.save.clone();
+        p.revives_used = 2;
+        account.save = p.persisted_save();
+        state.accounts.insert(id.clone(), account);
+        let source = state.get_or_create_room("tan_vien", 1);
+        source.write().await.players.insert(id.clone(), p);
+        let (tx, _) = mpsc::unbounded_channel();
+
+        let destination = transfer_after_command(
+            &state,
+            &source,
+            &id,
+            &id,
+            &json!({"map":"duoc_vien","khu":1,"tx":4,"ty":4}),
+            tx,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .room;
+
+        let room = destination.read().await;
+        assert_eq!(room.map_id, "duoc_vien");
+        assert_eq!(room.players[&id].revives_used, 0);
+        assert_eq!(
+            state.accounts.get(&id).unwrap().save["_serverRuntime"]["revivesUsed"],
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn reconnect_upgrades_legacy_weapon_flag_before_authoritative_state() {
+        let state = test_support::state();
+        let mut account = state.create_or_get_guest("weapon-flag-migration", &Default::default());
+        account.has_char = true;
+        account.map_id = "tan_vien".into();
+        account.save["flags"]["sv_binh_khi"] = json!("thiet_dao");
+        let bag = account.save["bag"].clone();
+        state
+            .accounts
+            .insert(account.user_id.clone(), account.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let room = spawn_player_into_world(&state, &account, tx, 1, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            room.read().await.players[&account.user_id].save["flags"]["dai_phu_binh_khi"],
+            "thiet_dao"
+        );
+        let stored = test_support::restart(&state);
+        let durable = stored.accounts.get(&account.user_id).unwrap();
+        let saved = &durable.save;
+        assert_eq!(saved["flags"]["dai_phu_binh_khi"], "thiet_dao");
+        assert_eq!(saved["bag"], bag);
+        let mut saw_initial = false;
+        while let Ok(packet) = rx.try_recv() {
+            let packet: Value = serde_json::from_str(&packet).unwrap();
+            if packet["op"] == "state" && packet["reason"] == "init" {
+                assert_eq!(packet["save"]["flags"]["dai_phu_binh_khi"], "thiet_dao");
+                saw_initial = true;
+            }
+        }
+        assert!(saw_initial);
+    }
+
+    #[tokio::test]
+    async fn reconnect_restores_spot_revive_quota_without_resetting_it() {
+        let state = test_support::state();
+        let mut account = state.create_or_get_guest("revive-reconnect", &Default::default());
+        account.has_char = true;
+        account.map_id = "tan_vien".into();
+        account.save["_serverRuntime"] = json!({"revivesUsed":2});
+        state
+            .accounts
+            .insert(account.user_id.clone(), account.clone());
+        let (tx, _) = mpsc::unbounded_channel();
+
+        let room = spawn_player_into_world(&state, &account, tx, 1, None)
+            .await
+            .unwrap();
+        assert_eq!(room.read().await.players[&account.user_id].revives_used, 2);
     }
 }
 
@@ -3538,6 +3937,7 @@ async fn spawn_player_into_world(
     map_epoch: u32,
     previous: Option<OnlinePlayer>,
 ) -> Result<Arc<RwLock<MapRoom>>, AccountCommitError> {
+    let source_map_id = previous.as_ref().map(|player| player.map_id.clone());
     let (initialization_tx, mut initialization_packets) = mpsc::unbounded_channel();
     let jailed = acc.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > AppState::now_ms();
     let mut map_id = if jailed {
@@ -3620,13 +4020,14 @@ async fn spawn_player_into_world(
         danh_hieu: None,
         party_id: None,
         duel_target_id: None,
-        appearance: acc.appearance.clone(),
+        appearance: appearance::public(state, acc),
         save: acc.save.clone(),
         state_q: 1,
         last_combat_ms: 0,
         tx: initialization_tx,
     };
 
+    inventory::normalize_quest_flags(&mut online_p.save);
     online_p.recompute_vitals(state.game_data.get("ITEMS").unwrap_or(&json!({})));
     online_p.hp = online_p.hp_max;
     online_p.mp = online_p.mp_max;
@@ -3780,6 +4181,14 @@ async fn spawn_player_into_world(
         online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
         online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
     }
+    // Spot-revive quotas are map-local: keep them across reconnects and khu
+    // changes, but start a fresh quota after an actual map change.
+    if source_map_id
+        .as_deref()
+        .is_some_and(|source| source != map_id.as_str())
+    {
+        online_p.revives_used = 0;
+    }
     state
         .transact_player_state(&mut online_p, |_| (json!({"ok":true}), true))
         .map_err(|error| AccountCommitError::Storage {
@@ -3827,11 +4236,12 @@ async fn spawn_player_into_world(
     // 3. Insert into room & send map + you + hon + snap2
     {
         let mut room = room_arc.write().await;
+        let world_player = social_activities::tam_ma_world_player(&room, &online_p);
         let join_pkt = json!({
             "op": "join",
             "id": online_p.id,
-            "name": online_p.name,
-            "cfg": online_p.appearance,
+            "name": world_player["name"],
+            "cfg": world_player["cfg"],
             "pos": {
                 "x": online_p.x.round() as i32,
                 "y": online_p.y.round() as i32,
@@ -3839,10 +4249,13 @@ async fn spawn_player_into_world(
                 "st": online_p.state
             }
         });
-        broadcast_room(&room, &join_pkt);
+        if social_activities::tam_ma_visible_in_world(&room, &online_p) {
+            broadcast_room(&room, &join_pkt);
+        }
 
         room.formation_disconnects.remove(&online_p.id);
         room.players.insert(online_p.id.clone(), online_p.clone());
+        room.snapshot_cache.force_full();
         formation::restore_owner(&state, &mut room, &online_p.id, AppState::now_ms());
         social_competitions::arrive(state, &mut room, &online_p.id, AppState::now_ms());
         state
@@ -3853,11 +4266,13 @@ async fn spawn_player_into_world(
             .players
             .values()
             .filter(|p| p.id != online_p.id)
+            .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
             .map(|p| {
+                let snapshot = social_activities::tam_ma_world_player(&room, p);
                 json!({
                     "id": p.id,
-                    "name": p.name,
-                    "cfg": p.appearance,
+                    "name": snapshot["name"],
+                    "cfg": snapshot["cfg"],
                     "pos": {
                         "x": p.x.round() as i32,
                         "y": p.y.round() as i32,
@@ -3924,7 +4339,12 @@ async fn spawn_player_into_world(
             .to_string(),
         );
 
-        let pf: Vec<Value> = room.players.values().map(|p| p.to_snap_json()).collect();
+        let pf: Vec<Value> = room
+            .players
+            .values()
+            .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
+            .map(|p| social_activities::tam_ma_world_player(&room, p))
+            .collect();
         let ef: Vec<Value> = room
             .enemies
             .values()

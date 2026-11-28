@@ -1,0 +1,158 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+warning: unused import: `SinkExt`
+  --> src/ws.rs:11:15
+   |
+11 | use futures::{SinkExt, StreamExt};
+   |               ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `seed_document_text` is never used
+  --> src/database.rs:21:15
+   |
+21 | pub(crate) fn seed_document_text(key: &str) -> Result<&'static str> {
+   |               ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `load_runtime_document` is never used
+  --> src/database.rs:80:14
+   |
+80 | pub async fn load_runtime_document(pool: &PgPool, key: &str) -> Result<Option<Value>> {
+   |              ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `upsert_account_to_postgres` is never used
+   --> src/database.rs:422:14
+    |
+422 | pub async fn upsert_account_to_postgres(pool: &PgPool, acc: &AccountRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `upsert_sect_to_postgres` is never used
+   --> src/database.rs:573:14
+    |
+573 | pub async fn upsert_sect_to_postgres(pool: &PgPool, sect: &SectRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `sequence` and `full` are never read
+  --> src/snapshot_delta.rs:33:16
+   |
+32 | pub(crate) struct SharedSnapshot {
+   |                   -------------- fields in this struct
+33 |     pub(crate) sequence: u64,
+   |                ^^^^^^^^
+34 |     pub(crate) full: bool,
+   |                ^^^^
+   |
+   = note: `SharedSnapshot` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: methods `reset` and `build` are never used
+   --> src/snapshot_delta.rs:157:19
+    |
+150 | impl SnapshotCache {
+    | ------------------ methods in this implementation
+...
+157 |     pub(crate) fn reset(&mut self) {
+    |                   ^^^^^
+...
+186 |     pub(crate) fn build(
+    |                   ^^^^^
+
+warning: method `same_persisted_save` is never used
+   --> src/state.rs:654:19
+    |
+649 | impl OnlinePlayer {
+    | ----------------- method in this implementation
+...
+654 |     pub(crate) fn same_persisted_save(&self, other: &Self) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: field `name` is never read
+   --> src/state.rs:783:9
+    |
+780 | pub struct EnemyInstance {
+    |            ------------- field in this struct
+...
+783 |     pub name: String,
+    |         ^^^^
+    |
+    = note: `EnemyInstance` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: fields `base_dir` and `data_dir` are never read
+   --> src/state.rs:933:9
+    |
+932 | pub struct AppState {
+    |            -------- fields in this struct
+933 |     pub base_dir: PathBuf,
+    |         ^^^^^^^^
+934 |     pub web_dir: PathBuf,
+935 |     pub data_dir: PathBuf,
+    |         ^^^^^^^^
+
+warning: associated items `new_with_runtime_documents`, `save_accounts`, `save_sects`, `save_market`, and `map_pixel_bounds` are never used
+    --> src/state.rs:977:12
+     |
+ 974 | impl AppState {
+     | ------------- associated items in this implementation
+...
+ 977 |     pub fn new_with_runtime_documents(
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1375 |     pub fn save_accounts(&self) {
+     |            ^^^^^^^^^^^^^
+...
+1392 |     pub fn save_sects(&self) {
+     |            ^^^^^^^^^^
+...
+1480 |     pub fn save_market(&self) {
+     |            ^^^^^^^^^^^
+...
+1511 |     pub fn map_pixel_bounds(&self, map_id: &str) -> Option<(f64, f64)> {
+     |            ^^^^^^^^^^^^^^^^
+
+warning: method `delete_account_durable` is never used
+   --> src/account_transactions.rs:176:19
+    |
+ 32 | impl AppState {
+    | ------------- method in this implementation
+...
+176 |     pub(crate) fn delete_account_durable(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transact_sect_state` is never used
+   --> src/market_persistence.rs:488:19
+    |
+ 70 | impl AppState {
+    | ------------- method in this implementation
+...
+488 |     pub(crate) fn transact_sect_state(
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `apply_status` is never used
+   --> src/systems/combat/effects.rs:712:15
+    |
+712 | pub(crate) fn apply_status(
+    |               ^^^^^^^^^^^^
+
+warning: function `damage_player` is never used
+   --> src/systems/combat/effects.rs:879:15
+    |
+879 | pub(crate) fn damage_player(
+    |               ^^^^^^^^^^^^^
+
+warning: function `drops` is never used
+   --> src/systems/combat/public_rare_loot.rs:113:15
+    |
+113 | pub(super) fn drops(
+    |               ^^^^^
+
+warning: method `checked_distance` is never used
+   --> src/ws_movement.rs:519:19
+    |
+516 | impl MovementGeometry {
+    | --------------------- method in this implementation
+...
+519 |     pub(super) fn checked_distance(
+    |                   ^^^^^^^^^^^^^^^^
+
+warning: `tutienpixel-server` (bin "tutienpixel-server") generated 17 warnings
+    Finished `release` profile [optimized] target(s) in 1m 33s

@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 #[path = "account_transactions.rs"]
 mod account_transactions;
+#[path = "state_enemy_variants.rs"]
+pub(crate) mod enemy_variants;
 #[path = "state_map_rules.rs"]
 mod map_rules;
 #[path = "market_persistence.rs"]
@@ -69,6 +71,7 @@ pub(crate) mod test_support {
             tournament: tokio::sync::Mutex::new(Default::default()),
             ladder: tokio::sync::Mutex::new(Default::default()),
             territory: tokio::sync::Mutex::new(Default::default()),
+            tam_ma: tokio::sync::Mutex::new(Default::default()),
             loot_counter: AtomicU64::new(1),
             db_pool: None,
             postgres_storage: None,
@@ -84,7 +87,7 @@ pub(crate) mod test_support {
                     })
                     .collect(),
             ),
-            account_save_lock: std::sync::Mutex::new(()),
+            account_save_lock: crate::persistence_gate::PersistenceGate::new(),
             account_persist_tx: None,
             sect_persist_tx: None,
             account_persist_ack: None,
@@ -484,7 +487,7 @@ pub fn build_cs_packet(realm_id: &str, linh_can: Option<&str>) -> Value {
     })
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountRecord {
     pub user_id: String,
     pub username: String,
@@ -644,6 +647,43 @@ pub struct OnlinePlayer {
 }
 
 impl OnlinePlayer {
+    /// Compare the state produced by `persisted_save` without cloning both saves
+    /// and rebuilding their runtime objects on every simulation tick. The
+    /// embedded runtime entry is overwritten by `persisted_save`, so it is not
+    /// part of the underlying progress comparison.
+    pub(crate) fn same_persisted_save(&self, other: &Self) -> bool {
+        let same_progress = if self.save == other.save {
+            true
+        } else if let (Some(left), Some(right)) = (self.save.as_object(), other.save.as_object()) {
+            left.len() - usize::from(left.contains_key("_serverRuntime"))
+                == right.len() - usize::from(right.contains_key("_serverRuntime"))
+                && left
+                    .iter()
+                    .all(|(key, value)| key == "_serverRuntime" || right.get(key) == Some(value))
+        } else {
+            false
+        };
+        same_progress && self.same_persisted_runtime(other)
+    }
+
+    /// Runtime vitals, death state and cooldowns must remain in the durable
+    /// boundary even when a tick only changes passive observation metadata.
+    pub(crate) fn same_persisted_runtime(&self, other: &Self) -> bool {
+        self.hp == other.hp
+            && self.mp == other.mp
+            && self.sp == other.sp
+            && self.bp == other.bp
+            && self.downed == other.downed
+            && self.downed_until_ms == other.downed_until_ms
+            && self.revives_used == other.revives_used
+            && self.skill_ready_at == other.skill_ready_at
+            && self.last_combat_ms == other.last_combat_ms
+            && self.invuln_until_ms == other.invuln_until_ms
+            && self.do_sat == other.do_sat
+            && self.do_sat_until_ms == other.do_sat_until_ms
+            && self.co_chien == other.co_chien
+    }
+
     pub fn persisted_save(&self) -> Value {
         let mut save = self.save.clone();
         save["_serverRuntime"] = json!({
@@ -755,6 +795,10 @@ pub struct EnemyInstance {
     pub speed: f64,
     pub aggressive: bool,
     pub is_boss: bool,
+    /// Only catalog map spawns can produce ordinary variant quest progress/loot.
+    pub natural_spawn: bool,
+    pub mutant: bool,
+    pub variant_base: Option<(f64, f64, i64)>,
     pub dead: bool,
     pub respawn_at_ms: i64,
     pub aggro_target: Option<String>,
@@ -794,6 +838,7 @@ impl EnemyInstance {
             "d": self.dead,
             "hp": self.hp.max(0.0).round() as i32,
             "hm": self.hp_max.round() as i32,
+            "mu": self.mutant,
             "bn": self.burn_t.round() as i32,
             "bd": self.burn_dps.round() as i32,
             "pn": self.poison_t.round() as i32,
@@ -834,6 +879,7 @@ pub struct MapRoom {
     pub map_id: String,
     pub khu: u32,
     pub snap_sq: u64,
+    pub(crate) snapshot_cache: crate::snapshot_delta::SnapshotCache,
     pub players: HashMap<String, OnlinePlayer>,
     pub enemies: HashMap<String, EnemyInstance>,
     pub loot: HashMap<String, GroundLoot>,
@@ -849,7 +895,7 @@ pub struct MapRoom {
     pub duel_invites: HashMap<(String, String), i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SectRecord {
     pub id: String,
     pub ten: String,
@@ -864,7 +910,7 @@ pub struct SectRecord {
     pub don_xin: Vec<Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarketListing {
     pub id: String,
     pub seller_id: String,
@@ -907,11 +953,12 @@ pub struct AppState {
     pub tournament: tokio::sync::Mutex<crate::systems::tournament::TournamentRegistry>,
     pub ladder: tokio::sync::Mutex<crate::systems::social_competitions::LadderRegistry>,
     pub territory: tokio::sync::Mutex<crate::systems::social_competitions::TerritoryRegistry>,
+    pub tam_ma: tokio::sync::Mutex<crate::systems::social_activities::TamMaRegistry>,
     pub loot_counter: AtomicU64,
     pub db_pool: Option<sqlx::PgPool>,
     pub(crate) postgres_storage: Option<crate::postgres_storage::PostgresStorage>,
     runtime_documents: std::sync::RwLock<HashMap<String, Value>>,
-    account_save_lock: std::sync::Mutex<()>,
+    account_save_lock: crate::persistence_gate::PersistenceGate,
     account_persist_tx: Option<watch::Sender<(u64, Vec<AccountRecord>)>>,
     sect_persist_tx: Option<watch::Sender<(u64, Vec<SectRecord>)>>,
     account_persist_ack: Option<watch::Receiver<u64>>,
@@ -930,9 +977,34 @@ impl AppState {
     pub fn new_with_runtime_documents(
         base_dir: PathBuf,
         db_pool: Option<sqlx::PgPool>,
+        runtime_documents: HashMap<String, Value>,
+    ) -> anyhow::Result<Arc<Self>> {
+        let postgres_storage = db_pool
+            .as_ref()
+            .map(crate::postgres_storage::PostgresStorage::start)
+            .transpose()?;
+        Self::new_with_runtime_documents_and_storage(
+            base_dir,
+            db_pool,
+            runtime_documents,
+            postgres_storage,
+        )
+    }
+
+    pub(crate) fn new_with_runtime_documents_and_storage(
+        base_dir: PathBuf,
+        db_pool: Option<sqlx::PgPool>,
         mut runtime_documents: HashMap<String, Value>,
+        postgres_storage: Option<crate::postgres_storage::PostgresStorage>,
     ) -> anyhow::Result<Arc<Self>> {
         anyhow::ensure!(db_pool.is_some() || cfg!(test), "PostgreSQL is required");
+        anyhow::ensure!(
+            postgres_storage
+                .as_ref()
+                .is_some_and(|storage| !storage.authority_lost())
+                || (cfg!(test) && db_pool.is_none()),
+            "PostgreSQL writer authority must be acquired before loading runtime state"
+        );
         let web_dir = base_dir.join("web");
         let data_dir = base_dir.join("data");
         let cfg: ServerConfig = runtime_documents
@@ -1000,10 +1072,6 @@ impl AppState {
         ] {
             runtime_documents.entry(key.to_owned()).or_insert(value);
         }
-        let postgres_storage = db_pool
-            .as_ref()
-            .map(crate::postgres_storage::PostgresStorage::start)
-            .transpose()?;
         Ok(Arc::new(Self {
             base_dir,
             web_dir,
@@ -1026,11 +1094,12 @@ impl AppState {
             tournament: tokio::sync::Mutex::new(tournament),
             ladder: tokio::sync::Mutex::new(ladder),
             territory: tokio::sync::Mutex::new(territory),
+            tam_ma: tokio::sync::Mutex::new(Default::default()),
             loot_counter: AtomicU64::new(1),
             db_pool,
             postgres_storage,
             runtime_documents: std::sync::RwLock::new(runtime_documents),
-            account_save_lock: std::sync::Mutex::new(()),
+            account_save_lock: crate::persistence_gate::PersistenceGate::new(),
             account_persist_tx: None,
             sect_persist_tx: None,
             account_persist_ack: None,
@@ -1040,7 +1109,10 @@ impl AppState {
     }
 
     pub(crate) fn transaction_storage_ready(&self) -> bool {
-        self.postgres_storage.is_some() || (cfg!(test) && self.db_pool.is_none())
+        self.postgres_storage
+            .as_ref()
+            .is_some_and(|storage| !storage.authority_lost())
+            || (cfg!(test) && self.db_pool.is_none())
     }
 
     /// Persist an independent SQL document through the transaction-owning writer.
@@ -1082,6 +1154,29 @@ impl AppState {
         Ok(())
     }
 
+    /// Freeze account-derived facts before a staged player reward uses them.
+    /// Preparation shares the exclusive account barrier with deletion, so the
+    /// first snapshot cannot lose a participant between ranking and SQL save.
+    /// This document must contain no reward-delivery receipt: delivery remains
+    /// in the caller's normal player transaction and may safely roll back.
+    pub(crate) fn prepare_account_independent_document(
+        &self,
+        key: &str,
+        prepare: impl FnOnce(Option<Value>) -> anyhow::Result<Value>,
+    ) -> anyhow::Result<Value> {
+        let _guard = self
+            .account_save_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        market_persistence::recover_for_state(self)?;
+        let before = self.runtime_document(key);
+        let document = prepare(before.clone())?;
+        if before.as_ref() != Some(&document) {
+            self.save_runtime_document(key, &document)?;
+        }
+        Ok(document)
+    }
+
     /// Returns a cloned in-memory copy of an already loaded runtime document.
     pub fn runtime_document(&self, key: &str) -> Option<Value> {
         self.runtime_documents
@@ -1091,7 +1186,99 @@ impl AppState {
             .cloned()
     }
 
-    /// account_save_lock is held by the caller, including escrow writers.
+    /// Inspect a small projection without cloning an entire shared ledger.
+    /// The callback must only read the supplied value: it must not re-enter
+    /// AppState, acquire the account barrier, or write a runtime document.
+    pub(crate) fn inspect_runtime_document<R>(
+        &self,
+        key: &str,
+        inspect: impl FnOnce(Option<&Value>) -> R,
+    ) -> R {
+        let documents = self
+            .runtime_documents
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        inspect(documents.get(key))
+    }
+
+    /// Write only existing accounts. The caller holds the shared persistence
+    /// barrier and the corresponding account stripes through cache publication.
+    /// This path must not acquire runtime_documents: unrelated online accounts
+    /// can then reach the SQL worker together for a bounded group commit.
+    fn commit_accounts_patch(
+        &self,
+        accounts: Vec<AccountRecord>,
+    ) -> Result<(), DatabaseWriteError> {
+        if let Some(storage) = &self.postgres_storage {
+            return storage
+                .commit_accounts(accounts)
+                .map_err(|failure| DatabaseWriteError {
+                    published: failure.published,
+                    error: std::io::Error::other(failure.error),
+                });
+        }
+        #[cfg(test)]
+        if self.db_pool.is_none() {
+            let mut cached = self
+                .runtime_documents
+                .write()
+                .unwrap_or_else(|error| error.into_inner());
+            if cached.get("__test_fail_writes") == Some(&json!(true)) {
+                return Err(DatabaseWriteError {
+                    published: false,
+                    error: std::io::Error::other("Injected SQL account patch failure"),
+                });
+            }
+            let mut saved: Vec<AccountRecord> = cached
+                .get("__test_accounts")
+                .and_then(|value| serde_json::from_value(value.clone()).ok())
+                .unwrap_or_else(|| {
+                    self.accounts
+                        .iter()
+                        .map(|row| row.value().clone())
+                        .collect()
+                });
+            for account in accounts {
+                if let Some(before) = saved.iter_mut().find(|row| row.user_id == account.user_id) {
+                    *before = account;
+                } else {
+                    // Some tests enroll accounts directly rather than through
+                    // the credential transaction helper. Production SQL does
+                    // not allow a patch to create an account.
+                    saved.push(account);
+                }
+            }
+            cached.insert(
+                "__test_accounts".into(),
+                serde_json::to_value(saved).unwrap(),
+            );
+            cached.entry("__test_market".into()).or_insert_with(|| {
+                serde_json::to_value(
+                    self.market
+                        .iter()
+                        .map(|row| row.value().clone())
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap()
+            });
+            cached.entry("__test_sects".into()).or_insert_with(|| {
+                serde_json::to_value(
+                    self.sects
+                        .iter()
+                        .map(|row| row.value().clone())
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap()
+            });
+            return Ok(());
+        }
+        Err(DatabaseWriteError {
+            published: false,
+            error: std::io::Error::other("PostgreSQL transaction worker is unavailable"),
+        })
+    }
+
+    /// The exclusive account_save_lock is held by full-snapshot/escrow writers.
     fn commit_database_snapshot(
         &self,
         accounts: Vec<AccountRecord>,
@@ -1306,21 +1493,33 @@ impl AppState {
         }
     }
 
-    pub fn find_map_def(&self, map_id: &str) -> Option<Value> {
+    fn base_map_def(&self, map_id: &str) -> Option<&Value> {
         let md = self.world_data.get("MapData")?.as_object()?;
         if let Some(v) = md.get(map_id) {
-            return Some(map_rules::daily_map(v.clone(), Self::now_ms()));
+            return Some(v);
         }
         let upper = map_id.to_uppercase();
         if let Some(v) = md.get(&upper) {
-            return Some(map_rules::daily_map(v.clone(), Self::now_ms()));
+            return Some(v);
         }
-        for (_k, v) in md {
-            if v.get("id").and_then(|id| id.as_str()) == Some(map_id) {
-                return Some(map_rules::daily_map(v.clone(), Self::now_ms()));
-            }
-        }
-        None
+        md.values()
+            .find(|v| v.get("id").and_then(Value::as_str) == Some(map_id))
+    }
+
+    /// Movement only needs immutable geometry. Avoid cloning/materializing a
+    /// complete daily map and spawn catalog for every movement intent.
+    pub fn map_pixel_bounds(&self, map_id: &str) -> Option<(f64, f64)> {
+        self.base_map_def(map_id).map(|map| {
+            (
+                map.get("width").and_then(Value::as_f64).unwrap_or(40.0) * 32.0,
+                map.get("height").and_then(Value::as_f64).unwrap_or(30.0) * 32.0,
+            )
+        })
+    }
+
+    pub fn find_map_def(&self, map_id: &str) -> Option<Value> {
+        self.base_map_def(map_id)
+            .map(|map| map_rules::daily_map(map.clone(), Self::now_ms()))
     }
 
     pub fn get_or_create_room(&self, map_id: &str, khu: u32) -> Arc<RwLock<MapRoom>> {
@@ -1402,47 +1601,49 @@ impl AppState {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
 
-                    enemies.insert(
-                        eid.clone(),
-                        EnemyInstance {
-                            id: eid,
-                            enemy_type: etype,
-                            name,
-                            x: px,
-                            y: py,
-                            spawn_x: px,
-                            spawn_y: py,
-                            dir: 0,
-                            state: "idle".to_string(),
-                            hp: hp_max,
-                            hp_max,
-                            atk,
-                            exp,
-                            range,
-                            speed,
-                            aggressive,
-                            is_boss,
-                            dead: false,
-                            respawn_at_ms: 0,
-                            aggro_target: None,
-                            last_attack_ms: 0,
-                            burn_t: 0.0,
-                            burn_dps: 0.0,
-                            poison_t: 0.0,
-                            poison_dps: 0.0,
-                            slow_t: 0.0,
-                            stun_t: 0.0,
-                            aggro_range,
-                            wander_radius,
-                            wander_pause,
-                            leash_range,
-                            hit_cooldown_ms,
-                            respawn_sec,
-                            wander_x: px,
-                            wander_y: py,
-                            next_wander_ms: 0,
-                        },
-                    );
+                    let mut enemy = EnemyInstance {
+                        id: eid,
+                        enemy_type: etype,
+                        name,
+                        x: px,
+                        y: py,
+                        spawn_x: px,
+                        spawn_y: py,
+                        dir: 0,
+                        state: "idle".to_string(),
+                        hp: hp_max,
+                        hp_max,
+                        atk,
+                        exp,
+                        range,
+                        speed,
+                        aggressive,
+                        is_boss,
+                        natural_spawn: true,
+                        mutant: false,
+                        variant_base: None,
+                        dead: false,
+                        respawn_at_ms: 0,
+                        aggro_target: None,
+                        last_attack_ms: 0,
+                        burn_t: 0.0,
+                        burn_dps: 0.0,
+                        poison_t: 0.0,
+                        poison_dps: 0.0,
+                        slow_t: 0.0,
+                        stun_t: 0.0,
+                        aggro_range,
+                        wander_radius,
+                        wander_pause,
+                        leash_range,
+                        hit_cooldown_ms,
+                        respawn_sec,
+                        wander_x: px,
+                        wander_y: py,
+                        next_wander_ms: 0,
+                    };
+                    enemy.reroll_variant(&self.game_data, &self.world_data, rand::random());
+                    enemies.insert(enemy.id.clone(), enemy);
                 }
             }
         }
@@ -1451,6 +1652,7 @@ impl AppState {
             map_id: map_id.to_string(),
             khu,
             snap_sq: 0,
+            snapshot_cache: Default::default(),
             players: HashMap::new(),
             enemies,
             loot: HashMap::new(),
@@ -1521,6 +1723,75 @@ impl AppState {
 #[cfg(test)]
 mod persistence_tests {
     use super::*;
+
+    #[test]
+    fn persisted_save_comparison_matches_serialized_runtime_and_progress() {
+        let state = test_support::state();
+        let original = test_support::player(&state);
+        let mutations: &[fn(&mut OnlinePlayer)] = &[
+            |p| p.save["stones"] = json!(123456),
+            |p| p.save["flags"]["comparison_probe"] = json!(true),
+            |p| p.hp += 1.0,
+            |p| p.mp += 1.0,
+            |p| p.sp += 1.0,
+            |p| p.bp += 1.0,
+            |p| p.downed = !p.downed,
+            |p| p.downed_until_ms += 1,
+            |p| p.revives_used += 1,
+            |p| {
+                p.skill_ready_at.insert("probe".into(), 123);
+            },
+            |p| p.last_combat_ms += 1,
+            |p| p.invuln_until_ms += 1,
+            |p| p.do_sat = !p.do_sat,
+            |p| p.do_sat_until_ms += 1,
+            |p| p.co_chien = "comparison_probe".into(),
+            // The transport-only fields do not belong to persisted_save.
+            |p| p.state_q += 1,
+            |p| p.map_epoch += 1,
+            // Existing embedded runtime is always replaced on persistence.
+            |p| p.save["_serverRuntime"] = json!({"hp": -999}),
+        ];
+        assert!(original.same_persisted_save(&original.clone()));
+        for mutate in mutations {
+            let mut changed = original.clone();
+            mutate(&mut changed);
+            assert_eq!(
+                original.same_persisted_save(&changed),
+                original.persisted_save() == changed.persisted_save()
+            );
+            assert_eq!(
+                changed.same_persisted_save(&original),
+                changed.persisted_save() == original.persisted_save()
+            );
+        }
+    }
+
+    #[test]
+    fn movement_bounds_match_materialized_maps_and_catalog_aliases() {
+        let state = test_support::state();
+        let catalog = state.world_data["MapData"].as_object().unwrap();
+        let mut checked = 0;
+        for (key, value) in catalog {
+            let Some(id) = value["id"].as_str() else {
+                continue;
+            };
+            for alias in [key.as_str(), id] {
+                let map = state.find_map_def(alias).unwrap();
+                assert_eq!(
+                    state.map_pixel_bounds(alias),
+                    Some((
+                        map["width"].as_f64().unwrap_or(40.0) * 32.0,
+                        map["height"].as_f64().unwrap_or(30.0) * 32.0,
+                    )),
+                    "geometry differs for {alias}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 78);
+        assert_eq!(state.map_pixel_bounds("__unknown_map__"), None);
+    }
 
     #[test]
     fn runtime_documents_are_kept_in_memory_after_a_confirmed_sql_write() {

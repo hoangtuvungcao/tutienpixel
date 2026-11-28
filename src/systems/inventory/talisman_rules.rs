@@ -44,9 +44,16 @@ pub fn tick_talisman_status(p: &mut OnlinePlayer, dt: f64, now_ms: i64) -> bool 
                 let live_start = last.max(now_ms.saturating_sub((dt * 1000.0) as i64));
                 let live_end = now_ms.min(regen_until);
                 let live = live_end.saturating_sub(live_start).max(0) as f64 / 1000.0;
-                let hp = (num(shield, "hp") + num(shield, "regen") * live).min(num(shield, "cap"));
+                let regen = num(shield, "regen");
+                let hp = (num(shield, "hp") + regen * live).min(num(shield, "cap"));
                 shield["hp"] = json!(hp);
-                shield["lastTick"] = json!(now_ms);
+                // A static shield, or a completed regeneration interval, has
+                // no timing progress left to persist. Keep advancing the exact
+                // clock while regeneration can still affect a later tick,
+                // including a future lastTick and the final partial overlap.
+                if regen != 0.0 && (now_ms < regen_until || last < regen_until) {
+                    shield["lastTick"] = json!(now_ms);
+                }
             }
         }
         if status
@@ -566,6 +573,52 @@ mod tests {
         assert_eq!(p.save[STATUS]["shield"]["hp"], 10.2);
         tick_talisman_status(&mut p, 1.0, 7500);
         assert_eq!(p.save[STATUS]["shield"]["hp"], 11.2);
+    }
+
+    #[test]
+    fn static_and_finished_shields_do_not_change_only_the_tick_clock() {
+        let state = test_support::state();
+        let mut p = test_support::player(&state);
+        for shield in [
+            json!({"hp":20.0,"cap":20.0,"until":12000,"regen":0.0,"regenUntil":11000,"lastTick":1000}),
+            json!({"hp":20.0,"cap":20.0,"until":12000,"regen":2.0,"regenUntil":7000,"lastTick":8000}),
+        ] {
+            p.save[STATUS] = json!({"shield":shield});
+            let before = p.persisted_save();
+            assert!(!tick_talisman_status(&mut p, 0.1, 9000));
+            assert_eq!(p.persisted_save(), before);
+            // Shield damage and expiry remain meaningful persistent updates.
+            assert_eq!(talisman_shield_absorb(&mut p, 3.0, 9100), 0.0);
+            assert_eq!(p.save[STATUS]["shield"]["hp"], 17.0);
+            assert!(tick_talisman_status(&mut p, 0.1, 12000));
+            assert!(p.save[STATUS].get("shield").is_none());
+        }
+    }
+
+    #[test]
+    fn regeneration_persists_the_final_partial_tick_then_stops_the_clock() {
+        let state = test_support::state();
+        let mut p = test_support::player(&state);
+        p.save[STATUS] = json!({"shield":{"hp":10.0,"cap":20.0,"until":12000,"regen":2.0,"regenUntil":7000,"lastTick":6500}});
+        assert!(tick_talisman_status(&mut p, 1.0, 7500));
+        assert_eq!(p.save[STATUS]["shield"]["hp"], 11.0);
+        assert_eq!(p.save[STATUS]["shield"]["lastTick"], 7500);
+        let before = p.persisted_save();
+        assert!(!tick_talisman_status(&mut p, 0.1, 8000));
+        assert_eq!(p.persisted_save(), before);
+    }
+
+    #[test]
+    fn future_tick_clock_still_resumes_live_regeneration() {
+        let state = test_support::state();
+        let mut p = test_support::player(&state);
+        p.save[STATUS] = json!({"shield":{"hp":10.0,"cap":20.0,"until":12000,"regen":2.0,"regenUntil":7000,"lastTick":9000}});
+        assert!(tick_talisman_status(&mut p, 0.1, 6000));
+        assert_eq!(p.save[STATUS]["shield"]["hp"], 10.0);
+        assert_eq!(p.save[STATUS]["shield"]["lastTick"], 6000);
+        assert!(tick_talisman_status(&mut p, 1.0, 7000));
+        assert_eq!(p.save[STATUS]["shield"]["hp"], 12.0);
+        assert_eq!(p.save[STATUS]["shield"]["lastTick"], 7000);
     }
 
     #[test]

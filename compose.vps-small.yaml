@@ -1,0 +1,29 @@
+# Optional budget when BOTH games share a 2 vCPU / 2 GiB VPS.
+# Two copies reserve at most 1.5 GiB for game + SQL; leave 512 MiB for host/TLS.
+services:
+  game:
+    cpus: 0.75
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    environment:
+      TOKIO_WORKER_THREADS: 2
+  postgres:
+    cpus: 0.25
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=32
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - wal_buffers=4MB
+      - -c
+      - max_wal_size=256MB

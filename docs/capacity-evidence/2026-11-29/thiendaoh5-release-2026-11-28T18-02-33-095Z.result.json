@@ -1,0 +1,25 @@
+{
+  "game": "thiendaoh5",
+  "startedAt": "2026-11-28T18:02:33.095Z",
+  "finishedAt": "2026-11-28T18:05:06.963Z",
+  "command": [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--bin",
+    "thiendaoh5-server",
+    "--jobs",
+    "1"
+  ],
+  "targetDirectory": "/home/vantrong/Downloads/game2/tutienpixel/target",
+  "exitCode": 0,
+  "signal": null,
+  "sourceStable": true,
+  "beforeSha256": "f8496f1caca0b9358fbeee0088e63fe72af937887266b421ab2c73dc11c3681d",
+  "afterSha256": "f8496f1caca0b9358fbeee0088e63fe72af937887266b421ab2c73dc11c3681d",
+  "inputFiles": 134,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T18-02-33-095Z.build.log",
+  "binaryPath": "/tmp/game2-final-release-tDKkGo/thiendaoh5-server",
+  "binarySha256": "f84c626cbfece8b9eac0c9de7e20538e492fd164ac58decc698cd305befed8eb"
+}

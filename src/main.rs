@@ -5,10 +5,13 @@ mod database;
 mod deployment;
 mod http_security;
 mod password;
+mod persistence_gate;
 mod postgres_storage;
+mod snapshot_delta;
 mod state;
 mod systems;
 mod ws;
+mod ws_admission;
 
 use crate::config::ServerConfig;
 use crate::state::{AccountCommitError, AccountRecord, AppState};
@@ -24,7 +27,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
-    Json, Router,
+    Extension, Json, Router,
 };
 use password::{hash_password, valid_password, verify_password};
 use serde_json::{json, Value};
@@ -68,6 +71,16 @@ fn account_commit_error(error: AccountCommitError) -> Response {
             "credentials_changed",
             "Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.",
         ),
+        AccountCommitError::DeletionBlocked(message) => (
+            StatusCode::CONFLICT,
+            "account_deletion_blocked",
+            message,
+        ),
+        AccountCommitError::AccountOnline => (
+            StatusCode::CONFLICT,
+            "account_online",
+            "Hãy ngắt kết nối nhân vật trước khi xóa tài khoản.",
+        ),
         AccountCommitError::Storage { published, error } => {
             tracing::error!(published, %error, "Account operation could not confirm persistence");
             (
@@ -109,13 +122,10 @@ fn email_to_username(email: &str) -> String {
 async fn root_or_ws_handler(
     ws: Option<WebSocketUpgrade>,
     State(state): State<Arc<AppState>>,
+    admission: Option<Extension<ws_admission::Admission>>,
 ) -> Response {
     if let Some(ws_upgrade) = ws {
-        return ws_upgrade
-            .max_message_size(32_768)
-            .max_frame_size(32_768)
-            .on_upgrade(move |socket| ws::handle_ws_socket(socket, state))
-            .into_response();
+        return websocket_upgrade_response(ws_upgrade, state, admission);
     }
     let index_path = state.web_dir.join("index.html");
     match tokio::fs::read(&index_path).await {
@@ -129,6 +139,43 @@ async fn root_or_ws_handler(
     }
 }
 
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    admission: Option<Extension<ws_admission::Admission>>,
+) -> Response {
+    websocket_upgrade_response(ws, state, admission)
+}
+
+fn websocket_upgrade_response(
+    ws_upgrade: WebSocketUpgrade,
+    state: Arc<AppState>,
+    admission: Option<Extension<ws_admission::Admission>>,
+) -> Response {
+    if writer_authority_lost(&state) || *state.shutdown_receiver().borrow() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let admission = admission
+        .map(|Extension(pool)| pool)
+        .unwrap_or_else(ws_admission::Admission::shared_default);
+    let Ok(permit) = admission.try_acquire() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"ok":false,"code":"server_full",
+                "error":"Máy chủ đang đầy kết nối. Vui lòng thử lại sau ít phút."})),
+        )
+            .into_response();
+    };
+    ws_upgrade
+        .max_message_size(32_768)
+        .max_frame_size(32_768)
+        .on_upgrade(move |socket| async move {
+            let _connection_permit = permit;
+            ws::handle_ws_socket(socket, state).await;
+        })
+        .into_response()
+}
+
 async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "ok": true,
@@ -140,6 +187,20 @@ async fn health_handler() -> impl IntoResponse {
 /// Readiness is separate from liveness: an instance is not ready to receive
 /// traffic unless its configured PostgreSQL store is reachable.
 async fn readiness_handler(State(state): State<Arc<AppState>>) -> Response {
+    let unavailable = if writer_authority_lost(&state) {
+        Some("writer_lost")
+    } else if *state.shutdown_receiver().borrow() {
+        Some("shutting_down")
+    } else {
+        None
+    };
+    if let Some(storage) = unavailable {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"ok":false,"storage":storage})),
+        )
+            .into_response();
+    }
     let Some(pool) = state.db_pool.as_ref() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -152,9 +213,14 @@ async fn readiness_handler(State(state): State<Arc<AppState>>) -> Response {
         .fetch_one(pool)
         .await
     {
-        Ok(_) => (
+        Ok(_) if !writer_authority_lost(&state) && !*state.shutdown_receiver().borrow() => (
             StatusCode::OK,
             Json(json!({"ok":true,"storage":"postgresql"})),
+        )
+            .into_response(),
+        Ok(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"ok":false,"storage":"unavailable"})),
         )
             .into_response(),
         Err(error) => {
@@ -569,6 +635,8 @@ async fn api_db_status(State(state): State<Arc<AppState>>) -> impl IntoResponse 
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Reject malformed connection ceilings before opening storage or sockets.
+    let ws_admission = ws_admission::Admission::from_environment()?;
     let app_env = std::env::var("APP_ENV").ok();
     let database_url = std::env::var("DATABASE_URL")
         .context("DATABASE_URL is required; file-backed runtime storage is disabled")?;
@@ -595,11 +663,13 @@ async fn main() -> anyhow::Result<()> {
     let base_dir = std::env::var_os("GAME_BASE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-    let db_pool = database::init_postgres_pool(&database_url)
+    let db_pool = database::connect_postgres_pool(&database_url)
         .await
-        .context("DATABASE_URL was set but PostgreSQL could not be initialized")?;
+        .context("DATABASE_URL was set but PostgreSQL could not be connected")?;
     tracing::info!("Connected to PostgreSQL database");
 
+    let postgres_storage = postgres_storage::PostgresStorage::start(&db_pool)
+        .context("Could not acquire PostgreSQL writer authority")?;
     let runtime_documents = database::load_runtime_documents(&db_pool).await?;
     let missing_documents: Vec<_> = [
         "server_config",
@@ -612,15 +682,18 @@ async fn main() -> anyhow::Result<()> {
     .into_iter()
     .filter(|key| !runtime_documents.contains_key(*key))
     .collect();
-    let state =
-        AppState::new_with_runtime_documents(base_dir, Some(db_pool.clone()), runtime_documents)?;
+    let state = AppState::new_with_runtime_documents_and_storage(
+        base_dir,
+        Some(db_pool.clone()),
+        runtime_documents,
+        Some(postgres_storage),
+    )?;
     for key in missing_documents {
         let value = state.runtime_document(key).with_context(|| {
             format!("No default available for PostgreSQL runtime document {key}")
         })?;
         state.save_runtime_document(key, &value)?;
     }
-    database::seed_catalogs_to_postgres(&db_pool, &state.game_data, &state.world_data).await?;
     database::load_all_from_postgres(&state, &db_pool).await?;
     // Also sync any existing in-memory accounts into PostgreSQL
     state.try_save_accounts()?;
@@ -631,22 +704,10 @@ async fn main() -> anyhow::Result<()> {
         .and_then(|s| s.parse::<u16>().ok())
         .unwrap_or(state.config.read().await.server.port);
 
-    // Spawn 10Hz authoritative world loop
-    let tick_state = state.clone();
-    let world_task = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_millis(100));
-        let mut checkpoint_at = tokio::time::Instant::now();
-        loop {
-            interval.tick().await;
-            systems::combat::tick_world(&tick_state).await;
-            if checkpoint_at.elapsed() >= Duration::from_secs(15) {
-                if let Err(err) = tick_state.checkpoint().await {
-                    tracing::error!(%err, "Periodic game checkpoint failed");
-                }
-                checkpoint_at = tokio::time::Instant::now();
-            }
-        }
-    });
+    // Room ticks and checkpoints each own their lifetime. A slow room/save
+    // cannot serially stall unrelated rooms or accumulate another save job.
+    let world_task = tokio::spawn(systems::combat::run_world(state.clone()));
+    let checkpoint_task = tokio::spawn(periodic_checkpoints(state.clone()));
 
     let cors = deployment::cors_layer(app_env.as_deref(), cors_allowed_origins.as_deref())?;
 
@@ -654,6 +715,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/", get(root_or_ws_handler))
+        .route("/ws", get(ws_handler))
         .route("/admin", get(admin::page))
         .route("/admin/", get(admin::page))
         .route("/health", get(health_handler))
@@ -701,6 +763,7 @@ async fn main() -> anyhow::Result<()> {
         .fallback_service(serve_dir)
         .layer(axum::middleware::from_fn(http_security::protect_api))
         .layer(cors)
+        .layer(Extension(ws_admission))
         .with_state(state.clone());
 
     let bind_ip = std::env::var("BIND_ADDR")
@@ -712,32 +775,95 @@ async fn main() -> anyhow::Result<()> {
         port
     );
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app)
+    let served = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(state.clone()))
-        .await?;
+        .await;
     state.begin_shutdown();
-    world_task.abort();
-    let _ = world_task.await;
+    // Join in-flight staged commits instead of aborting their publication.
+    let world = world_task.await;
+    let periodic_checkpoint = checkpoint_task.await;
     let sessions = tokio::time::timeout(Duration::from_secs(10), state.wait_for_sessions()).await;
+    if writer_authority_lost(&state) {
+        sessions
+            .context("WebSocket sessions did not finish cleanup after writer authority loss")?;
+        anyhow::bail!("PostgreSQL writer authority was lost; restart with freshly loaded state");
+    }
     let checkpoint = state.checkpoint().await;
     let persisted = tokio::time::timeout(Duration::from_secs(15), state.flush_persistence()).await;
     checkpoint.context("Final game checkpoint failed")?;
+    world.context("World task did not finish orderly shutdown")?;
+    periodic_checkpoint.context("Periodic checkpoint task did not finish orderly shutdown")?;
     sessions.context("WebSocket sessions did not finish cleanup before shutdown")?;
     persisted.context("Timed out waiting for final PostgreSQL save")??;
+    served.context("Game HTTP/WebSocket server failed")?;
     Ok(())
 }
 
-async fn shutdown_signal(state: Arc<AppState>) {
-    #[cfg(unix)]
-    {
-        let mut terminate =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-                .expect("SIGTERM handler");
-        tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = terminate.recv() => {} }
+async fn periodic_checkpoints(state: Arc<AppState>) {
+    let period = Duration::from_secs(15);
+    let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut shutdown = state.shutdown_receiver();
+    loop {
+        if *shutdown.borrow() || writer_authority_lost(&state) {
+            return;
+        }
+        tokio::select! {
+            biased;
+            _ = shutdown.changed() => return,
+            _ = interval.tick() => {}
+        }
+        if *shutdown.borrow() || writer_authority_lost(&state) {
+            return;
+        }
+        if let Err(error) = state.checkpoint().await {
+            tracing::error!(%error, "Periodic game checkpoint failed");
+        }
     }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
+}
+
+fn writer_authority_lost(state: &AppState) -> bool {
+    state
+        .postgres_storage
+        .as_ref()
+        .is_some_and(|storage| storage.authority_lost())
+}
+
+async fn internal_shutdown(state: Arc<AppState>) {
+    let mut shutdown = state.shutdown_receiver();
+    let mut interval = tokio::time::interval(Duration::from_millis(100));
+    loop {
+        if *shutdown.borrow() {
+            return;
+        }
+        if writer_authority_lost(&state) {
+            tracing::error!("PostgreSQL writer authority was lost; stopping the server");
+            return;
+        }
+        tokio::select! {
+            _ = interval.tick() => {}
+            _ = shutdown.changed() => {}
+        }
+    }
+}
+
+async fn shutdown_signal(state: Arc<AppState>) {
+    let operating_system_signal = async {
+        #[cfg(unix)]
+        {
+            let mut terminate =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    .expect("SIGTERM handler");
+            tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = terminate.recv() => {} }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    };
+    tokio::select! {
+        _ = operating_system_signal => {}
+        _ = internal_shutdown(state.clone()) => {}
     }
     state.begin_shutdown();
 }
@@ -759,6 +885,49 @@ mod http_tests {
     async fn readiness_is_not_ready_when_postgres_is_not_configured() {
         let response = readiness_handler(State(state::test_support::state())).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn readiness_rejects_a_server_that_has_begun_shutdown() {
+        let state = state::test_support::state();
+        state.begin_shutdown();
+        let response = readiness_handler(State(state)).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["storage"], "shutting_down");
+    }
+
+    #[tokio::test]
+    async fn internal_shutdown_observes_existing_and_new_shutdown_requests() {
+        let state = state::test_support::state();
+        let pending = tokio::spawn(internal_shutdown(state.clone()));
+        tokio::task::yield_now().await;
+        assert!(!pending.is_finished());
+        state.begin_shutdown();
+        tokio::time::timeout(Duration::from_secs(1), pending)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(1), internal_shutdown(state))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn periodic_checkpoints_observes_existing_and_new_shutdown_requests() {
+        let state = state::test_support::state();
+        let pending = tokio::spawn(periodic_checkpoints(state.clone()));
+        tokio::task::yield_now().await;
+        assert!(!pending.is_finished());
+        state.begin_shutdown();
+        tokio::time::timeout(Duration::from_secs(1), pending)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(1), periodic_checkpoints(state))
+            .await
+            .unwrap();
     }
 
     async fn register(state: &Arc<AppState>, name: &str) -> (String, String) {

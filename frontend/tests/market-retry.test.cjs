@@ -21,15 +21,25 @@ function fixture() {
   const callbacks = [];
   const responses = [];
   let next = 0;
+  let sequence = 1;
+  const preflights = [];
   const ctx = { token: 1, cmd(name, payload, callback) {
+    if (name === 'market.cuatoi') {
+      preflights.push({ name, payload });
+      callback({ ok: true, nextRequestSeq: sequence });
+      return;
+    }
     sent.push({ name, payload });
-    callbacks.push(callback);
+    callbacks.push((reply) => {
+      if (reply && reply.ok === true && Number.isSafeInteger(payload.requestSeq)) sequence = Math.max(sequence, payload.requestSeq + 1);
+      callback(reply);
+    });
   } };
   const ui = { _ctx: ctx };
   const auth = { user: { id: 'account-a' } };
   const globals = { t: { Auth: auth }, e: ui, s: () => `generated-${++next}`, v() {} };
   vm.runInNewContext(commandSource + '\nglobalThis.sendMarketCommand = y;', globals);
-  return { ctx, ui, auth, sent, callbacks, responses,
+  return { ctx, ui, auth, sent, callbacks, responses, preflights,
     reopen() { ui._ctx = { token: 1, cmd: ctx.cmd }; },
     send: (cmd, payload) => globals.sendMarketCommand(ui._ctx, cmd, payload, (reply) => responses.push(reply)) };
 }
@@ -48,6 +58,8 @@ test('retryable and missing replies reuse a post request until its success is co
   f.callbacks.shift()({ ok: true });
   f.send('market.dang', post('new-intent'));
   assert.equal(f.sent.at(-1).payload.requestId, 'new-intent');
+  assert.equal(f.sent.at(-1).payload.requestSeq, 2);
+  assert.equal(f.preflights.length, 2, 'ambiguous retries retain the first durable sequence');
   assert.deepEqual(original, post('first'), 'the retry wrapper must not mutate the caller payload');
 });
 
@@ -73,6 +85,7 @@ test('claim requests gain an idempotency key and read-only queries remain unchan
   f.send('market.nhan', {});
   const first = f.sent.at(-1).payload.requestId;
   assert.equal(first, 'generated-1');
+  assert.equal(f.sent.at(-1).payload.requestSeq, 1);
   f.callbacks.shift()({ ok: false, retryable: true });
   f.send('market.nhan', {});
   assert.equal(f.sent.at(-1).payload.requestId, first);
@@ -83,6 +96,7 @@ test('claim requests gain an idempotency key and read-only queries remain unchan
   f.send('market.xem', query);
   assert.equal(f.sent.at(-1).payload, query);
   assert.equal(query.requestId, undefined);
+  assert.equal(query.requestSeq, undefined);
 });
 
 test('unconfirmed transactions survive close/reopen and remain scoped to their account', () => {

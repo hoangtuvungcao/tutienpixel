@@ -1,0 +1,2 @@
+# Preserve raw verification logs byte-for-byte, including Cargo's final blank line.
+docs/capacity-evidence/**/*.log -whitespace

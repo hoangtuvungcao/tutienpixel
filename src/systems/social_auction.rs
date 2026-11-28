@@ -19,6 +19,17 @@ const WINDOW: i64 = 30 * 60_000;
 const EXTENSION: i64 = 60_000;
 const HISTORY: i64 = 86_400_000;
 const MAX_BIDS: u32 = 1024;
+const MAX_UNSETTLED_LOTS: usize = 128;
+const MAX_ACCOUNT_UNSETTLED_LOTS: usize = 32;
+
+fn unsettled(lot: &Lot) -> bool {
+    !lot.refunds.is_empty() || (lot.top.is_some() && !lot.winner_claimed)
+}
+
+fn account_unsettled(lot: &Lot, uid: &str) -> bool {
+    lot.refunds.contains_key(uid)
+        || (lot.top.as_ref().is_some_and(|bid| bid.uid == uid) && !lot.winner_claimed)
+}
 // Local server offers: catalog identities, quantities and opening prices are
 // fixed here, never accepted from a packet or inferred from a client reward.
 const OFFERS: [(&str, u32, i64); 6] = [
@@ -178,10 +189,16 @@ fn prepare(state: &AppState, book: &mut Book, now: i64) -> anyhow::Result<bool> 
         }
     }
     let slot = now / WINDOW;
+    let ordinary_rows = state.market.iter().filter(|row| row.auction.is_none() && !row.claimed).count();
     for offset in 0..3 {
         let index = slot + offset;
         let id = format!("{PREFIX}{index}");
         if book.contains_key(&id) {
+            continue;
+        }
+        // Existing escrow is never discarded to make room. Claims and views
+        // must remain available while the shared market is at its ceiling.
+        if ordinary_rows.saturating_add(book.len()) >= super::market::MAX_MARKET_ROWS {
             continue;
         }
         ensure!(!state.market.contains_key(&id), "Mã phiên đã bị sử dụng.");
@@ -322,6 +339,8 @@ fn bid(
     let key = hex::encode(Sha256::digest(
         format!("{}:{}:{}", p.user_id.len(), p.user_id, request).as_bytes(),
     ));
+    let unsettled_count = book.values().filter(|entry| unsettled(&entry.lot)).count();
+    let account_count = book.values().filter(|entry| account_unsettled(&entry.lot, &p.user_id)).count();
     let entry = book.get_mut(id).context("Phiên đấu giá không còn.")?;
     let lot = &mut entry.lot;
     if let Some(receipt) = lot.receipts.get(&key) {
@@ -331,6 +350,10 @@ fn bid(
         );
         return Ok((receipt.result.clone(), false));
     }
+    ensure!(unsettled(lot) || unsettled_count < MAX_UNSETTLED_LOTS,
+        "Đang có quá nhiều phiên chờ nhận. Hãy nhận tiền và vật phẩm đấu giá trước.");
+    ensure!(account_unsettled(lot, &p.user_id) || account_count < MAX_ACCOUNT_UNSETTLED_LOTS,
+        "Hãy nhận tiền và vật phẩm đấu giá trước khi tham gia thêm phiên.");
     ensure!(!p.downed, "Đang trọng thương.");
     ensure!(
         entry.listing.seller_id != p.user_id && entry.listing.seller_id != p.id,
@@ -950,7 +973,7 @@ mod tests {
         let before = p.save.clone();
         for cmd in ["market.mua", "market.rut"] {
             assert_eq!(
-                super::super::market::handle(&state, &mut p, cmd, &json!({"listingId":lot["ma"]}))
+                super::super::market::handle(&state, &mut p, cmd, &json!({"listingId":lot["ma"],"requestId":cmd,"requestSeq":1}))
                     ["ok"],
                 false
             );
@@ -960,7 +983,7 @@ mod tests {
         assert_eq!(market["hang"], json!([]));
         assert_eq!(market["cho"], Value::Null);
         assert_eq!(
-            super::super::market::handle(&state, &mut p, "market.nhan", &json!({}))["ok"],
+            super::super::market::handle(&state, &mut p, "market.nhan", &json!({"requestId":"claim","requestSeq":1}))["ok"],
             false
         );
         assert_eq!(p.save, before);
@@ -1177,6 +1200,60 @@ mod tests {
             false
         );
         assert_eq!(b.save, before);
+    }
+
+    fn held_lots(state: &AppState, uid: &str, count: usize, time: i64) {
+        let template = load(state).unwrap().into_values().next().unwrap();
+        for index in 0..count {
+            let mut entry = template.clone();
+            entry.listing.id = format!("{PREFIX}held-{index}");
+            entry.lot.closed = Some(entry.lot.end);
+            entry.lot.top = Some(Bid { uid: uid.into(), name: "Pending winner".into(), price: entry.lot.opening });
+            entry.lot.bids = 1;
+            // Backdate closed escrow past the history retention. It must
+            // survive indefinitely until its award/refund is acknowledged.
+            let shift = time - entry.lot.end + HISTORY * 2;
+            entry.lot.start -= shift;
+            entry.lot.end -= shift;
+            entry.lot.closed = Some(entry.lot.end);
+            entry.listing.created_at = entry.lot.start;
+            entry.listing.auction = Some(serde_json::to_value(&entry.lot).unwrap());
+            validate(state, &entry).unwrap();
+            state.market.insert(entry.listing.id.clone(), entry.listing);
+        }
+    }
+
+    #[test]
+    fn auction_global_pending_ceiling_rejects_new_escrow_and_claims_release_capacity() {
+        let state = test_support::state();
+        let mut owner = player(&state);
+        let mut bidder = player(&state);
+        let lot = current(&state, &mut bidder, now());
+        held_lots(&state, &owner.user_id, MAX_UNSETTLED_LOTS, now());
+        let before = bidder.save.clone();
+        let reply = offer(&state, &mut bidder, &lot, lot["giaKhoi"].as_i64().unwrap(), "at-cap", now());
+        assert_eq!(reply["ok"], false);
+        assert_eq!(bidder.save, before);
+        assert_eq!(load(&state).unwrap().values().filter(|entry| unsettled(&entry.lot)).count(), MAX_UNSETTLED_LOTS);
+        let claim = handle_at(&state, &mut owner, "daugia.nhan", &json!({}), now());
+        assert_eq!(claim["ok"], true, "{claim}");
+        assert_eq!(load(&state).unwrap().values().filter(|entry| unsettled(&entry.lot)).count(), 0);
+        assert_eq!(offer(&state, &mut bidder, &lot, lot["giaKhoi"].as_i64().unwrap(), "after-claim", now())["ok"], true);
+    }
+
+    #[test]
+    fn auction_account_pending_ceiling_keeps_old_awards_and_refuses_new_participation() {
+        let state = test_support::state();
+        let mut bidder = player(&state);
+        let lot = current(&state, &mut bidder, now());
+        held_lots(&state, &bidder.user_id, MAX_ACCOUNT_UNSETTLED_LOTS, now());
+        let before = bidder.save.clone();
+        assert_eq!(offer(&state, &mut bidder, &lot, lot["giaKhoi"].as_i64().unwrap(), "account-cap", now())["ok"], false);
+        assert_eq!(bidder.save, before);
+        assert_eq!(load(&state).unwrap().values().filter(|entry| account_unsettled(&entry.lot, &bidder.user_id)).count(), MAX_ACCOUNT_UNSETTLED_LOTS);
+        let claimed = handle_at(&state, &mut bidder, "daugia.nhan", &json!({}), now());
+        assert_eq!(claimed["ok"], true, "{claimed}");
+        assert_eq!(offer(&state, &mut bidder, &lot, lot["giaKhoi"].as_i64().unwrap(), "account-after-claim", now())["ok"], true);
     }
 
     #[test]

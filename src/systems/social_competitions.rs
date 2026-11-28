@@ -33,6 +33,43 @@ pub use chien_bang::{
 const CONVOY_SAVE: &str = "svVanTieu";
 const CONVOY_PREFIX: &str = "van-tieu:";
 const COMBAT_OFFLINE_SAVES: &str = "__combat_offline_saves";
+const COMMIT_PENDING: &str = "__combat_commit_pending";
+
+/// A lost COMMIT acknowledgement keeps the canonical state, while success
+/// packets wait for the common room recovery path to confirm that state.
+fn with_convoy_output<R>(room: &mut MapRoom, mutate: impl FnOnce(&mut MapRoom) -> R) -> R {
+    let mut outputs = Vec::with_capacity(room.players.len());
+    for (id, player) in &mut room.players {
+        let (buffer, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let destination = std::mem::replace(&mut player.tx, buffer);
+        outputs.push((id.clone(), destination, receiver));
+    }
+    let result = mutate(room);
+    let pending = room.social_runtime.contains_key(COMMIT_PENDING);
+    for (id, destination, mut receiver) in outputs {
+        if let Some(player) = room.players.get_mut(&id) {
+            player.tx = destination.clone();
+        }
+        while let Ok(packet) = receiver.try_recv() {
+            if pending {
+                let waiting = room.social_runtime.get_mut(COMMIT_PENDING).unwrap();
+                if !waiting[&id].is_array() {
+                    waiting[&id] = json!([]);
+                }
+                waiting[&id].as_array_mut().unwrap().push(json!(packet));
+            } else {
+                let _ = destination.send(packet);
+            }
+        }
+    }
+    result
+}
+
+fn mark_convoy_pending(room: &mut MapRoom) {
+    room.social_runtime
+        .entry(COMMIT_PENDING.into())
+        .or_insert_with(|| json!({}));
+}
 
 fn number(value: &Value, key: &str) -> f64 {
     value[key].as_f64().filter(|n| n.is_finite()).unwrap_or(0.0)
@@ -185,6 +222,9 @@ fn cart_instance(state: &AppState, convoy: &Value, x: f64, y: f64) -> Option<Ene
         speed: 0.0,
         aggressive: false,
         is_boss: false,
+        natural_spawn: false,
+        mutant: false,
+        variant_base: None,
         dead: false,
         respawn_at_ms: i64::MAX,
         aggro_target: None,
@@ -217,6 +257,23 @@ fn convoy_account_save(state: &AppState, room: &MapRoom, owner: &str) -> Option<
         apply_convoy_offline_patch(&mut save, patch);
     }
     Some(save)
+}
+
+fn convoy_owner_matches(state: &AppState, room: &MapRoom, convoy: &Value) -> bool {
+    let Some(id) = convoy["id"]
+        .as_str()
+        .filter(|id| id.starts_with(CONVOY_PREFIX))
+    else {
+        return false;
+    };
+    let owner = convoy["ownerId"].as_str().unwrap_or("");
+    room.players.get(owner).map_or_else(
+        || {
+            convoy_account_save(state, room, owner)
+                .is_some_and(|save| save[CONVOY_SAVE]["id"].as_str() == Some(id))
+        },
+        |p| p.save[CONVOY_SAVE]["id"].as_str() == Some(id),
+    )
 }
 
 /// Merge convoy-owned fields after taking the account lock. Unrelated offline
@@ -296,6 +353,9 @@ fn commit_convoy_players(
         Ok(_) => true,
         Err(error) => {
             tracing::error!(%error, "Cannot commit convoy ownership checkpoint");
+            if error.published {
+                mark_convoy_pending(room);
+            }
             error.published
         }
     };
@@ -312,6 +372,9 @@ fn save_convoy(state: &AppState, room: &mut MapRoom, convoy: &Value) -> bool {
     let mut players = Vec::new();
     let mut offline = HashMap::new();
     if let Some(p) = room.players.get(owner) {
+        if p.save[CONVOY_SAVE]["id"] != convoy["id"] {
+            return false;
+        }
         let mut p = p.clone();
         p.save[CONVOY_SAVE] = convoy.clone();
         players.push(p);
@@ -489,15 +552,27 @@ fn begin_convoy(state: &AppState, room: &mut MapRoom, owner: &str, rank: &str, n
         p.save["coChien"] = json!("do");
         (json!({"ok":true}), true)
     });
-    if let Err(error) = committed {
-        return json!({"ok":false,"why":format!("Chưa lưu được chuyến tiêu: {error}")});
+    let pending = match committed {
+        Ok(_) => false,
+        Err(error) if error.published => true,
+        Err(error) => {
+            return json!({"ok":false,"why":format!("Chưa lưu được chuyến tiêu: {error}")})
+        }
+    };
+    if pending {
+        mark_convoy_pending(room);
     }
+    let p = room.players.get_mut(owner).unwrap();
     send_to_player(p, &convoy_packet(state, &convoy, &cart, "bat", now));
     push_player_state(p, "vantieu.nhan", None);
     broadcast_room(room, &json!({"op":"spawn","e":cart.to_snap_json()}));
     room.enemies.insert(id.clone(), cart);
     room.social_runtime.insert(id, convoy);
-    json!({"ok":true,"phi":fee})
+    if pending {
+        json!({"ok":false,"pending":true,"applied":true,"why":"Chuyến tiêu đã ghi nhận, đang xác nhận trạng thái lưu."})
+    } else {
+        json!({"ok":true,"phi":fee})
+    }
 }
 
 fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -> Value {
@@ -583,6 +658,7 @@ fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -
                 .saturating_add(reward));
         }
         let seed = record_activity_win(p, "convoy", now);
+        crate::systems::inventory::record_quest_convoy_delivery(&mut p.save, rank);
         p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
         p.co_chien = old_flag;
         p.save["coChien"] = json!(p.co_chien);
@@ -593,6 +669,13 @@ fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -
     });
     let result = match result {
         Ok(result) => result,
+        Err(error) if error.published => {
+            // The account already contains payment and no longer owns the cart.
+            // Retaining runtime here would resurrect a second payable delivery.
+            mark_convoy_pending(room);
+            finish_convoy(state, room, &id, "giao", reward);
+            return json!({"ok":false,"pending":true,"applied":true,"why":"Quyết toán đã ghi nhận, đang xác nhận trạng thái lưu."});
+        }
         Err(error) => return json!({"ok":false,"why":format!("Chưa lưu được quyết toán: {error}")}),
     };
     finish_convoy(state, room, &id, "giao", reward);
@@ -624,14 +707,22 @@ pub async fn handle(
     if !room.players.contains_key(player) {
         return Some(fail(state, "guc"));
     }
-    let result = match cmd {
+    if !matches!(cmd, "vantieu.nhan" | "vantieu.giao" | "vantieu.bo") {
+        return None;
+    }
+    if !crate::systems::combat::flush_pending_combat(state, &mut room) {
+        return Some(
+            json!({"ok":false,"pending":true,"why":"Đang xác nhận trạng thái lưu, hãy thử lại sau."}),
+        );
+    }
+    let result = with_convoy_output(&mut room, |room| match cmd {
         "vantieu.nhan" => match roll_rank(state) {
-            Some(rank) => begin_convoy(state, &mut room, player, &rank, now),
+            Some(rank) => begin_convoy(state, room, player, &rank, now),
             None => {
                 json!({"ok":false,"why":"Vận Tiêu chưa có đủ bảng thưởng và hạng hàng để mở chuyến."})
             }
         },
-        "vantieu.giao" => deliver_convoy(state, &mut room, player, now),
+        "vantieu.giao" => deliver_convoy(state, room, player, now),
         "vantieu.bo" => {
             let id = room.players[player].save[CONVOY_SAVE]["id"]
                 .as_str()
@@ -641,7 +732,7 @@ pub async fn handle(
                     .get(id)
                     .is_some_and(|v| v["ownerId"] == player)
             }) {
-                if finish_convoy(state, &mut room, &id, "bo", 0).is_some() {
+                if finish_convoy(state, room, &id, "bo", 0).is_some() {
                     json!({"ok":true})
                 } else {
                     json!({"ok":false,"why":"Chưa lưu được kết thúc chuyến tiêu, hãy thử lại."})
@@ -650,9 +741,15 @@ pub async fn handle(
                 fail(state, "khong_co_tieu")
             }
         }
-        _ => return None,
-    };
-    Some(result)
+        _ => unreachable!(),
+    });
+    if room.social_runtime.contains_key(COMMIT_PENDING) && result["ok"] == true {
+        Some(
+            json!({"ok":false,"pending":true,"applied":true,"why":"Thay đổi đã ghi nhận, đang xác nhận trạng thái lưu."}),
+        )
+    } else {
+        Some(result)
+    }
 }
 
 fn rob_error(
@@ -780,6 +877,26 @@ pub fn hit_convoy(
     damage: f64,
     now: i64,
 ) -> bool {
+    if !room
+        .enemies
+        .get(id)
+        .is_some_and(|enemy| enemy.enemy_type.starts_with("tieu_xa_"))
+    {
+        return false;
+    }
+    with_convoy_output(room, |room| {
+        hit_convoy_inner(state, room, attacker, id, damage, now)
+    })
+}
+
+fn hit_convoy_inner(
+    state: &AppState,
+    room: &mut MapRoom,
+    attacker: &str,
+    id: &str,
+    damage: f64,
+    now: i64,
+) -> bool {
     let is_cart = room
         .enemies
         .get(id)
@@ -792,6 +909,11 @@ pub fn hit_convoy(
     };
     if convoy["kind"] != "convoy" {
         room.social_runtime.insert(id.into(), convoy);
+        return true;
+    }
+    if !convoy_owner_matches(state, room, &convoy) {
+        room.social_runtime.insert(id.into(), convoy);
+        finish_convoy(state, room, id, "vo", 0);
         return true;
     }
     if let Some(error) = rob_error(state, room, attacker, &convoy, now) {
@@ -922,6 +1044,13 @@ pub fn depart(room: &mut MapRoom, p: &mut OnlinePlayer, new_map: &str, new_khu: 
 /// Restore the same cart, HP, damage ledger and deadlines in the destination.
 /// Call after inserting a player, including on an authenticated reconnect.
 pub fn arrive(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) {
+    if !room.players.get(owner).is_some_and(has_convoy) {
+        return;
+    }
+    with_convoy_output(room, |room| arrive_inner(state, room, owner, now));
+}
+
+fn arrive_inner(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) {
     let Some(p) = room.players.get(owner) else {
         return;
     };
@@ -993,6 +1122,17 @@ pub fn arrive(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) {
 }
 
 pub fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
+    if !room
+        .social_runtime
+        .values()
+        .any(|value| value["kind"] == "convoy")
+    {
+        return;
+    }
+    with_convoy_output(room, |room| tick_inner(state, room, now));
+}
+
+fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
     let ids: Vec<String> = room
         .social_runtime
         .iter()
@@ -1012,6 +1152,11 @@ pub fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
         let before = convoy.clone();
         let cart_before = room.enemies.get(&id).cloned();
         let owner = convoy["ownerId"].as_str().unwrap_or("").to_string();
+        if !convoy_owner_matches(state, room, &convoy) {
+            room.social_runtime.insert(id.clone(), convoy);
+            finish_convoy(state, room, &id, "vo", 0);
+            continue;
+        }
         let mut reason = None;
         let mut packet = None;
         if now >= convoy["until"].as_i64().unwrap_or(0)
@@ -1283,6 +1428,49 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn convoy_quest_delivery_credits_wait_for_commit_and_survive_restart() {
+        let state = configured_state();
+        let room = ready(&state).await;
+        let now = daytime();
+        {
+            let mut r = room.write().await;
+            let p = r.players.get_mut("test-player").unwrap();
+            p.save["stage"] = json!(25);
+            account(&state, p);
+            assert_eq!(
+                begin_convoy(&state, &mut r, "test-player", "do", now)["ok"],
+                true
+            );
+        }
+        let destination = transfer(&state, &room, "bat_quai_thach_phan", now + 5000).await;
+        let mut r = destination.write().await;
+        let before = r.players["test-player"].save.clone();
+        test_support::fail_writes(&state, true);
+        assert_ne!(
+            deliver_convoy(&state, &mut r, "test-player", now + 6000)["ok"],
+            true
+        );
+        assert_eq!(r.players["test-player"].save, before);
+        test_support::fail_writes(&state, false);
+        assert_eq!(
+            deliver_convoy(&state, &mut r, "test-player", now + 6000)["ok"],
+            true
+        );
+        let after = r.players["test-player"].save.clone();
+        assert_eq!(after["flags"]["van_tieu_giao"], 1);
+        assert_eq!(after["flags"]["tieu_do_giao"], 1);
+        let restart = test_support::restart(&state);
+        let durable = restart.accounts.get("test-player").unwrap();
+        assert_eq!(durable.save["flags"]["van_tieu_giao"], 1);
+        assert_eq!(durable.save["flags"]["tieu_do_giao"], 1);
+        assert_eq!(
+            deliver_convoy(&state, &mut r, "test-player", now + 6000)["ma"],
+            "khong_co_tieu"
+        );
+        assert_eq!(r.players["test-player"].save, after);
     }
 
     #[tokio::test]
@@ -1697,10 +1885,18 @@ mod tests {
         r.enemies.get_mut(&id).unwrap().hp = 20.0;
         r.social_runtime
             .insert(crate::systems::combat::COMBAT_STAGED.into(), json!(true));
+        r.social_runtime.insert(
+            COMBAT_OFFLINE_SAVES.into(),
+            json!({"test-player":{"formationExpectedId":"formation-existing"}}),
+        );
         crate::state::test_support::fail_writes(&state, true);
         hit_convoy(&state, &mut r, "robber", &id, 20.0, now + 2_000);
         assert_eq!(r.social_runtime[&id]["ownerId"], "robber");
         assert!(r.social_runtime[COMBAT_OFFLINE_SAVES]["test-player"][CONVOY_SAVE].is_null());
+        assert_eq!(
+            r.social_runtime[COMBAT_OFFLINE_SAVES]["test-player"]["formationExpectedId"],
+            "formation-existing"
+        );
         assert_eq!(
             state.accounts.get("test-player").unwrap().save[CONVOY_SAVE]["id"],
             id
@@ -1710,7 +1906,7 @@ mod tests {
     }
 
     #[test]
-    fn offline_convoy_patches_preserve_concurrent_rewards_and_ignore_later_chambers() {
+    fn offline_convoy_patches_preserve_concurrent_rewards_and_ignore_later_convoys() {
         let mut save =
             json!({"stones":4567,"bag":{"phu_hoa":3},"svVanTieu":{"id":"old"},"coChien":"do"});
         let patch = json!({"convoyExpectedId":"old","svVanTieu":null,"coChien":"lam"});
@@ -1724,5 +1920,72 @@ mod tests {
         let before = save.clone();
         apply_convoy_offline_patch(&mut save, &patch);
         assert_eq!(save, before);
+    }
+
+    #[tokio::test]
+    async fn stale_runtime_cannot_resurrect_a_durably_ended_cart() {
+        let state = configured_state();
+        let room = ready(&state).await;
+        let now = daytime();
+        let mut r = room.write().await;
+        begin_convoy(&state, &mut r, "test-player", "trang", now);
+        let id = r.players["test-player"].save[CONVOY_SAVE]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let old_convoy = r.social_runtime[&id].clone();
+        let old_cart = r.enemies[&id].clone();
+        finish_convoy(&state, &mut r, &id, "bo", 0).unwrap();
+        let balance = r.players["test-player"].save["stones"].clone();
+        r.social_runtime.insert(id.clone(), old_convoy);
+        r.enemies.insert(id.clone(), old_cart);
+        tick(&state, &mut r, now + 1_000);
+        assert!(!r.enemies.contains_key(&id));
+        assert!(!has_convoy(&r.players["test-player"]));
+        assert_eq!(r.players["test-player"].save["stones"], balance);
+        assert!(state.accounts.get("test-player").unwrap().save[CONVOY_SAVE].is_null());
+    }
+
+    #[tokio::test]
+    async fn pending_convoy_output_waits_until_storage_recovery_confirms_snapshot() {
+        let state = configured_state();
+        let room = ready(&state).await;
+        let mut r = room.write().await;
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        r.players.get_mut("test-player").unwrap().tx = sender;
+        with_convoy_output(&mut r, |room| {
+            mark_convoy_pending(room);
+            send_to_player(
+                &room.players["test-player"],
+                &json!({"op":"vantieu","act":"het"}),
+            );
+            broadcast_room(room, &json!({"op":"kill","id":"committed-cart"}));
+        });
+        assert!(receiver.try_recv().is_err());
+        assert_eq!(
+            r.social_runtime[COMMIT_PENDING]["test-player"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        crate::state::test_support::fail_writes(&state, true);
+        assert!(!crate::systems::combat::flush_pending_combat(
+            &state, &mut r
+        ));
+        assert!(receiver.try_recv().is_err());
+        assert!(r.social_runtime.contains_key(COMMIT_PENDING));
+        crate::state::test_support::fail_writes(&state, false);
+        assert!(crate::systems::combat::flush_pending_combat(&state, &mut r));
+        assert!(!r.social_runtime.contains_key(COMMIT_PENDING));
+        assert_eq!(
+            serde_json::from_str::<Value>(&receiver.try_recv().unwrap()).unwrap()["op"],
+            "vantieu"
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&receiver.try_recv().unwrap()).unwrap()["op"],
+            "kill"
+        );
+        assert!(receiver.try_recv().is_err());
     }
 }

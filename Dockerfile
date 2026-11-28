@@ -9,6 +9,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/tutienpixel/target \
+    touch src/main.rs && \
     cargo build --locked --release --bin tutienpixel-server && \
     install -D /src/tutienpixel/target/release/tutienpixel-server /out/tutienpixel-server
 

@@ -114,7 +114,9 @@ async fn reconnect_to_foreign_land_chooses_owned_khu_40_and_preserves_vitals() {
     sect(&state, "beta", "other-founder");
     owners(&state, Some(40), false).await;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let room = spawn_player_into_world(&state, &a, tx, 7, None).await.unwrap();
+    let room = spawn_player_into_world(&state, &a, tx, 7, None)
+        .await
+        .unwrap();
     let r = room.read().await;
     assert_eq!((r.map_id.as_str(), r.khu), ("phong_dia", 40));
     assert_eq!(
@@ -141,7 +143,9 @@ async fn reconnect_without_any_eligible_territory_returns_to_home_spawn() {
     sect(&state, "beta", "other-founder");
     owners(&state, None, true).await;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let room = spawn_player_into_world(&state, &a, tx, 2, None).await.unwrap();
+    let room = spawn_player_into_world(&state, &a, tx, 2, None)
+        .await
+        .unwrap();
     let r = room.read().await;
     assert_eq!((r.map_id.as_str(), r.khu), ("tan_vien", 1));
     let p = &r.players[&a.user_id];

@@ -686,18 +686,34 @@ try {
     e.nhan = function (t, n, a, l) { M(t) ? v.push({ nhan: l, x: n, y: a, alpha: null == t.globalAlpha ? 1 : t.globalAlpha }) : e.text(t, n, a - 2.7, l.ten, l.mauChu[1], l.vienChu, R, "center"); }, e.flushTextOverlay = function (t, e) { if (v.length && t && e) {
         var n = (e.zoom || 1) * (e.dpr || 1);
         n !== y && (w(), y = n), t.save();
+        // Bounds use the cached bitmap, including its outline/glow padding.
+        // Other compositing modes and outer shadows/filters can affect pixels
+        // outside that rectangle, so keep their original drawing behavior.
+        var canCull = n > 0 && "source-over" === t.globalCompositeOperation && !t.shadowBlur && !t.shadowOffsetX && !t.shadowOffsetY && (!t.filter || "none" === t.filter), width = t.canvas.width, height = t.canvas.height, alpha = t.globalAlpha, drawnAlpha = alpha, drawnScale = null;
         for (var a = 0; a < v.length; a++) {
-            var l = v[a];
-            if (t.globalAlpha = null == l.alpha ? 1 : l.alpha, l.img)
-                t.setTransform(n, 0, 0, n, 0, 0), t.drawImage(l.img, l.x, l.y, l.w, l.h);
+            var l = v[a], nextAlpha = null == l.alpha ? 1 : +l.alpha;
+            // Canvas ignores invalid alpha assignments. Preserve that logical
+            // state even when the entry itself never reaches the display.
+            nextAlpha >= 0 && nextAlpha <= 1 && (alpha = nextAlpha);
+            if (canCull && 0 === alpha)
+                continue;
+            var image, dx, dy, dw, dh, scale;
+            if (l.img)
+                image = l.img, dx = l.x, dy = l.y, dw = l.w, dh = l.h, scale = n;
             else if (l.nhan) {
                 var r = _(l.nhan, n);
-                t.setTransform(1, 0, 0, 1, 0, 0), t.drawImage(r.canvas, Math.round(l.x * n - r.ox), Math.round(l.y * n - r.oy));
+                image = r.canvas, dx = Math.round(l.x * n - r.ox), dy = Math.round(l.y * n - r.oy), dw = image.width, dh = image.height, scale = 1;
             }
             else if (l.text) {
                 var i = T(l, n), o = l.align || "left", c = "center" === o ? l.x - i.adv / 2 : "right" === o ? l.x - i.adv : l.x;
-                t.setTransform(1, 0, 0, 1, 0, 0), t.drawImage(i.canvas, Math.round(c * n - i.ox), Math.round(l.y * n - i.oy));
+                image = i.canvas, dx = Math.round(c * n - i.ox), dy = Math.round(l.y * n - i.oy), dw = image.width, dh = image.height, scale = 1;
             }
+            else
+                continue;
+            if (canCull && (dx * scale >= width || dy * scale >= height || (dx + dw) * scale <= 0 || (dy + dh) * scale <= 0))
+                continue;
+            drawnAlpha !== alpha && (t.globalAlpha = alpha, drawnAlpha = alpha), drawnScale !== scale && (t.setTransform(scale, 0, 0, scale, 0, 0), drawnScale = scale);
+            l.img ? t.drawImage(image, dx, dy, dw, dh) : t.drawImage(image, dx, dy);
         }
         t.restore(), v.length = 0;
     }
@@ -5714,7 +5730,9 @@ try {
     var _ = {};
     s.giaiMaDang = 0, s.dangGiaiMa = function (e) { return s.giaiMaDang > 0 && !!_[e]; }, s.predecode = function (e) { return s.load(e).then(function () { return Promise.all((e || []).map(function (e) { var t, n = s.images[e]; if (!n || "undefined" != typeof ImageBitmap && n instanceof ImageBitmap)
         return null; if (_[e])
-        return _[e]; t = "function" == typeof createImageBitmap ? createImageBitmap(n).then(function (t) { s.images[e] === n && (s.images[e] = t); }, function () { return null; }) : n.decode ? n.decode().catch(function () { return null; }) : Promise.resolve(null), _[e] = t, s.giaiMaDang++; var a = function () { delete _[e], s.giaiMaDang--; }; return t.then(a, a), t; })); }); }, s.loadFx = function (t) { if (e.USE_EXTERNAL_ASSETS) {
+        return _[e]; t = "function" == typeof createImageBitmap ? createImageBitmap(n).then(function (t) { if (s.images[e] === n)
+        s.images[e] = t; else if (t && "function" == typeof t.close)
+        try { t.close(); } catch (e) { } }, function () { return null; }) : n.decode ? n.decode().catch(function () { return null; }) : Promise.resolve(null), _[e] = t, s.giaiMaDang++; var a = function () { delete _[e], s.giaiMaDang--; }; return t.then(a, a), t; })); }); }, s.loadFx = function (t) { if (e.USE_EXTERNAL_ASSETS) {
         for (var n = [], a = Array.isArray(t) ? t : [t], r = 0; r < a.length; r++) {
             var o = a[r];
             !o || i[o] || _[o] || Object.prototype.hasOwnProperty.call(s.images, o) || n.push(o);

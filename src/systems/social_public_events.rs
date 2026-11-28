@@ -1,6 +1,5 @@
-//! Public event views and configured surveys. Missing seasonal ledgers never
-//! imply an open activity, a leaderboard, or a reward.
-use crate::state::{AppState, OnlinePlayer};
+//! Local public event discovery, seasonal rewards and configured surveys.
+use crate::state::{AppState, MapRoom, OnlinePlayer};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -8,6 +7,82 @@ use std::collections::BTreeSet;
 const BOOK: &str = "svSurveys";
 const MAX_SUBMISSIONS: usize = 64;
 const MAX_ANSWERS_BYTES: usize = 32_768;
+
+#[path = "social_tan_nien.rs"]
+mod tan_nien;
+
+pub(super) fn mark_presence(state: &AppState, player: &mut OnlinePlayer, now: i64) -> bool {
+    tan_nien::mark_presence(state, player, now)
+}
+
+/// The dispatcher acquires the shared ledger lock before the room lock. Effects
+/// go to observers after durable acknowledgement; the caller draws its own FX.
+pub(super) fn handle_room(
+    state: &AppState,
+    room: &mut MapRoom,
+    id: &str,
+    command: &str,
+    payload: &Value,
+    now: i64,
+) -> Option<Value> {
+    if !matches!(command, "tanNien.xem" | "tanNien.phong") {
+        return None;
+    }
+    let player = room.players.get_mut(id)?;
+    let (reply, launched) = tan_nien::handle(state, player, command, payload, now);
+    if launched {
+        let fx = json!({"op":"fx","k":"phao_hoa","id":id,"x":player.x,"y":player.y,"m":reply["m"]});
+        for player in room.players.values().filter(|p| p.id != id) {
+            crate::systems::combat::send_to_player(player, &fx);
+        }
+    }
+    Some(reply)
+}
+
+fn cumulative_board(state: &AppState, player: &OnlinePlayer, black_market: bool) -> Value {
+    let score = |save: &Value| {
+        if black_market {
+            save["hacThi"]["duaTop"].as_u64().unwrap_or(0)
+        } else {
+            save["flags"]["vanTieuTuNhanLt"].as_u64().unwrap_or(0)
+        }
+    };
+    let mut rows: Vec<_> = state
+        .accounts
+        .iter()
+        .filter_map(|account| {
+            let amount = score(&account.save);
+            (account.has_char && amount > 0).then(|| {
+                (
+                    account.user_id.clone(),
+                    account.appearance["name"]
+                        .as_str()
+                        .unwrap_or(&account.username)
+                        .to_owned(),
+                    amount,
+                )
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    let position = rows
+        .iter()
+        .position(|row| row.0 == player.id)
+        .map(|n| n + 1);
+    rows.truncate(if black_market { 30 } else { 20 });
+    json!({"local":true,"scope":"lifetime","trangThai":"mo","batDau":0,"ketThuc":0,
+        "ten":if black_market {"Bảng Hắc Thị"} else {"Bảng Vận Tiêu"},
+        "moc":"Tích lũy trên máy chủ",
+        "luat":if black_market {"Điểm Hắc Thị từ hàng bán và cống cho Quỷ Nha. Xếp theo tổng điểm, bằng điểm xếp theo mã nhân vật. Phần thưởng bán hàng được nhận ngay tại quầy."}
+            else {"Cộng Linh Thạch giao xe tự nhận thành công; xe cướp không tính. Xếp theo tổng tiền, bằng điểm xếp theo mã nhân vật. Phần thưởng nhận ngay khi giao xe."},
+        "qua":[],"daChot":false,"hang":position,"so":score(&player.save),
+        "ds":rows.iter().map(|(id,name,amount)|json!({"ten":name,"so":amount,"la":id==&player.id})).collect::<Vec<_>>()})
+}
+
+fn discovery(state: &AppState, player: &OnlinePlayer, now: i64) -> Value {
+    json!({"ok":true,"local":true,"hacThi":cumulative_board(state,player,true),
+        "vanTieu":cumulative_board(state,player,false),"tanNien":tan_nien::preview(state,player,now)})
+}
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -356,24 +431,8 @@ pub(super) fn handle(
     now: i64,
 ) -> Value {
     match command {
-        // No local seasonal ledger is configured. Null entries tell the
-        // shipped UI that the server has no event; never synthesize rankings.
-        "sukien.xem" => json!({"ok":true,"hacThi":null,"vanTieu":null}),
-        "tamma.xem" => {
-            json!({"ok":false,"code":"not_open","why":"Huyền Không Cổ Viện chưa mở phòng trên máy chủ."})
-        }
-        "tanNien.xem" | "tanNien.phong" => {
-            let begins = 1_798_693_200_000_i64;
-            let ends = 1_798_822_800_000_i64;
-            let why = if now < begins {
-                "Sự kiện Tân Niên chưa bắt đầu."
-            } else if now >= ends {
-                "Sự kiện Tân Niên đã kết thúc."
-            } else {
-                "Sự kiện Tân Niên chưa được mở trên máy chủ."
-            };
-            json!({"ok":false,"code":"not_open","bd":begins,"gt":1_798_736_400_000_i64,"kt":ends,"why":why})
-        }
+        "sukien.xem" => discovery(state, player, now),
+        "tanNien.xem" | "tanNien.phong" => tan_nien::handle(state, player, command, payload, now).0,
         "khaosat.gui" => submit(state, player, payload, now),
         _ => json!({"ok":false,"why":"Lệnh sự kiện không hợp lệ."}),
     }
@@ -639,23 +698,26 @@ mod tests {
     }
 
     #[test]
-    fn public_events_inactive_seasons_never_fabricate_activity_or_spend_items() {
+    fn public_events_discovery_uses_actual_scores_and_reports_future_season_without_grants() {
         let (state, mut player, _rx) = fixture();
         let before = player.save.clone();
-        assert_eq!(
-            handle(&state, &mut player, "sukien.xem", &json!({}), NOW),
-            json!({"ok":true,"hacThi":null,"vanTieu":null})
-        );
-        for command in ["tamma.xem", "tanNien.xem", "tanNien.phong"] {
-            assert_eq!(
-                handle(&state, &mut player, command, &json!({}), NOW)["ok"],
-                false
-            );
-        }
-        let new_year = handle(&state, &mut player, "tanNien.xem", &json!({}), NOW);
+        let board = handle(&state, &mut player, "sukien.xem", &json!({}), NOW);
+        assert_eq!(board["hacThi"]["ds"], json!([]));
+        assert_eq!(board["vanTieu"]["ds"], json!([]));
+        assert_eq!(board["hacThi"]["scope"], "lifetime");
+        let new_year = handle(&state, &mut player, "tanNien.xem", &json!({"rid":1}), NOW);
+        assert_eq!(new_year["ok"], true);
         assert_eq!(new_year["bd"], 1_798_693_200_000_i64);
         assert_eq!(new_year["gt"], 1_798_736_400_000_i64);
         assert_eq!(new_year["kt"], 1_798_822_800_000_i64);
         assert_eq!(player.save, before);
+        player.save["hacThi"] = json!({"duaTop":42});
+        player.save["flags"]["vanTieuTuNhanLt"] = json!(500);
+        super::super::transactions::enroll(&state, &player);
+        state.accounts.get_mut(&player.id).unwrap().has_char = true;
+        let board = discovery(&state, &player, NOW);
+        assert_eq!(board["hacThi"]["ds"][0]["so"], 42);
+        assert_eq!(board["hacThi"]["ds"][0]["la"], true);
+        assert_eq!(board["vanTieu"]["so"], 500);
     }
 }

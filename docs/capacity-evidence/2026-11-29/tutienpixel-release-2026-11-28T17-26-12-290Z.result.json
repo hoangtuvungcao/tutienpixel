@@ -1,0 +1,21 @@
+{
+  "game": "tutienpixel",
+  "startedAt": "2026-11-28T17:26:12.290Z",
+  "finishedAt": "2026-11-28T17:29:40.169Z",
+  "command": [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--bin",
+    "tutienpixel-server",
+    "--jobs",
+    "1"
+  ],
+  "exitCode": 0,
+  "sourceStable": false,
+  "beforeSha256": "93d6bab16228f78ec57a4a170fc0bfefeb3e6192398b3e8df5e1a873cbb9164a",
+  "afterSha256": "09283bde7669a237410fe693153fcc2d9b15b9e6ebe0dd5c1e61b6dff76621fb",
+  "inputFiles": 71,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T17-26-12-290Z.build.log"
+}

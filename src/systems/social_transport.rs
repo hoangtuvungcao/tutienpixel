@@ -7,6 +7,9 @@ fn error(why: &str) -> Value {
     json!({"ok":false,"why":why})
 }
 fn permitted(p: &OnlinePlayer, now: i64) -> Result<(), Value> {
+    if super::tam_ma_active(p) {
+        return Err(error("Đang trong trận Tâm Ma."));
+    }
     if p.downed || p.hp <= 0.0 {
         return Err(error("Đang trọng thương."));
     }
@@ -39,7 +42,7 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, now: i64
         return Some(reply);
     }
     if cmd == "thoatKet" {
-        // Room instances keep their own spawn; recovery never exits an activity.
+        // Permitted room instances keep their own spawn.
         let spawn = state
             .find_map_def(&p.map_id)
             .and_then(|m| m.get("spawn").cloned())?;
@@ -80,7 +83,8 @@ pub(super) fn pending_stuck(p: &mut OnlinePlayer, now: i64) -> Option<Value> {
         .get("svStuckRecovery")
         .filter(|v| v.is_object())?
         .clone();
-    let canceled = p.downed
+    let canceled = super::tam_ma_active(p)
+        || p.downed
         || p.hp <= 0.0
         || p.hp < pending["hp"].as_f64().unwrap_or(p.hp)
         || pending["map"] != p.map_id
@@ -143,5 +147,60 @@ mod tests {
         handle(&s, &mut p, "thoatKet", 40_000);
         p.hp -= 1.0;
         assert!(pending_stuck(&mut p, 50_000).is_none());
+    }
+
+    #[tokio::test]
+    async fn tam_ma_stuck_recovery_public_command_and_heartbeat_honor_map_and_durable_lock() {
+        for (map, activity, blocked) in [
+            ("tam_ma", json!({}), true),
+            ("tan_vien", json!({"kind":"tamma","active":true}), true),
+            ("tan_vien", json!({"kind":"tamma","active":false}), false),
+        ] {
+            let state = test_support::state();
+            let mut player = test_support::player(&state);
+            player.map_id = map.into();
+            player.save["svActivity"] = activity;
+            let id = player.id.clone();
+            let room = state.get_or_create_room(map, player.khu);
+            room.write().await.players.insert(id.clone(), player);
+            let reply = crate::systems::social_activities::handle_social_cmd(
+                &state,
+                &room,
+                &id,
+                "thoatKet",
+                &json!({}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(reply["ok"], !blocked);
+            let mut locked = room.write().await;
+            let player = locked.players.get_mut(&id).unwrap();
+            if !blocked {
+                let due = player.save["svStuckRecovery"]["until"].as_i64().unwrap();
+                assert!(
+                    crate::systems::social_activities::pending_stuck_warp(player, due - 1)
+                        .is_none()
+                );
+                assert_eq!(
+                    crate::systems::social_activities::pending_stuck_warp(player, due).unwrap()
+                        ["map"],
+                    map
+                );
+                continue;
+            }
+            assert!(player.save.get("svStuckRecovery").is_none());
+            // Pre-existing requests must be canceled before or after their deadline,
+            // including a durable admission lock before physical room transfer.
+            for due in [1_000, 30_000] {
+                player.save["svStuckRecovery"] = json!({
+                    "until":due,"map":player.map_id,"ep":player.map_epoch,
+                    "x":player.x,"y":player.y,"hp":player.hp,"spawn":{"tx":1,"ty":1}
+                });
+                assert!(
+                    crate::systems::social_activities::pending_stuck_warp(player, 20_000).is_none()
+                );
+                assert!(player.save.get("svStuckRecovery").is_none());
+            }
+        }
     }
 }

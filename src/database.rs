@@ -2,7 +2,7 @@ use crate::config::ServerConfig;
 use crate::state::{AccountRecord, AppState, MarketListing, SectRecord};
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
-use sqlx::{postgres::PgPoolOptions, PgPool, Row};
+use sqlx::{postgres::PgPoolOptions, Connection, PgConnection, PgPool, Row};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -26,8 +26,10 @@ pub(crate) fn seed_document_text(key: &str) -> Result<&'static str> {
         .with_context(|| format!("database.sql has no Pixel seed {key}"))
 }
 
-pub async fn init_postgres_pool(database_url: &str) -> Result<PgPool> {
-    let pool = PgPoolOptions::new()
+/// Open read connections without running schema changes or seed writes.
+/// The lifetime writer bootstraps on its own locked session before readiness.
+pub async fn connect_postgres_pool(database_url: &str) -> Result<PgPool> {
+    Ok(PgPoolOptions::new()
         .max_connections(16)
         .acquire_timeout(Duration::from_secs(5))
         .after_connect(|connection, _| {
@@ -39,16 +41,40 @@ pub async fn init_postgres_pool(database_url: &str) -> Result<PgPool> {
             })
         })
         .connect(database_url)
-        .await?;
-    let mut transaction = pool.begin().await?;
+        .await?)
+}
+
+pub(crate) async fn bootstrap_postgres(connection: &mut PgConnection) -> Result<()> {
+    crate::postgres_storage::check_authority(connection).await?;
+    let mut transaction = connection.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(826438219777)")
         .execute(&mut *transaction)
         .await?;
     sqlx::raw_sql(pixel_sql()?)
         .execute(&mut *transaction)
         .await?;
+    // Old releases kept every consumed listing forever as a replay tombstone.
+    // Versioned request sequences now reject legacy packets without depending
+    // on those rows. Remove only fully claimed ordinary escrow at startup;
+    // active items, seller proceeds and auction liabilities remain untouched.
+    sqlx::query("DELETE FROM market_listings WHERE claimed=TRUE AND auction IS NULL")
+        .execute(&mut *transaction)
+        .await?;
+    let game_data: Value = sqlx::query_scalar(
+        "SELECT document_value FROM runtime_documents WHERE document_key='game_data'",
+    )
+    .fetch_one(&mut *transaction)
+    .await?;
+    let world_data: Value = sqlx::query_scalar(
+        "SELECT document_value FROM runtime_documents WHERE document_key='world_data'",
+    )
+    .fetch_one(&mut *transaction)
+    .await?;
+    validate_runtime_document("game_data", &game_data)?;
+    validate_runtime_document("world_data", &world_data)?;
+    seed_catalogs_on_connection(&mut transaction, &game_data, &world_data).await?;
     transaction.commit().await?;
-    Ok(pool)
+    Ok(())
 }
 
 pub async fn load_runtime_document(pool: &PgPool, key: &str) -> Result<Option<Value>> {
@@ -137,13 +163,11 @@ fn validate_runtime_document(key: &str, value: &Value) -> Result<()> {
     Ok(())
 }
 
-pub async fn seed_catalogs_to_postgres(
-    pool: &PgPool,
+async fn seed_catalogs_on_connection(
+    transaction: &mut PgConnection,
     game_data: &Value,
     world_data: &Value,
 ) -> Result<()> {
-    let mut transaction = pool.begin().await?;
-
     // The SQL bundle is the checked-in source of static game content. Seed it
     // transactionally on an empty catalog; any database error must abort boot
     // rather than leave an undetected partial seed behind.
@@ -241,7 +265,6 @@ pub async fn seed_catalogs_to_postgres(
         }
     }
 
-    transaction.commit().await?;
     Ok(())
 }
 

@@ -9,7 +9,27 @@ export const AuthGateOverlay: React.FC = () => {
       <div className="auth-suong"></div>
       <div className="auth-linh-khi"></div>
     </div>
-    <p id="auth-canh-ten" className="auth-canh-ten" aria-hidden="true"></p>
+    <div className="auth-shell">
+    <header className="auth-modern-header">
+      <a className="auth-brand" href="/" aria-label="Tu Tiên Pixel Online — Trang chủ">
+        <img src="landing-assets/tu-tien-2d-icon.webp" width="44" height="44" alt="" draggable="false" />
+        <span><strong>Tu Tiên</strong><small>PIXEL ONLINE</small></span>
+      </a>
+      <p className="auth-header-world"><span aria-hidden="true"></span>Tiên hiệp · Thế giới mở</p>
+      <a className="auth-home-link" href="/">Trang chủ<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+    </header>
+    <main className="auth-modern-main">
+    <section className="auth-story" aria-labelledby="auth-story-title">
+      <p className="auth-story-eyebrow"><span aria-hidden="true"></span>MỘT THẾ GIỚI PIXEL · VÔ HẠN KỲ NGỘ</p>
+      <h2 id="auth-story-title">Một niệm tu tiên.<br /><em>Vạn dặm tự do.</em></h2>
+      <p className="auth-story-description">Bước qua phàm trần, viết nên tiên lộ của riêng bạn. Tu luyện, kết giao và khám phá những miền đất chưa từng đặt chân.</p>
+      <div className="auth-story-features" aria-label="Khám phá thế giới Tu Tiên Pixel">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 6-12 4 7 3-5 5 10H3Z" /><path d="m7 10 2 2 2-2M15 11l1 2 1-2" /></svg>Thế giới mở</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 3 6 0 0 6-10 10-6-6L15 3Z" /><path d="m6 12-3 3 6 6 3-3M4 20l-1 1M16 4l4 4" /></svg>Tu luyện & đột phá</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v2" /></svg>Kết giao đạo hữu</span>
+      </div>
+      <div className="auth-story-signature" aria-hidden="true"><span></span>TIÊN LỘ RỘNG MỞ. ĐẠO TẠI TỰ TÂM.</div>
+    </section>
     <div className="auth-khung">
     <div className="auth-box">
       <span className="auth-goc auth-goc-tl" aria-hidden="true"></span><span className="auth-goc auth-goc-tr" aria-hidden="true"></span><span className="auth-goc auth-goc-bl" aria-hidden="true"></span><span className="auth-goc auth-goc-br" aria-hidden="true"></span>
@@ -59,8 +79,9 @@ export const AuthGateOverlay: React.FC = () => {
         </svg>
       </div>
       <div id="auth-vao" className="auth-mat auth-mat-vao">
+        <p className="auth-card-eyebrow">TIÊN LỘ BẮT ĐẦU TỪ ĐÂY</p>
         <h1 id="auth-title">Tu Tiên Pixel Online</h1>
-        <p className="auth-sub">Tiên lộ mở ra, đạo hữu cùng hành.</p>
+        <p className="auth-sub">Đăng nhập để tiếp nối hành trình của bạn.</p>
         <div className="auth-hoa-van" aria-hidden="true"><i></i></div>
         <div className="auth-cot">
           <div className="auth-field">
@@ -111,10 +132,10 @@ export const AuthGateOverlay: React.FC = () => {
             <button id="auth-toggle" className="auth-btn" type="button">Đăng ký</button>
           </div>
           <div className="auth-hoac" aria-hidden="true"><span>hoặc</span></div>
-          <button id="auth-guest" className="auth-guest" type="button">
+          <button id="auth-guest" className="auth-guest" type="button" aria-describedby="auth-guest-note auth-msg">
             Chơi ngay không cần tài khoản
           </button>
-          <p className="auth-guest-note">Tài khoản khách nhớ trên máy này · đăng ký để giữ nhân vật lâu dài</p>
+          <p id="auth-guest-note" className="auth-guest-note">Tích đồng ý điều khoản ở trên để chơi ngay. Nhân vật khách được nhớ trên máy này.</p>
         </div>
       </div>
       <div id="auth-quen" className="auth-mat auth-mat-quen hidden">
@@ -188,6 +209,12 @@ export const AuthGateOverlay: React.FC = () => {
       <a href="terms.html" target="_blank" rel="noopener" data-legal>Điều khoản</a>
       <a href="support.html" target="_blank" rel="noopener" data-legal>Hỗ trợ</a>
     </nav>
+    </div>
+    </main>
+    <footer className="auth-modern-footer">
+      <p>Tiên lộ của bạn. Câu chuyện của bạn.</p>
+      <p id="auth-canh-ten" className="auth-canh-ten" aria-hidden="true"></p>
+    </footer>
     </div>
   </div>
   );

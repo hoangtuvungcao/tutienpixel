@@ -33,6 +33,7 @@ port="${address##*:}"
 export GAME2_TEST_DATABASE_URL="postgres://game2_test:$password@127.0.0.1:$port/game2_test"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$project_dir/target}"
 cd "$project_dir"
+test_filter="${1:-postgres_storage::tests::real_postgres_commits_escrow_receipts_deletion_and_rolls_back_sql_failure}"
 cargo test --bin tutienpixel-server \
-  postgres_storage::tests::real_postgres_commits_escrow_receipts_deletion_and_rolls_back_sql_failure \
+  "$test_filter" \
   -- --exact --nocapture

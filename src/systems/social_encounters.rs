@@ -28,6 +28,9 @@ const SHARED: &[&str] = &[
     "radius",
     "center",
     "training",
+    "defeated",
+    "questBossKilled",
+    "readyAt",
 ];
 
 #[derive(Clone, Copy)]
@@ -43,6 +46,17 @@ struct Spec {
     group: bool,
 }
 const SPECS: &[Spec] = &[
+    Spec {
+        kind: "tamkiep",
+        name: "Tâm Kiếp Phá Quan",
+        map: "tam_canh",
+        realm: "truc_co_1",
+        minutes: 10,
+        daily: u64::MAX,
+        fee: 0,
+        stages: 1,
+        group: false,
+    },
     Spec {
         kind: "huyetsac",
         name: "Huyết Sắc Cấm Địa",
@@ -234,6 +248,10 @@ fn allowed(state: &AppState, p: &OnlinePlayer, s: Spec, now: i64) -> Result<(), 
     if s.kind == "vetnut" && crate::systems::combat::bag_item_count(&p.save, "hu_khong_lenh") == 0 {
         return Err("Cần một Hư Không Lệnh; mua tại quầy Vết Nứt.");
     }
+    if s.kind == "tamkiep" {
+        crate::systems::cultivation::hau_ky::ready(state, p, now, false)
+            .map_err(|_| "Chưa đủ nhiệm vụ, tu vi, vật phẩm hoặc thời gian chờ để vào Tâm Kiếp.")?;
+    }
     Ok(())
 }
 fn warp(state: &AppState, map: &str, khu: u32) -> Value {
@@ -272,6 +290,7 @@ fn stage_name(kind: &str, stage: u64) -> String {
         ("yenlang", _) => "Quyết chiến Hắc Tiên",
         ("tmc", _) => "Tông Môn Chiến · ba hiệp",
         ("vetnut", _) => "Vết Nứt · phong ấn Thú Vương",
+        ("tamkiep", _) => "Tâm Cảnh · hạ bóng Tâm Ma để phá quan",
         _ => "Vạn Hoang · sống sót qua vòng bo",
     }
     .to_string()
@@ -287,8 +306,14 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
     session["stage"] = json!(stage);
     session["map"] = json!(map);
     session["stageName"] = json!(stage_name(s.kind, stage));
-    let power = session["power"].as_f64().unwrap_or(40.0).max(10.0);
-    let vitality = session["vitality"].as_f64().unwrap_or(200.0).max(100.0);
+    let power = session["power"]
+        .as_f64()
+        .unwrap_or(40.0)
+        .max(if s.kind == "tamkiep" { 1.0 } else { 10.0 });
+    let vitality = session["vitality"]
+        .as_f64()
+        .unwrap_or(200.0)
+        .max(if s.kind == "tamkiep" { 1.0 } else { 100.0 });
     let count = session["members"]
         .as_array()
         .map(Vec::len)
@@ -297,6 +322,7 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
     let mut units: Vec<(String, f64, f64, bool, bool)> = Vec::new();
     let mut nodes = Vec::new();
     match s.kind {
+        "tamkiep" => units.push(("lam_lang_ta_tu".into(), 16.0, 8.0, true, false)),
         "huyetsac"=>{
             if let Some(def)=state.find_map_def(map){
                 for e in def["enemies"].as_array().into_iter().flatten(){
@@ -331,6 +357,9 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
             session["radius"]=json!(radius);session["center"]=point(64.0,64.0);
             for i in 0..(if stage<6{3}else{1}) {let a=i as f64*2.1;units.push((if stage==6{"hoang_cuu_bao"}else{"lam_lang_ta_tu"}.into(),64.0+a.cos()*radius/48.0,64.0+a.sin()*radius/48.0,stage==6,false));}
             if stage<6{let mut node=point(64.0,64.0+stage as f64);node["id"]=json!(format!("chest_{stage}"));node["name"]=json!("Rương Vạn Hoang · hồi 25% Khí Huyết");node["done"]=json!(false);node["channel"]=json!(2000);nodes.push(node);}
+            // Ten public-count herbs per unsplit local event: two optional,
+            // server-placed nodes during each of the first five rounds.
+            if stage<6 { for i in 0..2 { let mut node=point(61.0+i as f64*6.0,63.0+stage as f64);node["id"]=json!(format!("huyet_lan_{stage}_{i}"));node["name"]=json!("Vạn Hoang Huyết Lan · giữ yên 2 giây");node["done"]=json!(false);node["channel"]=json!(2000);node["optional"]=json!(true);node["item"]=json!("van_hoang_huyet_lan");nodes.push(node); } }
         }
         "linhthu"=>{
             for(x,y)in [(36.0,13.0),(48.0,13.0),(42.0,7.0)]{units.push(("lam_lang_ta_tu".into(),x,y,false,false));}
@@ -338,15 +367,15 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
             session["center"]=point(42.0,13.0);
         }
         "tmc"=>for i in 0..count as usize{units.push(("lam_lang_ta_tu".into(),15.0+i as f64*3.0,13.0,true,false));},
-        "vetnut"=>{let bosses=["linh_ho_tran_son","than_thu_xich_long","hoang_cuu_bao","yl_toc_truong","u_minh_cu_mang"];units.push((bosses[(stage-1)as usize%5].into(),27.0,14.0,true,false));},
+        "vetnut"=>{let bosses=["linh_ho_tran_son","than_thu_xich_long","hoang_cuu_bao","yl_toc_truong","u_minh_cu_mang"];units.push((bosses[(stage-1)as usize%5].into(),27.0,14.0,true,false));if stage==5 {let mut node=point(27.0,11.0);node["id"]=json!("hom_hu_khong");node["name"]=json!("Hòm Hư Không · Toái Không Linh Chi");node["done"]=json!(false);node["channel"]=json!(2000);node["item"]=json!("toai_khong_linh_chi");node["requiresClear"]=json!(true);nodes.push(node);}},
         "daiphu"=>units.push(("lam_lang_ta_ve".into(),20.0,11.0,true,false)),
         "yenlang"=>match stage {1=>for i in 0..6{units.push(("lam_lang_ta_tu".into(),12.0+i as f64*3.0,45.0,false,false));},2=>units.push(("yl_toc_truong".into(),20.0,24.0,true,false)),_=>units.push(("yl_hac_tien".into(),20.0,10.0,true,false))},
         _=>{}
     }
     let mobs:Vec<_>=units.into_iter().enumerate().map(|(i,(kind,x,y,boss,stationary))|{
-        let hp=(power * (if stationary{24.0}else if boss{14.0}else{4.0}) * (1.0+(stage-1)as f64*0.15)).ceil();
+        let hp=if s.kind=="tamkiep" {(vitality*crate::systems::cultivation::hau_ky::SHADOW_STRENGTH).ceil()}else{(power * (if stationary{24.0}else if boss{14.0}else{4.0}) * (1.0+(stage-1)as f64*0.15)).ceil()};
         json!({"id":format!("act:{}:{stage}:{i}",session["id"].as_str().unwrap()),"kind":kind,"x":x*32.0+16.0,"y":y*32.0+16.0,"hp":hp,"max":hp,
-            "atk":vitality*(if boss{0.08}else{0.035})/count.sqrt(),"boss":boss,"static":stationary,"dead":false})
+            "atk":if s.kind=="tamkiep" {power*crate::systems::cultivation::hau_ky::SHADOW_STRENGTH}else{vitality*(if boss{0.08}else{0.035})/count.sqrt()},"boss":boss,"static":stationary,"dead":false})
     }).collect();
     session["mobs"] = json!(mobs);
     session["objectives"] = json!(nodes);
@@ -359,6 +388,16 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
 /// Players are clones from a locked source room. No packet or world object is
 /// published until the complete roster's admission has been committed.
 pub(super) fn start(state: &AppState, players: &mut [OnlinePlayer], kind: &str, now: i64) -> Value {
+    start_with_phu(state, players, kind, now, false)
+}
+
+fn start_with_phu(
+    state: &AppState,
+    players: &mut [OnlinePlayer],
+    kind: &str,
+    now: i64,
+    phu: bool,
+) -> Value {
     let Some(s) = spec(kind) else {
         return fail("Không có hoạt động này.");
     };
@@ -368,6 +407,11 @@ pub(super) fn start(state: &AppState, players: &mut [OnlinePlayer], kind: &str, 
     for p in players.iter() {
         if let Err(why) = allowed(state, p, s, now) {
             return fail(why);
+        }
+        if kind == "tamkiep" {
+            if let Err(why) = crate::systems::cultivation::hau_ky::ready(state, p, now, phu) {
+                return fail(&why);
+            }
         }
     }
     if s.group {
@@ -385,16 +429,33 @@ pub(super) fn start(state: &AppState, players: &mut [OnlinePlayer], kind: &str, 
     let id = uuid::Uuid::new_v4();
     let khu =
         1_000_000 + (u32::from_le_bytes(id.as_bytes()[0..4].try_into().unwrap()) % 1_000_000_000);
-    let power = players.iter().map(|p| p.atk.max(10.0)).sum::<f64>();
-    let vitality = players.iter().map(|p| p.hp_max.max(100.0)).sum::<f64>() / players.len() as f64;
+    let power = players
+        .iter()
+        .map(|p| {
+            if kind == "tamkiep" {
+                p.atk.max(1.0)
+            } else {
+                p.atk.max(10.0)
+            }
+        })
+        .sum::<f64>();
+    let vitality = players
+        .iter()
+        .map(|p| p.hp_max.max(if kind == "tamkiep" { 1.0 } else { 100.0 }))
+        .sum::<f64>()
+        / players.len() as f64;
     let mut session = json!({"active":true,"id":id.simple().to_string(),"kind":kind,"map":s.map,"khu":khu,"start":now,"end":now+s.minutes*60_000,
         "power":power,"vitality":vitality,"members":players.iter().map(|p|json!({"id":p.id,"name":p.name})).collect::<Vec<_>>(),"stage":1,"progress":0,"menh":100,"done":false,"won":false,"revision":1,"training":true,"clock":now});
     create_stage(state, &mut session, 1);
+    if kind == "tamkiep" {
+        session["readyAt"] = json!(now + 8000);
+        session["tamKiepPhu"] = json!(phu);
+    }
     let result=state.transact_players_state(players,|players|{
         for p in players{
             let mut mine=session.clone();
             mine["return"]=json!({"mapId":p.map_id,"khu":p.khu,"tx":(p.x/32.0).floor(),"ty":(p.y/32.0).floor()});
-            mine["lives"]=json!(3);mine["rewarded"]=json!(false);mine["pendingWarp"]=warp(state,s.map,khu);
+            mine["lives"]=json!(if kind=="tamkiep" {1}else{3});mine["rewarded"]=json!(false);mine["pendingWarp"]=warp(state,s.map,khu);
             if !p.save["flags"].is_object(){p.save["flags"]=json!({});}
             let n=usage(p,kind,now)+1;p.save["flags"]["activity_daily"][kind]=json!({"day":day(now),"n":n});
             add_stones(&mut p.save,-s.fee);
@@ -445,6 +506,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
             for key in SHARED {
                 p.save[SAVE][*key] = session[*key].clone();
             }
+            crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
             if changed_map {
                 p.save[SAVE]["pendingWarp"] = warp(
                     state,
@@ -462,6 +524,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
             for key in SHARED {
                 p.save[SAVE][*key] = session[*key].clone();
             }
+            crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
             if changed_map {
                 p.save[SAVE]["pendingWarp"] = warp(
                     state,
@@ -501,7 +564,7 @@ fn complete_stage(state: &AppState, session: &mut Value, now: i64) {
     }
     if session["objectives"]
         .as_array()
-        .is_some_and(|o| o.iter().any(|o| o["done"] != true))
+        .is_some_and(|o| o.iter().any(|o| o["done"] != true && o["optional"] != true))
     {
         return;
     }
@@ -543,6 +606,7 @@ pub(super) fn hit(
     if session["active"] != true
         || session["done"] == true
         || now >= session["end"].as_i64().unwrap_or(0)
+        || now < session["readyAt"].as_i64().unwrap_or(0)
         || p.map_id != session["map"].as_str().unwrap_or("")
         || p.khu as u64 != session["khu"].as_u64().unwrap_or(0)
     {
@@ -563,6 +627,19 @@ pub(super) fn hit(
     let hp = (session["mobs"][index]["hp"].as_f64().unwrap_or(1.0) - damage.max(0.0)).max(0.0);
     session["mobs"][index]["hp"] = json!(hp);
     session["mobs"][index]["dead"] = json!(hp <= 0.0);
+    if hp <= 0.0 {
+        let kind = session["mobs"][index]["kind"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned();
+        if !session["defeated"].is_object() {
+            session["defeated"] = json!({});
+        }
+        session["defeated"][kind] = json!(true);
+        if session["mobs"][index]["boss"] == true {
+            session["questBossKilled"] = json!(true);
+        }
+    }
     if hp <= 0.0 && session["kind"] == "huthien" && session["stage"] == 1 {
         session["progress"] = json!((session["progress"].as_u64().unwrap_or(0) + 1).min(3));
     }
@@ -608,7 +685,12 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
         let e = EnemyInstance {
             id: m["id"].as_str().unwrap().into(),
             enemy_type: kind.into(),
-            name: def["name"].as_str().unwrap_or("Hộ Vệ Bí Cảnh").into(),
+            name: if session["kind"] == "tamkiep" {
+                "Bóng Tâm Ma"
+            } else {
+                def["name"].as_str().unwrap_or("Hộ Vệ Bí Cảnh")
+            }
+            .into(),
             x,
             y,
             spawn_x: x,
@@ -623,6 +705,9 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
             speed: if m["static"] == true { 0.0 } else { 65.0 },
             aggressive: true,
             is_boss: m["boss"] == true,
+            natural_spawn: false,
+            mutant: false,
+            variant_base: None,
             dead,
             respawn_at_ms: if dead { i64::MAX } else { 0 },
             aggro_target: None,
@@ -632,7 +717,8 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
             poison_t: 0.0,
             poison_dps: 0.0,
             slow_t: 0.0,
-            stun_t: 0.0,
+            stun_t: (session["readyAt"].as_i64().unwrap_or(0) - AppState::now_ms()).max(0) as f64
+                / 1000.0,
             aggro_range: 260.0,
             wander_radius: 10.0,
             wander_pause: 2.0,
@@ -734,6 +820,9 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
         return fail("Trận chưa kết thúc.");
     }
     if p.save[SAVE]["rewarded"] == true {
+        if p.save[SAVE]["tamKiepResult"].is_object() {
+            return p.save[SAVE]["tamKiepResult"].clone();
+        }
         return json!({"ok":true,"qua":p.save[SAVE]["rewards"]});
     }
     let rows = if p.save[SAVE]["abandoned"] == true || p.save[SAVE]["spectator"] == true {
@@ -754,7 +843,27 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
             add_bag_item(&mut proposed, id, n);
         }
     }
-    let kind = p.save[SAVE]["kind"].as_str().unwrap_or("");
+    let kind = p.save[SAVE]["kind"].as_str().unwrap_or("").to_owned();
+    let mut duel_result = None;
+    if kind == "tamkiep" {
+        let won = p.save[SAVE]["won"] == true && p.save[SAVE]["abandoned"] != true;
+        let phu = p.save[SAVE]["tamKiepPhu"] == true;
+        p.save = proposed;
+        let result = crate::systems::cultivation::hau_ky::finish(
+            state,
+            p,
+            won,
+            phu,
+            now,
+            rand::Rng::gen_range(&mut rand::thread_rng(), 0..100),
+        );
+        if result["ok"] != true {
+            return result;
+        }
+        proposed = p.save.clone();
+        proposed[SAVE]["tamKiepResult"] = result.clone();
+        duel_result = Some(result);
+    }
     if kind == "lamlang" {
         let percent = if p.save[SAVE]["won"] == true {
             0.08
@@ -774,12 +883,35 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
     proposed[SAVE]["active"] = json!(false);
     proposed[SAVE]["settledAt"] = json!(now);
     proposed[SAVE]["rewards"] = json!(rows);
+    crate::systems::inventory::record_quest_encounter_progress(&mut proposed);
     proposed[SAVE]["pendingWarp"] = proposed[SAVE]["return"].clone();
     if !proposed[SAVE]["pendingWarp"].is_object() {
         proposed[SAVE]["pendingWarp"] = warp(state, "tan_vien", 1);
     }
     p.save = proposed;
-    json!({"ok":true,"qua":rows,"toast":if p.save[SAVE]["won"]==true{"Hoàn thành! Phần thưởng đã chuyển vào túi."}else{"Lượt thử luyện kết thúc."}})
+    let mut result = duel_result.unwrap_or_else(|| json!({"ok":true,"toast":if p.save[SAVE]["won"]==true{"Hoàn thành! Phần thưởng đã chuyển vào túi."}else{"Lượt thử luyện kết thúc."}}));
+    result["qua"] = json!(rows);
+    if kind == "tamkiep" {
+        p.save[SAVE]["tamKiepResult"] = result.clone();
+    }
+    result
+}
+
+fn notify_advance(p: &mut OnlinePlayer, result: &Value) {
+    if result["ok"] == true && result["advanced"] == true {
+        let realm = p.save["realm"].as_str().unwrap_or("");
+        send_to_player(
+            p,
+            &crate::state::build_cs_packet(realm, p.save["linhCan"].as_str()),
+        );
+        send_to_player(
+            p,
+            &json!({"op":"you","hp":p.hp,"mp":p.mp,"sp":p.sp,"bp":p.bp}),
+        );
+        // Match the public post-breakthrough state event. This helper is
+        // called only after the settlement transaction has succeeded.
+        push_player_state(p, "breakthrough", Some("tam_kiep_len"));
+    }
 }
 
 pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
@@ -792,7 +924,7 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
         .flatten()
         .filter(|m| m["dead"] != true)
     {
-        enemies.push(json!({"id":m["id"],"name":state.world_data["ENEMY_DEFS"][m["kind"].as_str().unwrap_or("")]["name"],"x":m["x"],"y":m["y"],"hp":m["hp"],"max":m["max"]}));
+        enemies.push(json!({"id":m["id"],"name":if session["kind"]=="tamkiep" {json!("Bóng Tâm Ma")}else{state.world_data["ENEMY_DEFS"][m["kind"].as_str().unwrap_or("")]["name"].clone()},"x":m["x"],"y":m["y"],"hp":m["hp"],"max":m["max"]}));
     }
     json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"training":true,"rewards":session["rewards"]})
 }
@@ -961,7 +1093,7 @@ fn legacy_packet(state: &AppState, p: &OnlinePlayer, now: i64, act: &str) -> Val
 }
 
 pub(super) fn catalog(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
-    json!({"ok":true,"serverNow":now,"rules":"local-2026-11-27","activities":SPECS.iter().map(|s|json!({"id":s.kind,"name":s.name,"realm":s.realm,"minutes":s.minutes,"used":usage(p,s.kind,now),"daily":s.daily,"fee":s.fee,"group":s.group,"minimum":if s.group{3}else{1},"training":true})).collect::<Vec<_>>(),"activity":current(state,p,now)})
+    json!({"ok":true,"serverNow":now,"rules":"local-2026-11-27","activities":SPECS.iter().filter(|s|s.kind!="tamkiep").map(|s|json!({"id":s.kind,"name":s.name,"realm":s.realm,"minutes":s.minutes,"used":usage(p,s.kind,now),"daily":s.daily,"fee":s.fee,"group":s.group,"minimum":if s.group{3}else{1},"training":true})).collect::<Vec<_>>(),"activity":current(state,p,now)})
 }
 
 fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -> Value {
@@ -989,6 +1121,15 @@ fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -
         return fail("Mục tiêu không tồn tại hoặc đã hoàn thành.");
     };
     let node = &p.save[SAVE]["objectives"][index];
+    if node["requiresClear"] == true
+        && p.save[SAVE]["mobs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|m| m["dead"] != true)
+    {
+        return fail("Hạ hết thủ vệ trước khi mở hòm.");
+    }
     let x = node["x"].as_f64().unwrap_or(0.0);
     let y = node["y"].as_f64().unwrap_or(0.0);
     if (p.x - x).hypot(p.y - y) > 100.0 {
@@ -1022,9 +1163,15 @@ fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -
     {
         return fail("Chưa niệm xong hoặc đã rời vị trí.");
     }
+    if let Some(item) = node["item"].as_str().map(str::to_owned) {
+        if !super::can_add_item(state, &p.save, &item, 1) {
+            return fail("Túi chưa đủ chỗ; dọn túi rồi thử lại.");
+        }
+        add_bag_item(&mut p.save, &item, 1);
+    }
     p.save[SAVE]["objectives"][index]["done"] = json!(true);
     p.save[SAVE]["channel"] = Value::Null;
-    if p.save[SAVE]["kind"] == "chientruong" {
+    if p.save[SAVE]["kind"] == "chientruong" && id.starts_with("chest_") {
         p.hp = (p.hp + p.hp_max * 0.25).min(p.hp_max);
     }
     if p.save[SAVE]["kind"] == "linhthu" {
@@ -1164,10 +1311,14 @@ pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
             });
             if let Ok(r) = result {
                 if r["ok"] == true {
+                    notify_advance(p, &r);
                     push_player_state(p, "activity.reward", None);
+                    if let Some(toast) = r["toast"].as_str() {
+                        send_to_player(p, &json!({"op":"toast","text":toast}));
+                    }
                     send_to_player(
                         p,
-                        &json!({"op":"activity","act":"result","activity":current(state,p,now),"qua":r["qua"]}),
+                        &json!({"op":"activity","act":"result","activity":current(state,p,now),"qua":r["qua"],"toast":r["toast"]}),
                     );
                     if p.save[SAVE]["kind"] == "huthien" {
                         send_to_player(p, &legacy_packet(state, p, now, "roi"));
@@ -1198,6 +1349,20 @@ pub(super) fn handle(
         return None;
     }
     let p = room.players.get(player)?;
+    if cmd == "hacthi.tamKiep" {
+        let mut roster = vec![p.clone()];
+        let result = start_with_phu(state, &mut roster, "tamkiep", now, payload["phu"] == true);
+        if result["ok"] == true || result["applied"] == true {
+            let mut p = roster.remove(0);
+            push_player_state(&mut p, cmd, None);
+            send_to_player(
+                &p,
+                &json!({"op":"activity","act":"state","activity":current(state,&p,now)}),
+            );
+            room.players.insert(player.to_owned(), p);
+        }
+        return Some(result);
+    }
     if cmd == "activity.xem" {
         return Some(catalog(state, p, now));
     }
@@ -1320,17 +1485,22 @@ pub(super) fn handle(
         return Some(fail("Chưa tham gia hoạt động này."));
     }
     if matches!(action, "roi" | "huy" | "thoiXem") {
-        return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
+        let result = super::commit_gameplay(state, p, cmd, payload, |p| {
+            if p.save[SAVE]["done"] == true {
+                return settle(state, p, now);
+            }
             p.save[SAVE]["done"] = json!(true);
             p.save[SAVE]["won"] = json!(false);
             p.save[SAVE]["abandoned"] = json!(true);
             settle(state, p, now)
-        }));
+        });
+        notify_advance(p, &result);
+        return Some(result);
     }
     if matches!(action, "nhan" | "nhanThuong") {
-        return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
-            settle(state, p, now)
-        }));
+        let result = super::commit_gameplay(state, p, cmd, payload, |p| settle(state, p, now));
+        notify_advance(p, &result);
+        return Some(result);
     }
     if action == "the" && kind == "lamlang" {
         return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
@@ -1365,14 +1535,23 @@ pub(super) fn handle(
         }));
     }
     if action == "dauHang" {
-        return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
+        let result = super::commit_gameplay(state, p, cmd, payload, |p| {
+            if p.save[SAVE]["done"] == true {
+                return settle(state, p, now);
+            }
             p.save[SAVE]["done"] = json!(true);
             p.save[SAVE]["won"] = json!(false);
             settle(state, p, now)
-        }));
+        });
+        notify_advance(p, &result);
+        return Some(result);
     }
     Some(fail("Thao tác không hợp lệ cho giai đoạn hiện tại."))
 }
+
+#[cfg(test)]
+#[path = "social_hau_ky_tests.rs"]
+mod hau_ky_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1420,6 +1599,62 @@ mod tests {
         let stored = state.accounts.get(&player.user_id).unwrap();
         assert_eq!(stored.save[SAVE]["id"], session["id"]);
         assert_eq!(stored.save["stones"], 900);
+    }
+
+    #[tokio::test]
+    async fn real_encounter_boss_kills_checkpoint_quest_flags_atomically_and_once() {
+        for (kind, battle_stage, quest_stage, target, flag) in [
+            ("huyetsac", 3, 21, "u_minh_cu_mang", "huyet_sac_boss"),
+            ("daiphu", 1, 22, "lam_lang_ta_ve", "thang_dai_phu"),
+            ("yenlang", 2, 30, "yl_toc_truong", "ha_toc_truong"),
+            ("lamlang", 3, 31, "hoang_cuu_bao", "ha_hoang_cuu_bao"),
+        ] {
+            let state = test_support::state();
+            let mut p = eligible_player(&state);
+            p.save["stage"] = json!(quest_stage);
+            let mut session = json!({"active":true,"id":format!("quest-{kind}"),"kind":kind,
+                "khu":1000999,"start":now(),"end":now()+60000,"power":40,"vitality":200,
+                "members":[{"id":p.id}],"done":false,"won":false,"revision":1,"clock":now()});
+            create_stage(&state, &mut session, battle_stage);
+            p.map_id = session["map"].as_str().unwrap().into();
+            p.khu = 1000999;
+            p.save[SAVE] = session.clone();
+            super::super::transactions::enroll(&state, &p);
+            let id = session["mobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|mob| mob["kind"] == target)
+                .unwrap_or_else(|| panic!("missing public boss {target}"))["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let arc = state.get_or_create_room(&p.map_id, p.khu);
+            let mut room = arc.write().await;
+            room.players.insert(p.id.clone(), p.clone());
+            load_stage(&state, &mut room, &session);
+            let before = room.players[&p.id].save.clone();
+            let hp = room.enemies[&id].hp;
+            test_support::fail_writes(&state, true);
+            assert!(hit(&state, &mut room, &p.id, &id, 1e9, now()));
+            assert_eq!(room.players[&p.id].save, before);
+            assert_eq!(room.enemies[&id].hp, hp);
+            test_support::fail_writes(&state, false);
+            assert!(hit(&state, &mut room, &p.id, &id, 1e9, now()));
+            let saved = room.players[&p.id].save.clone();
+            assert_eq!(saved["flags"][flag], true, "{kind}: {saved}");
+            assert_eq!(saved[SAVE]["defeated"][target], true);
+            assert_eq!(
+                test_support::restart(&state)
+                    .accounts
+                    .get(&p.user_id)
+                    .unwrap()
+                    .save["flags"][flag],
+                true
+            );
+            assert!(hit(&state, &mut room, &p.id, &id, 1e9, now()));
+            assert_eq!(room.players[&p.id].save, saved);
+        }
     }
 
     #[tokio::test]
@@ -1576,6 +1811,40 @@ mod tests {
             false
         );
         assert_eq!(player.save, before);
+    }
+
+    #[tokio::test]
+    async fn staged_encounter_hit_defers_checkpoint_to_outer_combat_commit() {
+        let state = test_support::state();
+        let player = active_huthien_player(&state);
+        super::super::transactions::enroll(&state, &player);
+        let enemy = player.save[SAVE]["mobs"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let room_arc = state.get_or_create_room(&player.map_id, player.khu);
+        let mut room = room_arc.write().await;
+        room.players.insert(player.id.clone(), player.clone());
+        load_stage(&state, &mut room, &player.save[SAVE]);
+        let hp = room.enemies[&enemy].hp;
+        let revision = player.save[SAVE]["revision"].as_u64().unwrap();
+        crate::state::test_support::fail_writes(&state, true);
+        hit(&state, &mut room, &player.id, &enemy, 1.0, now());
+        assert_eq!(room.players[&player.id].save[SAVE]["revision"], revision);
+        assert_eq!(room.enemies[&enemy].hp, hp);
+        room.social_runtime
+            .insert(crate::systems::combat::COMBAT_STAGED.into(), json!(true));
+        hit(&state, &mut room, &player.id, &enemy, 1.0, now());
+        assert_eq!(
+            room.players[&player.id].save[SAVE]["revision"],
+            revision + 1
+        );
+        assert_eq!(room.enemies[&enemy].hp, hp - 1.0);
+        assert_eq!(
+            state.accounts.get(&player.user_id).unwrap().save[SAVE]["revision"],
+            revision
+        );
+        crate::state::test_support::fail_writes(&state, false);
     }
 
     #[test]

@@ -43,10 +43,42 @@ mod public_rules;
 mod rank;
 #[path = "social_sect.rs"]
 mod sect;
+#[path = "social_tam_ma.rs"]
+mod tam_ma;
 #[path = "social_transactions.rs"]
 mod transactions;
 #[path = "social_transport.rs"]
 mod transport;
+pub use tam_ma::TamMaRegistry;
+
+pub async fn tick_tam_ma(state: &Arc<AppState>, id: &str) {
+    tam_ma::tick(state, id).await;
+}
+
+pub async fn tam_ma_chat(state: &Arc<AppState>, id: &str, text: &str) -> bool {
+    tam_ma::chat(state, id, text).await
+}
+
+pub fn tam_ma_visible_in_world(room: &MapRoom, p: &crate::state::OnlinePlayer) -> bool {
+    tam_ma::visible_in_world(room, p)
+}
+
+pub fn tam_ma_world_player(room: &MapRoom, p: &crate::state::OnlinePlayer) -> Value {
+    tam_ma::world_player(room, p)
+}
+
+pub fn tam_ma_cut_tiles(room: &MapRoom, id: &str) -> Vec<(usize, usize)> {
+    tam_ma::cut_tiles(room, id)
+}
+
+pub fn tam_ma_transport_locked(room: &MapRoom, id: &str) -> bool {
+    tam_ma::transport_locked(room, id)
+}
+
+pub fn tam_ma_active(p: &crate::state::OnlinePlayer) -> bool {
+    p.map_id == "tam_ma"
+        || (p.save["svActivity"]["kind"] == "tamma" && p.save["svActivity"]["active"] == true)
+}
 
 pub(crate) fn commit_gameplay(
     state: &AppState,
@@ -181,7 +213,8 @@ pub fn tick_player(state: &AppState, player: &mut crate::state::OnlinePlayer, no
     let title = active_title(state, &player.save, now);
     let changed = title != player.danh_hieu;
     player.danh_hieu = title;
-    hac_thi::release_prison(state, player, now) || changed
+    let seasonal = public_events::mark_presence(state, player, now);
+    hac_thi::release_prison(state, player, now) || changed || seasonal
 }
 
 pub fn sect_invites(state: &AppState, player_id: &str) -> Vec<Value> {
@@ -360,19 +393,37 @@ pub async fn handle_social_cmd(
     cmd: &str,
     payload: &Value,
 ) -> Option<Value> {
+    if cmd.starts_with("tamma.") {
+        return Some(tam_ma::handle(state, room_arc, player_id, cmd, payload).await);
+    }
+    if cmd == "sect.chat"
+        && state
+            .online_users
+            .get(player_id)
+            .is_some_and(|p| p.0 == "tam_ma")
+    {
+        return Some(tam_ma::handle(state, room_arc, player_id, "tamma.noi", payload).await);
+    }
     if cmd.starts_with("sect.") {
         return sect::handle(state, room_arc, player_id, cmd, payload).await;
     }
     // Always take the shared market lock before a room lock. Trades involving
     // players in different rooms then observe one authoritative escrow state.
-    let _market_guard =
-        if cmd.starts_with("market.") || cmd == "lamlang.doi" || auction::handles(cmd) {
-            Some(state.market_lock.lock().await)
-        } else {
-            None
-        };
+    let _market_guard = if cmd.starts_with("market.")
+        || cmd == "lamlang.doi"
+        || auction::handles(cmd)
+        || cmd.starts_with("tanNien.")
+    {
+        Some(state.market_lock.lock().await)
+    } else {
+        None
+    };
     let mut room = room_arc.write().await;
     let now = AppState::now_ms();
+    if let Some(result) = public_events::handle_room(state, &mut room, player_id, cmd, payload, now)
+    {
+        return Some(result);
+    }
     if let Some(result) = encounters::handle(state, &mut room, player_id, cmd, payload, now) {
         return Some(if cmd.starts_with("huthien.") {
             encounters::legacy_enrich(state, &room, player_id, result, now)
@@ -440,9 +491,7 @@ pub async fn handle_social_cmd(
         // Activities, Arenas, Bosses, Preferences
         "hoatdong.xem" => Some(json!({"ok":true,
             "vanTieu":crate::systems::social_competitions::convoy_activity(state,p,now)})),
-        "sukien.xem" | "tamma.xem" | "tanNien.xem" | "tanNien.phong" | "khaosat.gui" => {
-            Some(public_events::handle(state, p, cmd, payload, now))
-        }
+        "sukien.xem" | "khaosat.gui" => Some(public_events::handle(state, p, cmd, payload, now)),
         "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua" | "linhsung.xem"
         | "hacthi.dauGia" | "lamlang.xem" | "phongdia.xem" | "daiphu.thachDau" | "vetnut.muaVe" => {
             Some(

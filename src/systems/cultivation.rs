@@ -9,6 +9,37 @@ use rand::{seq::SliceRandom, Rng};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+#[path = "cultivation_hau_ky.rs"]
+pub(crate) mod hau_ky;
+#[path = "cultivation_bi_tich.rs"]
+pub(crate) mod bi_tich;
+
+/// Apply an already validated breakthrough inside the caller's transaction.
+pub(crate) fn advance_realm(
+    state: &AppState,
+    p: &mut OnlinePlayer,
+    next: &str,
+    exp_max: i64,
+    now: i64,
+) {
+    let exp = p.save["exp"].as_i64().unwrap_or(0);
+    p.save["realm"] = json!(next);
+    p.save["exp"] = json!((exp - exp_max).max(0));
+    p.save["lenCanhLuc"] = json!(now);
+    if p.save.get("linhCan").and_then(Value::as_str).is_none() {
+        p.save["linhCan"] = json!(["kim", "moc", "thuy", "hoa", "tho", "loi", "bang", "phong"]
+            .choose(&mut rand::thread_rng())
+            .copied()
+            .unwrap_or("kim"));
+    }
+    p.appearance["realm"] = json!(get_realm_stats(next).name);
+    p.recompute_vitals(state.game_data.get("ITEMS").unwrap_or(&json!({})));
+    p.hp = p.hp_max;
+    p.mp = p.mp_max;
+    p.sp = p.sp_max;
+    p.bp = p.bp_max;
+}
+
 fn fail(why: impl Into<String>) -> Option<Value> {
     Some(json!({ "ok": false, "why": why.into() }))
 }
@@ -789,6 +820,9 @@ pub fn handle_cultivation_cmd(
         let socket = std::mem::replace(&mut p.tx, buffer_tx);
         let result = execute_cultivation_cmd(state, p, cmd, payload)
             .unwrap_or_else(|| json!({"ok":false,"why":"Lệnh tu luyện không hợp lệ."}));
+        if result["ok"] == true {
+            crate::ws::refresh_public_appearance(state, p);
+        }
         p.tx = socket;
         let changed = result["ok"] == true;
         (result, changed)
@@ -900,28 +934,8 @@ fn execute_cultivation_cmd(
                 let _ = breakthrough_items_ok(&mut p.save, &bt, true);
             }
 
-            p.save["realm"] = json!(next_r);
-            p.save["exp"] = json!((cur_exp - exp_max).max(0));
-            p.save["lenCanhLuc"] = json!(AppState::now_ms());
-
-            // Awaken spiritual root automatically when reaching Luyện Khí 1 or Trúc Cơ 1 if none
-            if p.save.get("linhCan").and_then(|v| v.as_str()).is_none() {
-                let roots = ["kim", "moc", "thuy", "hoa", "tho", "loi", "bang", "phong"];
-                let chosen = roots
-                    .choose(&mut rand::thread_rng())
-                    .copied()
-                    .unwrap_or("kim");
-                p.save["linhCan"] = json!(chosen);
-            }
-
+            advance_realm(state, p, &next_r, exp_max, AppState::now_ms());
             let rs = get_realm_stats(&next_r);
-            p.appearance["realm"] = json!(rs.name);
-            p.recompute_vitals(state.game_data.get("ITEMS").unwrap_or(&json!({})));
-            p.hp = p.hp_max;
-            p.mp = p.mp_max;
-            p.sp = p.sp_max;
-            p.bp = p.bp_max;
-
             let lc = p.save.get("linhCan").and_then(|v| v.as_str());
             let cs_pkt = build_cs_packet(&next_r, lc);
             send_to_player(p, &cs_pkt);
@@ -1305,64 +1319,7 @@ fn execute_cultivation_cmd(
         }
 
         "bitich.point" | "bitich.equipTask" | "bitich.start" | "bitich.finish" => {
-            if p.save.get("stage").and_then(Value::as_i64) != Some(14)
-                || !crate::systems::inventory::realm_at_least(
-                    p.save
-                        .get("realm")
-                        .and_then(Value::as_str)
-                        .unwrap_or("pham_nhan"),
-                    "luyen_khi_4",
-                )
-            {
-                return fail("Chưa đủ điều kiện làm nhiệm vụ bí tịch.");
-            }
-            if p.save.get("flags").and_then(Value::as_object).is_none() {
-                p.save["flags"] = json!({});
-            }
-            if cmd == "bitich.start" {
-                p.save["flags"]["bi_tich_nhan_viec"] = json!(true);
-            }
-            if cmd == "bitich.finish" {
-                const BI_TICH_CHOICES: [&str; 11] = [
-                    "bi_tich_hoa_cau",
-                    "bi_tich_phong_nhan",
-                    "bi_tich_bang_thau",
-                    "bi_tich_dia_thich",
-                    "bi_tich_so_xich_chan",
-                    "bi_tich_kim_mang",
-                    "bi_tich_thanh_dang",
-                    "bi_tich_thuy_tien",
-                    "bi_tich_loi_xa",
-                    "bi_tich_ngu_kiem_thuat",
-                    "bi_tich_dinh_than",
-                ];
-                let choice = payload
-                    .get("choiceId")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                if !BI_TICH_CHOICES.contains(&choice) {
-                    return fail("Bí tịch không hợp lệ.");
-                }
-                if flag_set(&p.save, "sv_bi_tich_thuong") {
-                    return fail("Đã nhận phần thưởng này.");
-                }
-                if !flag_set(&p.save, "bi_tich_nhan_viec")
-                    || bag_item_count(&p.save, "manh_bi_tich_thuong") == 0
-                    || bag_item_count(&p.save, "manh_bi_tich_ha") == 0
-                {
-                    return fail("Chưa tìm đủ hai mảnh bí tịch.");
-                }
-                remove_bag_item(&mut p.save, "manh_bi_tich_thuong", 1);
-                remove_bag_item(&mut p.save, "manh_bi_tich_ha", 1);
-                if p.save.get("flags").and_then(|v| v.as_object()).is_none() {
-                    p.save["flags"] = json!({});
-                }
-                p.save["flags"]["sv_bi_tich_thuong"] = json!(true);
-                p.save["flags"]["bi_tich_hoan_thanh"] = json!(true);
-                add_bag_item(&mut p.save, choice, 1);
-            }
-            push_player_state(p, cmd, None);
-            Some(json!({ "ok": true }))
+            Some(bi_tich::handle(state, p, cmd, payload))
         }
 
         "hon.doiDao" => {
@@ -1719,6 +1676,10 @@ mod audit_tests {
                 json!(["hoa_cau"])
             };
             p.save["flags"] = json!({"bi_tich_nhan_viec":true});
+            if cmd == "bitich.finish" {
+                p.x = 11.0 * 32.0 + 16.0;
+                p.y = 12.0 * 32.0 + 16.0;
+            }
             p.save["bag"] = json!({
                 "tay_linh_can_dan":1,"bi_tich_hoa_cau":1,"chuyen_dao_dan":1,"tay_tam_dan":1,
                 "manh_bi_tich_thuong":1,"manh_bi_tich_ha":1,

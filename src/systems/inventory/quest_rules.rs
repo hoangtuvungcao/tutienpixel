@@ -39,6 +39,85 @@ fn knows_dao(save: &Value) -> bool {
     .any(|id| bag_item_count(save, id) > 0)
 }
 
+/// Invoked only from the authoritative lethal-hit transaction, never a quest
+/// packet. Stage gates mirror the public Quest progress recorders.
+pub(super) fn record_monster_kill(save: &mut Value, kind: &str, mutant: bool, natural: bool) {
+    if !natural {
+        return;
+    }
+    if mutant {
+        let counter = match (save["stage"].as_i64(), kind) {
+            (Some(28), "xuyen_son_giap") => Some(("ha_xsg_bien_di", 5)),
+            (Some(36), "thach_quy") => Some(("ha_tq_bien_di", 100)),
+            _ => None,
+        };
+        if let Some((key, cap)) = counter {
+            increment_capped(save, key, cap);
+        }
+    }
+    let key = match (save["stage"].as_i64(), kind) {
+        (Some(23), "than_thu_xich_long") => Some("ha_xich_long"),
+        (Some(24..=34), "linh_ho_tran_son") => Some("ha_linh_ho"),
+        _ => None,
+    };
+    if let Some(key) = key {
+        set_flag(save, key);
+    }
+}
+
+/// Read the server's encounter checkpoint, including bosses killed before a
+/// later stage is lost. Reconciliation is idempotent and shares its commit.
+pub(super) fn record_encounter_progress(save: &mut Value) {
+    if save["svActivity"]["spectator"] == true || save["svActivity"]["abandoned"] == true {
+        return;
+    }
+    let key = match (save["stage"].as_i64(), save["svActivity"]["kind"].as_str()) {
+        (Some(21), Some("huyetsac")) if save["svActivity"]["questBossKilled"] == true => {
+            Some("huyet_sac_boss")
+        }
+        (Some(22), Some("daiphu")) if save["svActivity"]["won"] == true => Some("thang_dai_phu"),
+        (Some(30), Some("yenlang")) if save["svActivity"]["defeated"]["yl_toc_truong"] == true => {
+            Some("ha_toc_truong")
+        }
+        (Some(31), Some("lamlang")) if save["svActivity"]["defeated"]["hoang_cuu_bao"] == true => {
+            Some("ha_hoang_cuu_bao")
+        }
+        _ => None,
+    };
+    if let Some(key) = key {
+        set_flag(save, key);
+    }
+}
+
+fn increment_capped(save: &mut Value, key: &str, cap: u64) {
+    let count = number(save, key).saturating_add(1).min(cap);
+    if !save["flags"].is_object() {
+        save["flags"] = json!({});
+    }
+    save["flags"][key] = json!(count);
+}
+
+pub(super) fn record_convoy_delivery(save: &mut Value, rank: &str) {
+    if save["stage"].as_i64().unwrap_or(0) <= 25 {
+        increment_capped(save, "van_tieu_giao", 3);
+    }
+    if matches!(rank, "do" | "vang") {
+        increment_capped(save, "tieu_do_giao", 3);
+    }
+}
+
+pub(super) fn record_tam_ma_completion(save: &mut Value) -> bool {
+    if !save["stage"]
+        .as_i64()
+        .is_some_and(|stage| (26..=31).contains(&stage))
+        || flag(save, "xong_huyen_khong")
+    {
+        return false;
+    }
+    set_flag(save, "xong_huyen_khong");
+    true
+}
+
 pub(super) fn later_stage_complete(state: &AppState, p: &OnlinePlayer, stage: i64) -> bool {
     let save = &p.save;
     let has = |id, n| bag_item_count(save, id) >= n;
@@ -233,6 +312,94 @@ pub(super) fn apply_stage_reward(save: &mut Value, stage: i64) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kill_progress_requires_matching_stage_and_natural_mutants_and_caps() {
+        let mut save = json!({"stage":28,"flags":{}});
+        for (mutant, natural) in [(false, true), (true, false)] {
+            record_monster_kill(&mut save, "xuyen_son_giap", mutant, natural);
+        }
+        assert_eq!(number(&save, "ha_xsg_bien_di"), 0);
+        for _ in 0..8 {
+            record_monster_kill(&mut save, "xuyen_son_giap", true, true);
+        }
+        assert_eq!(number(&save, "ha_xsg_bien_di"), 5);
+        save["stage"] = json!(36);
+        record_monster_kill(&mut save, "xuyen_son_giap", true, true);
+        assert_eq!(number(&save, "ha_tq_bien_di"), 0);
+        for _ in 0..105 {
+            record_monster_kill(&mut save, "thach_quy", true, true);
+        }
+        assert_eq!(number(&save, "ha_tq_bien_di"), 100);
+        for (stage, kind, key) in [
+            (23, "than_thu_xich_long", "ha_xich_long"),
+            (24, "linh_ho_tran_son", "ha_linh_ho"),
+            (34, "linh_ho_tran_son", "ha_linh_ho"),
+        ] {
+            save["stage"] = json!(stage);
+            record_monster_kill(&mut save, kind, false, true);
+            assert!(flag(&save, key));
+        }
+        record_monster_kill(&mut save,"song_duc_ma_bao",false,true);
+        assert!(!flag(&save,"ha_ma_bao"),"the legacy flag is not a new alternative kill objective");
+    }
+
+    #[test]
+    fn convoy_credits_match_public_early_delivery_and_red_gold_rules() {
+        let mut save = json!({"stage":20,"flags":{}});
+        record_convoy_delivery(&mut save, "trang");
+        assert_eq!(number(&save, "van_tieu_giao"), 1);
+        assert_eq!(number(&save, "tieu_do_giao"), 0);
+        for rank in ["do", "vang", "do", "vang"] {
+            record_convoy_delivery(&mut save, rank);
+        }
+        assert_eq!(number(&save, "van_tieu_giao"), 3);
+        assert_eq!(number(&save, "tieu_do_giao"), 3);
+        save = json!({"stage":36,"flags":{}});
+        record_convoy_delivery(&mut save, "do");
+        assert_eq!(number(&save, "van_tieu_giao"), 0);
+        assert_eq!(number(&save, "tieu_do_giao"), 1);
+    }
+
+    #[test]
+    fn encounter_flags_require_authoritative_matching_objective_and_participation() {
+        for (stage, kind, key, checkpoint) in [
+            (
+                21,
+                "huyetsac",
+                "huyet_sac_boss",
+                json!({"questBossKilled":true}),
+            ),
+            (22, "daiphu", "thang_dai_phu", json!({"won":true})),
+            (
+                30,
+                "yenlang",
+                "ha_toc_truong",
+                json!({"defeated":{"yl_toc_truong":true}}),
+            ),
+            (
+                31,
+                "lamlang",
+                "ha_hoang_cuu_bao",
+                json!({"defeated":{"hoang_cuu_bao":true}}),
+            ),
+        ] {
+            let mut save = json!({"stage":stage,"flags":{},"svActivity":checkpoint});
+            save["svActivity"]["kind"] = json!(kind);
+            save["svActivity"]["spectator"] = json!(true);
+            record_encounter_progress(&mut save);
+            assert!(!flag(&save, key));
+            save["svActivity"]["spectator"] = json!(false);
+            save["svActivity"]["abandoned"] = json!(true);
+            record_encounter_progress(&mut save);
+            assert!(!flag(&save, key));
+            save["svActivity"]["abandoned"] = json!(false);
+            record_encounter_progress(&mut save);
+            assert!(flag(&save, key));
+            let done = save.clone();
+            record_encounter_progress(&mut save);
+            assert_eq!(save, done);
+        }
+    }
     #[test]
     fn submission_costs_are_atomic_and_do_not_merge_pvp_currencies() {
         let mut save = json!({"flags":{},"bag":{"thuy_mach_bi_phien":5,"xich_diem_quy_dan":2,"tru_ma_lenh":25,"tu_si_hon":25}});

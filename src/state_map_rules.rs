@@ -2,6 +2,9 @@
 use chrono::{Datelike, TimeZone, Utc};
 use serde_json::{json, Value};
 
+#[path = "state_world_population.rs"]
+mod population;
+
 pub(crate) fn vn_day(now: i64) -> String {
     let day = Utc
         .timestamp_millis_opt(now.saturating_add(25_200_000))
@@ -51,6 +54,7 @@ fn add_spaced(selected: &mut Vec<[i64; 2]>, points: &[[i64; 2]], mut count: usiz
 }
 
 pub(crate) fn daily_map(mut map: Value, now: i64) -> Value {
+    population::enrich(&mut map);
     let Some(cfg) = map.get("linhChi") else {
         return map;
     };

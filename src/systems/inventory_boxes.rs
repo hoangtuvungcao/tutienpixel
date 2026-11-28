@@ -101,7 +101,7 @@ fn contains(list: &Value, id: &str) -> bool {
 }
 
 /// Public ChinhDao.choRoi, used only for book entries by Inventory.hopPool.
-fn book_drop_allowed(state: &AppState, id: &str) -> bool {
+pub(super) fn book_drop_allowed(state: &AppState, id: &str) -> bool {
     let rules = &state.world_data["ChinhDao"];
     if rules["SAP_CO"].as_object().is_some_and(|pending| {
         pending

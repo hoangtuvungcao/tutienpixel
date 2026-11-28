@@ -532,7 +532,9 @@ pub async fn delete(
     let Some(uid) = request_user(&headers, &state) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let account = state.accounts.get(&uid).unwrap().value().clone();
+    let Some(account) = state.accounts.get(&uid).map(|account| account.value().clone()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
     let verified = if account.guest {
         body["daoHieu"].as_str().is_some_and(|name| {
             account.appearance["name"]
@@ -550,54 +552,9 @@ pub async fn delete(
     if !verified {
         return (StatusCode::FORBIDDEN,Json(json!({"ok":false,"can":if account.guest{"daoHieu"}else{"matKhau"},"error":"Xác nhận tài khoản không đúng."}))).into_response();
     }
-    if state
-        .sects
-        .iter()
-        .any(|s| s.chu_id == uid && s.thanh_vien.len() > 1)
-    {
-        return error(
-            StatusCode::CONFLICT,
-            "Hãy chuyển chức Tông Chủ hoặc giải tán tông môn trước khi xóa tài khoản.",
-        );
-    }
-    if state.market.iter().any(|lot| {
-        lot.auction
-            .as_ref()
-            .is_some_and(|a| a.to_string().contains(&uid))
-    }) {
-        return error(
-            StatusCode::CONFLICT,
-            "Hãy nhận hoặc chờ kết thúc các phiên đấu giá trước khi xóa tài khoản.",
-        );
-    }
     let _market = state.market_lock.lock().await;
-    let location = state
-        .online_users
-        .get(&uid)
-        .map(|loc| (loc.0.clone(), loc.1));
-    let room = location.as_ref().and_then(|(map, khu)| {
-        state
-            .rooms
-            .get(&format!("{map}:{khu}"))
-            .map(|r| r.value().clone())
-    });
-    let mut locked = if let Some(room) = &room {
-        Some(room.write().await)
-    } else {
-        None
-    };
-    match state.delete_account_durable(&uid, &account.token) {
+    match state.delete_verified_account_durable(&account) {
         Ok(()) => {
-            if let Some(room) = locked.as_mut() {
-                if let Some(player) = room.players.remove(&uid) {
-                    let _ = player.tx.send(
-                        json!({"op":"err","code":"account_deleted","msg":"Tài khoản đã được xóa."})
-                            .to_string(),
-                    );
-                }
-            }
-            state.online_users.remove(&uid);
-            state.active_sessions.remove(&uid);
             state.admin_warps.remove(&uid);
             Json(json!({"ok":true})).into_response()
         }

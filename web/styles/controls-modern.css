@@ -1,0 +1,157 @@
+/* Ink & Jade touch controls. Positions, sizing and movement remain engine-owned. */
+.tbtn {
+  color: var(--ui-text);
+  background: var(--ui-panel-bg);
+  border-width: 1px;
+  border-color: var(--ui-border);
+  box-shadow: 0 5px 14px rgba(0, 8, 7, .28), inset 0 1px rgba(226, 255, 241, .06);
+  text-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tbtn.utility:where(:not(.dosat-touch):not(.fishing-stop-touch)) {
+  color: var(--ui-muted);
+  background: rgba(16, 32, 28, .94);
+  border: 1px solid rgba(165, 205, 185, .27);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 8, 7, .24), inset 0 1px rgba(226, 255, 241, .04);
+}
+.tbtn.utility::after { content: none; }
+.tbtn.utility .hud-icon { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45)); }
+.tbtn.utility .skill-name {
+  color: var(--ui-muted);
+  font-weight: 600;
+  letter-spacing: .01em;
+  text-shadow: 0 1px 2px #07110d;
+}
+.tbtn.utility.active:where(:not(.dosat-touch)),
+.tbtn.utility[aria-pressed="true"]:where(:not(.dosat-touch)) {
+  color: var(--ui-accent);
+  background: #254839;
+  border-color: rgba(140, 224, 187, .75);
+  box-shadow: 0 0 0 2px rgba(140, 224, 187, .1), 0 5px 14px rgba(0, 8, 7, .3);
+}
+.tbtn.utility.active .skill-name,
+.tbtn.utility[aria-pressed="true"] .skill-name { color: var(--ui-accent); }
+#touch-ui #btn-target { color: var(--ui-gold); border-color: rgba(207, 186, 135, .48); }
+#touch-ui #btn-target .skill-name { color: var(--ui-gold); }
+.tbtn.fishing-stop-touch {
+  border-color: rgba(224, 143, 122, .65);
+  background: #402b27;
+}
+.tbtn.fishing-stop-touch .skill-name { color: #efb4aa; }
+
+/* Keep circular skill slots, sprites, elemental colours and cooldown masks intact. */
+.tbtn.skill { border-radius: 50%; }
+.tbtn.skill::before {
+  padding: 1px;
+  filter: drop-shadow(0 0 3px var(--quang));
+}
+.tbtn.skill::after { background: none; }
+.tbtn.skill.qs-o .skill-name {
+  color: var(--ui-text);
+  background: #10231c;
+  border: 1px solid rgba(165, 205, 185, .25);
+  border-radius: 6px;
+  box-shadow: 0 2px 5px rgba(0, 8, 7, .25);
+  font-weight: 500;
+  text-shadow: 0 1px 2px #07110d;
+}
+.tbtn .skill-key { color: var(--ui-muted); text-shadow: 0 1px 2px #07110d; }
+.tbtn .skill-count { color: #ead6a0; }
+.qs-o.trong { border-color: rgba(165, 205, 185, .33); }
+.qs-o.trong .skill-glyph { color: var(--ui-muted); text-shadow: none; }
+.tbtn.attack-touch:where(:not(.hoi):not(.forge-action)) {
+  color: var(--ui-text);
+  background: radial-gradient(circle at 40% 25%, #355246, #172f26 70%);
+  border: 1px solid rgba(207, 186, 135, .75);
+  box-shadow: 0 6px 18px rgba(0, 8, 7, .35), inset 0 1px rgba(226, 255, 241, .08);
+}
+.tbtn.attack-touch::before {
+  padding: 1px;
+  background: rgba(207, 186, 135, .45);
+  filter: none;
+}
+.attack-touch .skill-name { color: #ded6b8; font-weight: 600; text-shadow: 0 1px 2px #07110d; }
+.attack-touch.hoi .skill-name { color: #dff3e4; }
+.attack-touch.forge-action .skill-name { color: #ffe9b5; }
+
+/* A quieter movement pad retains the existing drag and run feedback. */
+#touch-ui .dpad-btn,
+#touch-ui .dpad-run,
+#touch-ui .joystick-run {
+  color: var(--ui-muted);
+  background: rgba(16, 32, 28, .94);
+  border: 1px solid rgba(165, 205, 185, .36);
+  box-shadow: 0 4px 12px rgba(0, 8, 7, .24), inset 0 1px rgba(226, 255, 241, .05);
+  text-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#touch-ui .dpad-btn,
+#touch-ui .dpad-run { border-radius: 12px; }
+#touch-ui .joystick-run { border-radius: 50%; }
+#touch-ui .joystick-ring {
+  background: radial-gradient(circle, rgba(33, 61, 49, .5), rgba(10, 26, 20, .86));
+  border: 1px solid rgba(165, 205, 185, .45);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 10px rgba(140, 224, 187, .025), 0 5px 18px rgba(0, 8, 7, .25);
+}
+#touch-ui .joystick-ring::before { border-color: rgba(165, 205, 185, .23); border-style: solid; }
+#touch-ui .joystick-thumb {
+  background: radial-gradient(circle at 35% 25%, #456c5a, #1d3c2e 75%);
+  border: 1px solid rgba(171, 230, 199, .7);
+  border-radius: 50%;
+  box-shadow: 0 5px 12px rgba(0, 8, 7, .4), inset 0 1px rgba(226, 255, 241, .12);
+}
+#touch-ui .dpad-btn.pressed,
+#touch-ui .dpad-btn:active,
+#touch-ui .dpad-run.active,
+#touch-ui .joystick-run.active {
+  color: var(--ui-accent);
+  background: #284d3a;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px rgba(140, 224, 187, .12), 0 4px 12px rgba(0, 8, 7, .3);
+}
+#touch-ui .joystick-run.active { color: #d8f4e5; }
+#touch-ui .qs-edit {
+  color: var(--ui-muted);
+  background: #152d23;
+  border: 1px solid rgba(165, 205, 185, .36);
+  box-shadow: 0 3px 10px rgba(0, 8, 7, .28);
+}
+#touch-ui #touch-buttons.qs-editing .qs-edit { color: #10231c; background: var(--ui-accent); border-color: #c4f1db; }
+
+/* The quick-slot chooser shares the game shell without changing its responsive layout. */
+#touch-ui .qs-picker {
+  color: var(--ui-text);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  box-shadow: var(--ui-shadow);
+}
+#touch-ui .qs-picker-head strong { color: var(--ui-text); letter-spacing: 0; }
+#touch-ui .qs-picker-group,
+#touch-ui .qs-picker-note { color: var(--ui-muted); }
+#touch-ui .qs-picker-x,
+#touch-ui .qs-cand,
+#touch-ui .qs-chip,
+#touch-ui .qs-picker-foot button {
+  color: var(--ui-text);
+  background: #182f26;
+  border-color: var(--ui-border);
+  border-radius: 8px;
+}
+#touch-ui .qs-cand.dang,
+#touch-ui .qs-chip.dang {
+  background: #274937;
+  border-color: var(--ui-accent);
+}
+#touch-ui .qs-cand-phim { color: #10231c; background: var(--ui-accent); }
+#touch-ui .qs-cand-so { color: var(--ui-gold); }
+#touch-ui .qs-picker-foot button.chinh { color: #10231c; background: var(--ui-accent); border-color: #b7ebd0; }
+#touch-ui button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 4px; }
+@media (hover: hover) {
+  #touch-ui .tbtn.utility:hover,
+  #touch-ui .qs-edit:hover,
+  #touch-ui .qs-cand:hover,
+  #touch-ui .qs-picker-x:hover { border-color: var(--ui-accent); }
+}

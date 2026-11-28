@@ -74,7 +74,7 @@
     ui.receive = function (packet) {
         if (packet.serverNow) offset = packet.serverNow - Date.now();
         if (packet.activity) current = packet.activity;
-        if (packet.act === "result") { channel = null; notice(current && current.won ? "Hoàn thành bí cảnh; đã nhận phần thưởng." : "Lượt bí cảnh kết thúc."); }
+        if (packet.act === "result") { channel = null; notice(packet.toast || (current && current.won ? "Hoàn thành bí cảnh; đã nhận phần thưởng." : "Lượt bí cảnh kết thúc.")); }
         render();
     };
     ui.open = function () { opened = true; send("activity.xem"); render(); };

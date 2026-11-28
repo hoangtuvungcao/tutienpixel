@@ -649,7 +649,20 @@ fn handle_uncommitted(
         "hacthi.noi" | "hacthi.amHieu" | "hacthi.giaoChuyen" | "hacthi.giaoSo" => {
             narrative(state, p, cmd, payload, now)
         }
-        "hacthi.dauGia" => json!({"ok":true,"mo":false,"phien":[],"cho":null,"bayGio":now}),
+        // Hắc Thị shares the durable public-auction engine. Its entry point
+        // describes the route; bids and claims stay on canonical daugia.*
+        // commands, with the same Linh Thạch escrow and settlement rules.
+        "hacthi.dauGia" => json!({
+            "ok":true,
+            "dauGia":{
+                "mo":true,
+                "route":"daugia",
+                "mode":"open",
+                "currency":"stones",
+                "currencyName":"Linh Thạch"
+            },
+            "bayGio":now
+        }),
         "hacthi.ban" | "hacthi.cong" => sell_bundle(state, p, payload, cmd == "hacthi.cong", now),
         _ => return None,
     };
@@ -727,6 +740,44 @@ mod tests {
             }
         }
         panic!("missing NPC {id}");
+    }
+    #[test]
+    fn auction_entry_routes_to_public_escrow_and_never_accepts_legacy_ballots() {
+        let s = test_support::state();
+        let mut p = test_support::player(&s);
+        normalize(&mut p.save);
+        add_bag_item(&mut p.save, "hac_phieu", 10);
+        let before = p.save.clone();
+        let preview = handle(&s, &mut p, "hacthi.dauGia", &json!({}), 1000).unwrap();
+        assert_eq!(preview["ok"], true);
+        assert_eq!(preview["dauGia"]["mo"], true);
+        assert_eq!(preview["dauGia"]["route"], "daugia");
+        assert_eq!(preview["dauGia"]["currency"], "stones");
+        assert_eq!(preview["dauGia"]["mode"], "open");
+        assert_eq!(p.save, before);
+        for command in ["hacthi.boPhieu", "hacthi.traGia"] {
+            let rejected = handle(
+                &s,
+                &mut p,
+                command,
+                &json!({"gia":1,"requestId":"legacy"}),
+                1000,
+            )
+            .unwrap();
+            assert_eq!(rejected["ok"], false, "{rejected}");
+            assert_eq!(p.save, before);
+        }
+        p.downed = true;
+        assert_eq!(
+            handle(&s, &mut p, "hacthi.dauGia", &json!({}), 1000).unwrap()["ok"],
+            false
+        );
+        p.downed = false;
+        p.save["hacThi"]["giamDen"] = json!(2000);
+        assert_eq!(
+            handle(&s, &mut p, "hacthi.dauGia", &json!({}), 1000).unwrap()["ok"],
+            false
+        );
     }
     #[test]
     fn bundle_round_trip_preserves_bound_goods_and_is_atomic_at_limits() {

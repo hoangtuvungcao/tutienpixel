@@ -12,12 +12,55 @@ use std::sync::Arc;
 
 #[path = "inventory_boxes.rs"]
 mod boxes;
+mod fishing_rules;
 mod quest_rules;
 mod seed_rules;
 mod talisman_rules;
 #[path = "inventory_than_binh.rs"]
 mod than_binh;
 pub use talisman_rules::{talisman_shield_absorb, tick_talisman_status};
+
+pub(crate) fn record_quest_monster_kill(save: &mut Value, kind: &str, mutant: bool, natural: bool) {
+    quest_rules::record_monster_kill(save, kind, mutant, natural);
+}
+
+pub(crate) fn can_add_bag_items(state: &AppState, save: &Value, items: &[(&str, u32)]) -> bool {
+    seed_rules::can_add(state, save, items)
+}
+
+/// Public ChinhDao.choRoi gate for source branches that explicitly require it.
+pub(crate) fn dao_drop_allowed(state: &AppState, item: &str) -> bool {
+    boxes::book_drop_allowed(state, item)
+}
+
+pub(crate) fn record_quest_encounter_progress(save: &mut Value) {
+    quest_rules::record_encounter_progress(save);
+}
+
+pub(crate) fn record_quest_convoy_delivery(save: &mut Value, rank: &str) {
+    quest_rules::record_convoy_delivery(save, rank);
+}
+
+pub(crate) fn record_tam_ma_completion(save: &mut Value) -> bool {
+    quest_rules::record_tam_ma_completion(save)
+}
+
+pub(crate) fn tick_fishing(state: &AppState, room: &mut MapRoom, now: i64) {
+    fishing_rules::tick(state, room, now);
+}
+
+pub(crate) fn bootstrap_fishing_room(state: &Arc<AppState>, now: i64) {
+    fishing_rules::bootstrap_room(state, now);
+}
+
+/// Called while deletion already owns the exclusive persistence barrier.
+pub(crate) fn fishing_weekly_deletion_document(
+    state: &AppState,
+    save: &Value,
+    now: i64,
+) -> anyhow::Result<Option<(String, Value)>> {
+    fishing_rules::weekly::deletion_document(state, save, now)
+}
 
 /// Called by server-owned activity result handlers after a verified win.
 pub(crate) fn record_activity_win(
@@ -100,8 +143,27 @@ fn brew_recipe(id: &str) -> Option<&'static [(&'static str, u32)]> {
 
 /// Binh khí được chọn ở bước Bí Tịch — Quest.BINH_KHI_CHOICES phía client.
 const BINH_KHI_CHOICES: [&str; 3] = ["thiet_kiem", "thiet_dao", "thiet_thuong"];
-const BINH_KHI_FLAG: &str = "sv_binh_khi";
+const BINH_KHI_FLAG: &str = "dai_phu_binh_khi";
+const LEGACY_BINH_KHI_FLAG: &str = "sv_binh_khi";
 const BAG_EXPAND_COST: i64 = 500;
+
+fn binh_khi_selection(save: &Value) -> Option<&str> {
+    [BINH_KHI_FLAG, LEGACY_BINH_KHI_FLAG]
+        .iter()
+        .find_map(|key| {
+            save["flags"][*key]
+                .as_str()
+                .filter(|id| BINH_KHI_CHOICES.contains(id))
+        })
+}
+
+/// Upgrade the old server-only flag before publishing an authoritative save.
+/// This mirrors an existing claim and never grants another weapon.
+pub(crate) fn normalize_quest_flags(save: &mut Value) {
+    if let Some(choice) = binh_khi_selection(save).map(str::to_owned) {
+        save["flags"][BINH_KHI_FLAG] = json!(choice);
+    }
+}
 
 const INVENTORY_RECEIPTS: &str = "inventory_requests";
 const MAX_INVENTORY_RECEIPTS: usize = 128;
@@ -280,7 +342,7 @@ fn plot_id(payload: &Value) -> Option<String> {
     (1..=10).contains(&number).then_some(id)
 }
 
-fn nearby_prop(state: &AppState, p: &OnlinePlayer, prop_id: &str) -> Option<Value> {
+pub(crate) fn nearby_prop(state: &AppState, p: &OnlinePlayer, prop_id: &str) -> Option<Value> {
     let map = state.find_map_def(&p.map_id)?;
     map.get("props")?
         .as_array()?
@@ -339,12 +401,28 @@ fn near_cultivation_place(state: &AppState, p: &OnlinePlayer) -> bool {
 }
 
 fn appearance_choice_valid(state: &AppState, p: &OnlinePlayer, field: &str, value: &Value) -> bool {
+    appearance_choice_valid_for(
+        state,
+        p.appearance["gender"].as_str().unwrap_or("male"),
+        &p.save,
+        field,
+        value,
+    )
+}
+
+pub(crate) fn appearance_choice_valid_for(
+    state: &AppState,
+    gender: &str,
+    save: &Value,
+    field: &str,
+    value: &Value,
+) -> bool {
     let key = match field {
         "hair" => "HAIRS",
         "hairColor" => "HAIR_COLORS",
         "beard" => "BEARDS",
-        "outfit" => "BO_TAN_THU",
-        "eyes" => "EYES",
+        "outfit" => "OUTFITS",
+        "eyeColor" | "eyes" => "EYES",
         "shoes" => "SHOES",
         "skin" => "SKINS",
         "hat" => "HATS",
@@ -355,6 +433,9 @@ fn appearance_choice_valid(state: &AppState, p: &OnlinePlayer, field: &str, valu
     let Some(id) = value.as_str() else {
         return false;
     };
+    if id.len() > 64 {
+        return false;
+    }
     let Some(choices) = state
         .game_data
         .get("OPTIONS")
@@ -363,26 +444,24 @@ fn appearance_choice_valid(state: &AppState, p: &OnlinePlayer, field: &str, valu
     else {
         return false;
     };
+    let starter = (field == "outfit")
+        .then(|| state.game_data["OPTIONS"]["BO_TAN_THU"].as_array())
+        .flatten();
     let Some(choice) = choices
         .iter()
+        .chain(starter.into_iter().flatten())
         .find(|c| c.as_str() == Some(id) || c.get("id").and_then(Value::as_str) == Some(id))
     else {
         return false;
     };
-    if let Some(gender) = choice.get("gender").and_then(Value::as_str) {
-        if p.appearance
-            .get("gender")
-            .and_then(Value::as_str)
-            .unwrap_or("male")
-            != gender
-        {
+    if let Some(required_gender) = choice.get("gender").and_then(Value::as_str) {
+        if gender != required_gender {
             return false;
         }
     }
     if let Some(required) = choice.get("requireRealm").and_then(Value::as_str) {
         if !realm_at_least(
-            p.save
-                .get("realm")
+            save.get("realm")
                 .and_then(Value::as_str)
                 .unwrap_or("pham_nhan"),
             required,
@@ -391,9 +470,8 @@ fn appearance_choice_valid(state: &AppState, p: &OnlinePlayer, field: &str, valu
         }
     }
     if let Some(item) = choice.get("requireItem").and_then(Value::as_str) {
-        if bag_item_count(&p.save, item) == 0
-            && !p
-                .save
+        if bag_item_count(save, item) == 0
+            && !save
                 .get("equipment")
                 .and_then(Value::as_object)
                 .map(|eq| eq.values().any(|v| v.as_str() == Some(item)))
@@ -452,12 +530,7 @@ fn quest_stage_complete(state: &AppState, p: &OnlinePlayer, stage: i64) -> bool 
                 || realm_at_least(realm, "luyen_khi_3")
         }
         13 => realm_at_least(realm, "luyen_khi_3"),
-        14 => {
-            save.get("flags")
-                .and_then(|f| f.get(BINH_KHI_FLAG))
-                .is_some()
-                && flag(save, "bi_tich_hoan_thanh")
-        }
+        14 => binh_khi_selection(save).is_some() && flag(save, "bi_tich_hoan_thanh"),
         15 => has("yeu_cot", 10),
         16 => {
             has("doc_dang_doc_dich", 10)
@@ -812,6 +885,10 @@ pub async fn handle_inventory_cmd(
         None
     };
     let mut room = room_arc.write().await;
+    if !crate::systems::combat::flush_pending_combat(state, &mut room) {
+        return Some(json!({"ok":false,"applied":true,"pending":true,
+            "code":"inventory_persistence_pending","why":"Trạng thái trước đang chờ xác nhận lưu trữ."}));
+    }
     if matches!(cmd, "item.tayNiem" | "hop.mo" | "thanbinh.quay") {
         return execute_inventory_cmd(state, &mut room, player_id, cmd, payload);
     }
@@ -849,81 +926,99 @@ fn commit_inventory_cmd(
     // Item effects may touch loot, projectiles and other players. Execute on
     // room copies and buffer every outgoing packet until all affected saves
     // commit together, so failed writes cannot consume an item or expose FX.
-    let mut staged = room.clone();
-    let previous_stage = staged.social_runtime.insert("__combat_staged".into(), json!(true));
-    let mut packets = Vec::with_capacity(staged.players.len());
-    for (id, player) in &mut staged.players {
-        let (buffer, receiver) = tokio::sync::mpsc::unbounded_channel();
-        let destination = std::mem::replace(&mut player.tx, buffer);
-        packets.push((id.clone(), destination, receiver));
-    }
-    let result = execute_inventory_cmd(state, &mut staged, player_id, cmd, payload)?;
+    let mut draft = crate::systems::combat::CombatDraft::new(room);
+    let result = execute_inventory_cmd(state, &mut draft.room, player_id, cmd, payload)?;
     if result["ok"] != true {
         return Some(result);
     }
+    crate::ws::refresh_public_appearance(state, draft.room.players.get_mut(player_id)?);
+    let before = &room.players.get(player_id)?.save;
+    let after = &draft.room.players.get(player_id)?.save;
+    let known_slots = |save: &Value| {
+        save["bag"]
+            .as_object()
+            .map(|bag| {
+                bag.iter()
+                    .filter(|(id, qty)| {
+                        qty.as_u64().unwrap_or(0) > 0
+                            && state.game_data["ITEMS"].get(id.as_str()).is_some()
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    let invalid_reward = after["bag"].as_object().is_some_and(|bag| {
+        bag.iter().any(|(id, qty)| {
+            let qty = qty.as_u64().unwrap_or(0);
+            qty > before["bag"][id].as_u64().unwrap_or(0)
+                && (qty > 9999 || state.game_data["ITEMS"].get(id).is_none())
+        })
+    });
+    if invalid_reward
+        || (known_slots(after) > known_slots(before) && !seed_rules::can_add(state, after, &[]))
+    {
+        return fail("Hành trang đã đầy hoặc vật phẩm đạt giới hạn cộng dồn.");
+    }
     if let Some(request) = &request {
         remember_inventory_receipt(
-            &mut staged.players.get_mut(player_id)?.save,
+            &mut draft.room.players.get_mut(player_id)?.save,
             request,
             &result,
         );
     }
-    let mut changed: Vec<OnlinePlayer> = staged
-        .players
-        .iter()
-        .filter(|(id, candidate)| {
-            room.players.get(*id).is_some_and(|old| {
-                old.persisted_save() != candidate.persisted_save()
-                    || old.appearance != candidate.appearance
-                    || old.map_id != candidate.map_id
-                    || old.khu != candidate.khu
-                    || old.x != candidate.x
-                    || old.y != candidate.y
-                    || old.dir != candidate.dir
-            })
-        })
-        .map(|(_, player)| player.clone())
-        .collect();
-    let committed = if changed.is_empty() {
-        Ok(json!({"ok":true}))
-    } else {
-        state.transact_players_state(&mut changed, |_| (json!({"ok":true}), true))
-    };
-    let pending = match committed {
-        Ok(_) => false,
-        Err(error) if error.published => {
-            tracing::error!(%error, command=cmd,"Inventory commit awaits confirmation");
-            true
-        }
-        Err(error) => {
-            tracing::error!(%error, command=cmd,"Inventory transaction rejected");
-            return Some(json!({"ok":false,"applied":false,"retryable":true,
-                "code":"inventory_persistence_unavailable",
-                "why":"Chưa lưu được thao tác; vật phẩm và trạng thái chưa thay đổi."}));
-        }
-    };
-    for (id, destination, _) in &packets {
-        if let Some(player) = staged.players.get_mut(id) {
-            player.tx = destination.clone();
-        }
+    if draft.publish(state, room, cmd) {
+        return Some(result);
     }
-    if let Some(previous) = previous_stage {
-        staged.social_runtime.insert("__combat_staged".into(), previous);
-    } else {
-        staged.social_runtime.remove("__combat_staged");
-    }
-    *room = staged;
-    for (_, destination, mut receiver) in packets {
-        while let Ok(packet) = receiver.try_recv() {
-            let _ = destination.send(packet);
-        }
-    }
-    Some(if pending {
-        json!({"ok":false,"applied":true,"pending":true,"code":"inventory_persistence_pending",
+    Some(
+        if room.social_runtime.contains_key("__combat_commit_pending") {
+            json!({"ok":false,"applied":true,"pending":true,"code":"inventory_persistence_pending",
             "why":"Thao tác đã ghi nhận; đang xác nhận lưu trữ. Hãy đồng bộ lại trạng thái."})
+        } else {
+            json!({"ok":false,"applied":false,"retryable":true,
+            "code":"inventory_persistence_unavailable",
+            "why":"Chưa lưu được thao tác; vật phẩm và trạng thái chưa thay đổi."})
+        },
+    )
+}
+
+/// Ground loot can outlive a move to another room. Recheck the same quest
+/// need at pickup so two rooms cannot each grant the one missing quest item.
+/// Ordinary loot keeps its full quantity; oversized quest stacks stay on the
+/// ground after the single needed item is claimed.
+fn quest_loot_pickup_quantity(state: &AppState, save: &Value, item: &str, available: u32) -> u32 {
+    let needed = match item {
+        "manh_bi_tich_ha" => {
+            save["flags"]["bi_tich_nhan_viec"] == true
+                && save["flags"]["bi_tich_hoan_thanh"] != true
+        }
+        "thach_giap_tinh_hach" => {
+            save["flags"]["hang_dong_da_nhan"] == true
+                && save["flags"]["hang_dong_da_lay_ruong"] != true
+        }
+        "manh_giay_am_hieu_1" | "manh_giay_am_hieu_2" | "manh_giay_am_hieu_3" => {
+            let market = &state.world_data["HacThi"];
+            let has_flag = |key: &str| {
+                market["CO"][key]
+                    .as_str()
+                    .is_some_and(|flag| save["flags"][flag] == true)
+            };
+            save["stage"]
+                .as_i64()
+                .zip(market["GD"]["AM_HIEU"].as_i64())
+                .is_some_and(|(stage, required)| stage == required)
+                && has_flag("GAP_AN_MAY")
+                && !has_flag("AM_HIEU")
+                && market["MANH_GIAY"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|id| id.as_str() == Some(item)))
+        }
+        _ => return available,
+    };
+    if needed && state.game_data["ITEMS"][item].is_object() && bag_item_count(save, item) == 0 {
+        available.min(1)
     } else {
-        result
-    })
+        0
+    }
 }
 
 fn execute_inventory_cmd(
@@ -1145,6 +1240,7 @@ fn execute_inventory_cmd(
                 }
             }
             p.save["equipment"][&slot] = json!(item_id);
+            crate::systems::cultivation::bi_tich::record_equipment(&mut p.save, item_id);
             if slot == "ao" {
                 p.appearance["outfit"] = json!(item_id);
             } else if slot == "vu_khi" {
@@ -1320,7 +1416,7 @@ fn execute_inventory_cmd(
                 .get(player_id)
                 .map(|p| (p.x, p.y))
                 .unwrap_or((0.0, 0.0));
-            if let Some(gl) = room.loot.get(&loot_id) {
+            let pickup_qty = if let Some(gl) = room.loot.get(&loot_id) {
                 if now_ms >= gl.expires_at_ms {
                     return fail("Vật phẩm đã biến mất.");
                 }
@@ -1335,17 +1431,35 @@ fn execute_inventory_cmd(
                 if (gl.x - ppx).powi(2) + (gl.y - ppy).powi(2) > LOOT_PICK_R.powi(2) {
                     return fail("Đứng gần hơn để nhặt.");
                 }
+                quest_loot_pickup_quantity(
+                    state,
+                    &room.players.get(player_id)?.save,
+                    &gl.item_id,
+                    gl.qty,
+                )
+            } else {
+                return Some(json!({ "ok": false, "why": "Vật phẩm đã được nhặt." }));
+            };
+            if pickup_qty == 0 {
+                return fail("Đã đủ vật phẩm hoặc không còn cần cho nhiệm vụ này.");
             }
-            if let Some(gl) = room.loot.remove(&loot_id) {
+            if let Some(mut gl) = room.loot.remove(&loot_id) {
                 if let Some(p) = room.players.get_mut(player_id) {
-                    add_bag_item(&mut p.save, &gl.item_id, gl.qty);
+                    add_bag_item(&mut p.save, &gl.item_id, pickup_qty);
                     push_player_state(p, "loot.pick", None);
                 }
-                let by = player_id.to_string();
-                broadcast_room(
-                    &room,
-                    &json!({ "op": "loot_gone", "id": loot_id, "by": by }),
-                );
+                gl.qty -= pickup_qty;
+                if gl.qty > 0 {
+                    let remaining = gl.to_json();
+                    room.loot.insert(loot_id, gl);
+                    broadcast_room(&room, &json!({"op":"loot","l":[remaining]}));
+                } else {
+                    let by = player_id.to_string();
+                    broadcast_room(
+                        &room,
+                        &json!({ "op": "loot_gone", "id": loot_id, "by": by }),
+                    );
+                }
                 Some(json!({ "ok": true }))
             } else {
                 Some(json!({ "ok": false, "why": "Vật phẩm đã được nhặt." }))
@@ -1364,6 +1478,13 @@ fn execute_inventory_cmd(
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1)
                 .clamp(1, 99) as u32;
+            if recipe_id == "dinh_co_dan" {
+                let result = crate::systems::cultivation::hau_ky::brew(state, p, qty);
+                if result["ok"] == true {
+                    push_player_state(p, "brew", None);
+                }
+                return Some(result);
+            }
             let recipe = match brew_recipe(recipe_id) {
                 Some(r) => r,
                 None => return fail("Không có đan phương này."),
@@ -1670,7 +1791,29 @@ fn execute_inventory_cmd(
                         .and_then(|v| v.as_i64())
                 })
                 .unwrap_or(100);
-            if p.appearance.get(&field) == Some(&value) {
+            let outfit_item = (field == "outfit")
+                .then(|| value.as_str())
+                .flatten()
+                .filter(|id| state.game_data["ITEMS"][*id]["slot"] == "ao");
+            // The public wardrobe buys item-backed outfits and equips them.
+            // Keep the visual configuration and authoritative inventory in
+            // agreement, including duplicate/replayed requests.
+            if let Some(id) = outfit_item {
+                if bag_item_count(&p.save, id) > 0
+                    || p.save["equipment"].as_object().is_some_and(|equipment| {
+                        equipment
+                            .values()
+                            .any(|equipped| equipped.as_str() == Some(id))
+                    })
+                {
+                    return fail("Đã có bộ y phục này trong Hành Trang.");
+                }
+                if p.save["equipment"]["ao"].as_str().is_some_and(|previous| {
+                    !previous.is_empty() && bag_item_count(&p.save, previous) == u32::MAX
+                }) {
+                    return fail("Không còn chỗ trả y phục đang dùng vào túi.");
+                }
+            } else if p.appearance.get(&field) == Some(&value) {
                 return Some(json!({ "ok": true }));
             }
             if stones_of(&p.save) < cost {
@@ -1679,6 +1822,17 @@ fn execute_inventory_cmd(
                 );
             }
             add_stones(&mut p.save, -cost);
+            if let Some(id) = outfit_item {
+                let previous = p.save["equipment"]["ao"].as_str().map(str::to_owned);
+                if !p.save["equipment"].is_object() {
+                    p.save["equipment"] = json!({});
+                }
+                p.save["equipment"]["ao"] = json!(id);
+                if let Some(previous) = previous.filter(|previous| !previous.is_empty()) {
+                    return_bound_equipment(&mut p.save, &previous);
+                }
+                p.recompute_vitals(state.game_data.get("ITEMS").unwrap_or(&json!({})));
+            }
             p.appearance[field.as_str()] = value;
             push_player_state(p, "appearance.buy", None);
             Some(json!({ "ok": true, "toast": "Đã đổi ngoại trang!" }))
@@ -1774,11 +1928,12 @@ fn execute_inventory_cmd(
             {
                 return fail("Chưa đến bước nhận binh khí ở Đại Phu.");
             }
-            if p.save
-                .get("flags")
-                .and_then(|f| f.get(BINH_KHI_FLAG))
-                .is_some()
-            {
+            if [BINH_KHI_FLAG, LEGACY_BINH_KHI_FLAG].iter().any(|key| {
+                p.save
+                    .get("flags")
+                    .and_then(|flags| flags.get(*key))
+                    .is_some()
+            }) {
                 return fail("Đã nhận binh khí rồi.");
             }
             if p.save.get("flags").and_then(|v| v.as_object()).is_none() {
@@ -2033,46 +2188,9 @@ fn execute_inventory_cmd(
             Some(json!({ "ok": true, "toast": "Thu hoạch linh thảo thành công!" }))
         }
 
-        "fishing.catch" => {
-            if !near_water(state, p) {
-                return fail("Phải đứng gần mặt nước để câu cá.");
-            }
-            let now = AppState::now_ms();
-            let last = p
-                .save
-                .get("svFishingAt")
-                .and_then(Value::as_i64)
-                .unwrap_or(0);
-            if last == 0 {
-                p.save["svFishingAt"] = json!(now);
-                return Some(json!({"ok":true,"waiting":true,"toast":"Đang chờ cá cắn câu."}));
-            }
-            if now - last < 3000 {
-                return fail("Chưa tới lúc thu cần.");
-            }
-            p.save["svFishingAt"] = json!(now);
-            if rand::random::<f32>() >= 0.8 {
-                return Some(json!({"ok":true,"itemId":null,"toast":"Cá đã chạy mất."}));
-            }
-            let fish = if rand::random::<f32>() < 0.05 {
-                "linh_ngu"
-            } else {
-                "ca_song"
-            };
-            add_bag_item(&mut p.save, fish, 1);
-            if fish == "linh_ngu" {
-                let caught = p
-                    .save
-                    .get("flags")
-                    .and_then(|f| f.get("linh_ngu_cau_duoc"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                set_flag(&mut p.save, "linh_ngu_cau_duoc");
-                p.save["flags"]["linh_ngu_cau_duoc"] = json!(caught.saturating_add(1));
-            }
-            push_player_state(p, "fishing.catch", None);
-            Some(json!({ "ok": true, "itemId": fish }))
-        }
+        "fishing.catch" => Some(fishing_rules::catch(state, p)),
+        "vc.xem" | "vc.vao" | "vc.ra" | "vc.quang" | "vc.giat" | "vc.giu" | "vc.thu"
+        | "vc.bang" | "vc.doi" | "vc.con" => Some(fishing_rules::handle(state, p, cmd, payload)),
 
         _ => None,
     }
@@ -2155,11 +2273,18 @@ mod tests {
     async fn ordinary_inventory_failure_keeps_bag_loot_and_packets_private() {
         let (state, room, mut rx) = binding_fixture().await;
         let before = room.read().await.players["test-player"].clone();
-        room.write().await.loot.insert("durable-loot".into(), GroundLoot {
-            id:"durable-loot".into(), item_id:"linh_ngu".into(), qty:2,
-            x:before.x, y:before.y, owner_id:Some(before.id.clone()),
-            expires_at_ms:AppState::now_ms()+120_000,
-        });
+        room.write().await.loot.insert(
+            "durable-loot".into(),
+            GroundLoot {
+                id: "durable-loot".into(),
+                item_id: "linh_ngu".into(),
+                qty: 2,
+                x: before.x,
+                y: before.y,
+                owner_id: Some(before.id.clone()),
+                expires_at_ms: AppState::now_ms() + 120_000,
+            },
+        );
         test_support::fail_writes(&state, true);
         for (cmd, payload) in [
             ("bag.expand", json!({})),
@@ -2169,32 +2294,61 @@ mod tests {
             let rejected = call(&state, &room, cmd, payload).await;
             assert_eq!(rejected["ok"], false, "{cmd}: {rejected}");
             let room = room.read().await;
-            assert_eq!(room.players["test-player"].persisted_save(), before.persisted_save());
+            assert_eq!(
+                room.players["test-player"].persisted_save(),
+                before.persisted_save()
+            );
             assert!(room.loot.contains_key("durable-loot"));
-            assert!(rx.try_recv().is_err(), "{cmd} must not publish before commit");
+            assert!(
+                rx.try_recv().is_err(),
+                "{cmd} must not publish before commit"
+            );
         }
         test_support::fail_writes(&state, false);
-        assert_eq!(call(&state,&room,"loot.pick",json!({"id":"durable-loot"})).await["ok"],true);
+        assert_eq!(
+            call(&state, &room, "loot.pick", json!({"id":"durable-loot"})).await["ok"],
+            true
+        );
         assert!(!room.read().await.loot.contains_key("durable-loot"));
-        let saved = test_support::saved_accounts(&state).into_iter().find(|account| account.user_id=="test-player").unwrap();
-        assert_eq!(bag_item_count(&saved.save,"linh_ngu"),4);
+        let saved = test_support::saved_accounts(&state)
+            .into_iter()
+            .find(|account| account.user_id == "test-player")
+            .unwrap();
+        assert_eq!(bag_item_count(&saved.save, "linh_ngu"), 4);
         assert!(rx.try_recv().is_ok());
     }
 
     #[tokio::test]
     async fn ordinary_inventory_receipt_prevents_repeat_debit_and_intent_substitution() {
         let (state, room, _rx) = binding_fixture().await;
-        state.active_sessions.insert("test-player".into(),"inventory-general-session".into());
+        state
+            .active_sessions
+            .insert("test-player".into(), "inventory-general-session".into());
         let request = json!({"rid":1,"itemId":"linh_ngu","qty":1});
-        let accepted = call(&state,&room,"item.discard",request.clone()).await;
-        assert_eq!(accepted["ok"],true);
+        let accepted = call(&state, &room, "item.discard", request.clone()).await;
+        assert_eq!(accepted["ok"], true);
         let after = room.read().await.players["test-player"].persisted_save();
-        assert_eq!(call(&state,&room,"item.discard",request).await,accepted);
-        assert_eq!(room.read().await.players["test-player"].persisted_save(),after);
-        assert_eq!(call(&state,&room,"item.discard",json!({"rid":1,"itemId":"linh_ngu","qty":2})).await["ok"],false);
-        assert_eq!(room.read().await.players["test-player"].persisted_save(),after);
+        assert_eq!(call(&state, &room, "item.discard", request).await, accepted);
+        assert_eq!(
+            room.read().await.players["test-player"].persisted_save(),
+            after
+        );
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "item.discard",
+                json!({"rid":1,"itemId":"linh_ngu","qty":2})
+            )
+            .await["ok"],
+            false
+        );
+        assert_eq!(
+            room.read().await.players["test-player"].persisted_save(),
+            after
+        );
         let restarted = test_support::restart(&state);
-        assert_eq!(restarted.accounts.get("test-player").unwrap().save,after);
+        assert_eq!(restarted.accounts.get("test-player").unwrap().save, after);
     }
 
     #[test]
@@ -3270,6 +3424,102 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn selected_quest_weapon_uses_public_flag_and_commits_once() {
+        let (state, initial) = fixture().await;
+        let room = state.get_or_create_room("duoc_vien", 1);
+        let mut player = initial.write().await.players.remove("test-player").unwrap();
+        let map = state.find_map_def("duoc_vien").unwrap();
+        let npc = map["props"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|prop| prop["id"] == "dai_phu")
+            .unwrap();
+        player.map_id = "duoc_vien".into();
+        player.x = npc["tx"].as_f64().unwrap() * 32.0 + 16.0;
+        player.y = npc["ty"].as_f64().unwrap() * 32.0 + 16.0;
+        room.write().await.players.insert(player.id.clone(), player);
+        {
+            let mut r = room.write().await;
+            let p = r.players.get_mut("test-player").unwrap();
+            p.save["stage"] = json!(14);
+            p.save["flags"]["bi_tich_hoan_thanh"] = json!(true);
+        }
+        let before = room.read().await.players["test-player"].persisted_save();
+        let quantity = bag_item_count(&before, "thiet_dao");
+        test_support::fail_writes(&state, true);
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "quest.binhKhi",
+                json!({"itemId":"thiet_dao"})
+            )
+            .await["ok"],
+            false
+        );
+        assert_eq!(
+            room.read().await.players["test-player"].persisted_save(),
+            before
+        );
+        test_support::fail_writes(&state, false);
+        let result = call(
+            &state,
+            &room,
+            "quest.binhKhi",
+            json!({"itemId":"thiet_dao"}),
+        )
+        .await;
+        assert_eq!(result["ok"], true, "{result}");
+        let saved = room.read().await.players["test-player"].persisted_save();
+        assert_eq!(saved["flags"]["dai_phu_binh_khi"], "thiet_dao");
+        assert!(quest_stage_complete(
+            &state,
+            &room.read().await.players["test-player"],
+            14
+        ));
+        assert_eq!(bag_item_count(&saved, "thiet_dao"), quantity + 1);
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "quest.binhKhi",
+                json!({"itemId":"thiet_kiem"})
+            )
+            .await["ok"],
+            false
+        );
+        assert_eq!(
+            room.read().await.players["test-player"].persisted_save(),
+            saved
+        );
+        assert_eq!(
+            test_support::restart(&state)
+                .accounts
+                .get("test-player")
+                .unwrap()
+                .save,
+            saved
+        );
+    }
+
+    #[test]
+    fn legacy_quest_weapon_flag_normalizes_without_changing_inventory() {
+        let mut save = json!({"stage":14,"flags":{"sv_binh_khi":"thiet_thuong","bi_tich_hoan_thanh":true},"bag":{"thiet_thuong":1}});
+        let bag = save["bag"].clone();
+        normalize_quest_flags(&mut save);
+        assert_eq!(save["flags"]["dai_phu_binh_khi"], "thiet_thuong");
+        assert_eq!(save["bag"], bag);
+        let once = save.clone();
+        normalize_quest_flags(&mut save);
+        assert_eq!(save, once);
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        player.save = save;
+        assert!(quest_stage_complete(&state, &player, 14));
+    }
+
+    #[tokio::test]
     async fn bach_khoa_requires_the_real_npc_and_validates_answer() {
         let (state, room) = fixture().await;
         {
@@ -3539,6 +3789,218 @@ mod tests {
         );
     }
 
+    fn active_unique_quest_save(save: &mut Value) {
+        save["stage"] = json!(32);
+        save["flags"] = json!({
+            "bi_tich_nhan_viec":true,
+            "hang_dong_da_nhan":true,
+            "gap_an_may_gu":true
+        });
+        save["bag"] = json!({});
+    }
+
+    #[test]
+    fn unique_quest_pickup_rechecks_need_and_caps_only_the_five_quest_items() {
+        let state = test_support::state();
+        let mut save = json!({});
+        active_unique_quest_save(&mut save);
+        for item in [
+            "manh_bi_tich_ha",
+            "thach_giap_tinh_hach",
+            "manh_giay_am_hieu_1",
+            "manh_giay_am_hieu_2",
+            "manh_giay_am_hieu_3",
+        ] {
+            assert_eq!(quest_loot_pickup_quantity(&state, &save, item, 9), 1);
+            let mut already_owned = save.clone();
+            already_owned["bag"][item] = json!(1);
+            assert_eq!(
+                quest_loot_pickup_quantity(&state, &already_owned, item, 9),
+                0
+            );
+            assert_eq!(quest_loot_pickup_quantity(&state, &json!({}), item, 9), 0);
+            let mut completed = save.clone();
+            completed["flags"]["bi_tich_hoan_thanh"] = json!(true);
+            completed["flags"]["hang_dong_da_lay_ruong"] = json!(true);
+            completed["flags"]["doc_am_hieu"] = json!(true);
+            assert_eq!(quest_loot_pickup_quantity(&state, &completed, item, 9), 0);
+            assert_eq!(quest_loot_pickup_quantity(&state, &save, item, 0), 0);
+        }
+        let mut wrong_stage = save.clone();
+        wrong_stage["stage"] = json!(33);
+        assert_eq!(
+            quest_loot_pickup_quantity(&state, &wrong_stage, "manh_giay_am_hieu_1", 1),
+            0
+        );
+        // Fragment/key needs have no extra stage or realm gate.
+        assert_eq!(
+            quest_loot_pickup_quantity(&state, &wrong_stage, "manh_bi_tich_ha", 9),
+            1
+        );
+        assert_eq!(
+            quest_loot_pickup_quantity(&state, &wrong_stage, "thach_giap_tinh_hach", 9),
+            1
+        );
+        assert_eq!(quest_loot_pickup_quantity(&state, &save, "linh_ngu", 9), 9);
+    }
+
+    #[tokio::test]
+    async fn unique_quest_pickup_cannot_duplicate_owned_loot_across_two_khu() {
+        for item in [
+            "manh_bi_tich_ha",
+            "thach_giap_tinh_hach",
+            "manh_giay_am_hieu_1",
+            "manh_giay_am_hieu_2",
+            "manh_giay_am_hieu_3",
+        ] {
+            let (state, first) = fixture().await;
+            let second = state.get_or_create_room("tan_vien", 2);
+            let mut player = first.write().await.players.remove("test-player").unwrap();
+            active_unique_quest_save(&mut player.save);
+            state
+                .transact_player_state(&mut player, |_| (json!({"ok":true}), true))
+                .unwrap();
+            for (room, id) in [(&first, "quest-khu-1"), (&second, "quest-khu-2")] {
+                room.write().await.loot.insert(
+                    id.into(),
+                    GroundLoot {
+                        id: id.into(),
+                        item_id: item.into(),
+                        qty: 1,
+                        x: player.x,
+                        y: player.y,
+                        owner_id: Some(player.id.clone()),
+                        expires_at_ms: AppState::now_ms() + LOOT_EXPIRE_SECS * 1000,
+                    },
+                );
+            }
+            // The player leaves khu 1's unpicked loot, then picks in khu 2.
+            player.khu = 2;
+            state
+                .transact_player_state(&mut player, |_| (json!({"ok":true}), true))
+                .unwrap();
+            second
+                .write()
+                .await
+                .players
+                .insert(player.id.clone(), player);
+            assert_eq!(
+                call(&state, &second, "loot.pick", json!({"id":"quest-khu-2"})).await["ok"],
+                true
+            );
+            assert!(!second.read().await.loot.contains_key("quest-khu-2"));
+            // Returning to the first room must use the newly persisted bag.
+            let mut player = second.write().await.players.remove("test-player").unwrap();
+            player.khu = 1;
+            state
+                .transact_player_state(&mut player, |_| (json!({"ok":true}), true))
+                .unwrap();
+            first
+                .write()
+                .await
+                .players
+                .insert(player.id.clone(), player);
+            assert_eq!(
+                call(&state, &first, "loot.pick", json!({"id":"quest-khu-1"})).await["ok"],
+                false
+            );
+            let room = first.read().await;
+            assert_eq!(bag_item_count(&room.players["test-player"].save, item), 1);
+            assert_eq!(room.loot["quest-khu-1"].qty, 1);
+            assert_eq!(
+                test_support::restart(&state)
+                    .accounts
+                    .get("test-player")
+                    .unwrap()
+                    .save["bag"][item],
+                1
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn unique_quest_pickup_partial_stack_is_durable_and_preserves_normal_loot() {
+        let (state, room, mut rx) = binding_fixture().await;
+        {
+            let mut room = room.write().await;
+            let p = room.players.get_mut("test-player").unwrap();
+            active_unique_quest_save(&mut p.save);
+            state
+                .transact_player_state(p, |_| (json!({"ok":true}), true))
+                .unwrap();
+            let (x, y) = (p.x, p.y);
+            for (id, item) in [
+                ("quest-stack", "thach_giap_tinh_hach"),
+                ("normal-stack", "linh_ngu"),
+            ] {
+                room.loot.insert(
+                    id.into(),
+                    GroundLoot {
+                        id: id.into(),
+                        item_id: item.into(),
+                        qty: 3,
+                        x,
+                        y,
+                        owner_id: Some("test-player".into()),
+                        expires_at_ms: AppState::now_ms() + LOOT_EXPIRE_SECS * 1000,
+                    },
+                );
+            }
+        }
+        test_support::fail_writes(&state, true);
+        assert_eq!(
+            call(&state, &room, "loot.pick", json!({"id":"quest-stack"})).await["ok"],
+            false
+        );
+        assert_eq!(room.read().await.loot["quest-stack"].qty, 3);
+        assert_eq!(
+            bag_item_count(
+                &room.read().await.players["test-player"].save,
+                "thach_giap_tinh_hach"
+            ),
+            0
+        );
+        assert!(rx.try_recv().is_err());
+        test_support::fail_writes(&state, false);
+        assert_eq!(
+            call(&state, &room, "loot.pick", json!({"id":"quest-stack"})).await["ok"],
+            true
+        );
+        assert_eq!(room.read().await.loot["quest-stack"].qty, 2);
+        assert_eq!(
+            bag_item_count(
+                &room.read().await.players["test-player"].save,
+                "thach_giap_tinh_hach"
+            ),
+            1
+        );
+        let mut saw_remaining = false;
+        while let Ok(packet) = rx.try_recv() {
+            let packet: Value = serde_json::from_str(&packet).unwrap();
+            if packet["op"] == "loot" {
+                saw_remaining |= packet["l"][0]["id"] == "quest-stack" && packet["l"][0]["n"] == 2;
+            }
+        }
+        assert!(
+            saw_remaining,
+            "partial pickup must publish the remaining stack"
+        );
+        assert_eq!(
+            call(&state, &room, "loot.pick", json!({"id":"quest-stack"})).await["ok"],
+            false
+        );
+        assert_eq!(room.read().await.loot["quest-stack"].qty, 2);
+        assert_eq!(
+            call(&state, &room, "loot.pick", json!({"id":"normal-stack"})).await["ok"],
+            true
+        );
+        assert!(!room.read().await.loot.contains_key("normal-stack"));
+        let restarted = test_support::restart(&state);
+        let account = restarted.accounts.get("test-player").unwrap();
+        assert_eq!(bag_item_count(&account.save, "thach_giap_tinh_hach"), 1);
+        assert_eq!(bag_item_count(&account.save, "linh_ngu"), 3);
+    }
+
     #[tokio::test]
     async fn client_cannot_set_quest_flags_or_buy_arbitrary_appearance() {
         let (state, room) = fixture().await;
@@ -3567,6 +4029,58 @@ mod tests {
             false
         );
         assert_eq!(room.read().await.players["test-player"].save["stones"], 500);
+    }
+
+    #[tokio::test]
+    async fn wardrobe_uses_public_eye_color_field_and_equips_bought_outfits_once() {
+        let (state, room) = fixture().await;
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "appearance.buy",
+                json!({"field":"eyeColor","value":"blue"})
+            )
+            .await["ok"],
+            true
+        );
+        {
+            let locked = room.read().await;
+            assert_eq!(locked.players["test-player"].appearance["eyeColor"], "blue");
+            assert_eq!(locked.players["test-player"].save["stones"], 400);
+        }
+        let original = room.read().await.players["test-player"].save["equipment"]["ao"].clone();
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "appearance.buy",
+                json!({"field":"outfit","value":"bach_y"})
+            )
+            .await["ok"],
+            true
+        );
+        {
+            let locked = room.read().await;
+            let player = &locked.players["test-player"];
+            assert_eq!(player.appearance["outfit"], "bach_y");
+            assert_eq!(player.save["equipment"]["ao"], "bach_y");
+            assert_eq!(player.save["stones"], 300);
+            if let Some(original) = original.as_str() {
+                assert_eq!(bag_item_count(&player.save, original), 1);
+            }
+        }
+        assert_eq!(
+            call(
+                &state,
+                &room,
+                "appearance.buy",
+                json!({"field":"outfit","value":"bach_y"})
+            )
+            .await["ok"],
+            false
+        );
+        assert_eq!(room.read().await.players["test-player"].save["stones"], 300);
     }
 
     #[test]

@@ -32,9 +32,11 @@ run:
 	CARGO_TARGET_DIR="$(CARGO_TARGET_DIR)" cargo run --bin tutienpixel-server
 
 test:
-	CARGO_TARGET_DIR="$(CARGO_TARGET_DIR)" cargo test --all-targets
+	CARGO_TARGET_DIR="$(CARGO_TARGET_DIR)" env -u DATABASE_URL -u THIENDAOH5_TEST_DATABASE_URL -u GAME2_TEST_DATABASE_URL cargo test --all-targets
 	cd frontend && npm run typecheck && npm test
 	cd mobile && node --test tests/*.test.cjs
+	node --test scripts/*.test.mjs
 
 test-postgres:
 	bash scripts/test-postgres.sh
+	bash scripts/test-postgres.sh postgres_storage::tests::real_postgres_weekly_closed_standings_survive_deletion_restart_and_sql_rollbacks

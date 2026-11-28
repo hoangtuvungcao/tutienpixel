@@ -39,11 +39,13 @@ class Element {
 }
 
 function fixture() {
-  const sent = [];
+  const sent = [], dialogs = [], captions = [];
   const body = new Element('body'); body.root = true;
   const ns = { Progress: { stones: 1_000_000, realmId: 'luyen_khi_1' }, ITEMS: {
     linh_ngu: { name: 'Linh Ngư', grade: 'Linh phẩm' },
-  }, HUD: { dialogOpen: true, openDialog(title, text, opts) {
+  }, HUD: { dialogOpen: true, setCaption(text) { captions.push(text); }, openDialog(title, text, opts) {
+    dialogs.push({ title, text, opts });
+    if (opts?.choices) return;
     const root = new Element('div'); body.appendChild(root);
     const box = new Element('div'); root.appendChild(box); opts.content(box, root);
   } } };
@@ -61,8 +63,60 @@ function fixture() {
     trangThai: 'mo', dan: null, cuaToi: false, soLan: 0, luotGan: [], xong: null };
   const packet = { ok: true, bayGio: now, mo: [lot.ma], phien: [lot], daChot: [], cho: null };
   assert.equal(sent[0].name, 'daugia.xem'); sent.shift().callback(packet);
-  return { ns, sent, body, lot, packet, ctx: ns.DauGiaUI._ctx };
+  return { ns, sent, body, lot, packet, dialogs, captions, context, ctx: ns.DauGiaUI._ctx };
 }
+
+function attachHacThi(f) {
+  f.ns.HacThi = { NPC_DAU_GIA: 'mac_tam_nuong' };
+  f.ns.Gateway = { connected: true, ready: true, cmd(name, payload, callback) { f.sent.push({ name, payload, callback }); } };
+  vm.runInContext(legacy('09_hud_and_modal_controllers.js', 494), f.context);
+}
+
+test('Hắc Thị NPC opens the shared Linh Thạch auction and rejected bids never show success', () => {
+  const f = fixture(); attachHacThi(f);
+  assert.equal(f.ns.HacThiUI.chanNpc({ id: 'mac_tam_nuong', name: 'Mặc Tam Nương' }), true);
+  const npc = f.dialogs.at(-1);
+  assert.match(npc.text, /công khai bằng Linh Thạch/);
+  assert.doesNotMatch(npc.text, /phiếu kín/);
+  npc.opts.choices[0].onChoose();
+  const route = f.sent.shift(); assert.equal(route.name, 'hacthi.dauGia');
+  route.callback({ ok: true, dauGia: { mo: true, route: 'daugia', currency: 'stones', mode: 'open' } });
+  const refresh = f.sent.shift(); assert.equal(refresh.name, 'daugia.xem');
+  refresh.callback(f.packet);
+  const ctx = f.ns.DauGiaUI._ctx;
+  assert.notEqual(ctx, f.ctx);
+  assert.match(ctx.head.textContent, /LT/);
+  ctx.list.children[0].click(); ctx.chiTiet.tra.click();
+  const bid = f.sent.shift(); assert.equal(bid.name, 'daugia.tra');
+  assert.equal(bid.payload.ma, f.lot.ma); assert.equal(bid.payload.gia, 1000);
+  bid.callback({ ok: false, why: 'Giá vừa được người khác nâng.' });
+  assert.equal(ctx.chiTiet.bao.textContent, 'Giá vừa được người khác nâng.');
+  assert.doesNotMatch(ctx.list.textContent, /Ngươi dẫn/);
+  assert.doesNotMatch(ctx.chiTiet.bao.textContent, /Đã trả giá/);
+  assert.equal(f.sent.length, 0);
+});
+
+test('Hắc Thị entry failures or mismatched currency cannot open or submit auction bids', () => {
+  const f = fixture(); attachHacThi(f);
+  for (const reply of [
+    { ok: false, why: 'Đang bị giam.' },
+    { ok: true, dauGia: { mo: false, route: 'daugia', currency: 'stones', mode: 'open' } },
+    { ok: true, dauGia: { mo: true, route: 'daugia', currency: 'hac_phieu', mode: 'open' } },
+    { ok: true },
+  ]) {
+    const count = f.dialogs.length;
+    f.ns.HacThiUI.moDauGia();
+    const route = f.sent.shift(); assert.equal(route.name, 'hacthi.dauGia'); route.callback(reply);
+    assert.equal(f.sent.length, 0); assert.equal(f.dialogs.length, count);
+    assert.equal(f.ns.DauGiaUI._ctx, f.ctx);
+  }
+  assert.equal(f.captions[0], 'Đang bị giam.');
+  assert.equal(f.captions.at(-1), 'Máy chủ chưa xác nhận được phiên đấu giá.');
+  f.ns.Gateway.connected = false;
+  f.ns.HacThiUI.moDauGia();
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.captions.at(-1), 'Đấu giá cần nối được máy chủ.');
+});
 
 test('real auction UI renders the server lot, sends ma/gia/requestId, and applies the leading bid', () => {
   const f = fixture();

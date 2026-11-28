@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { copyWebBundle, validateWebBundle } from '../../scripts/package-web.mjs';
 import { capturedPngCrcRepairs, repairPngCrc } from '../../scripts/repair-captured-png-crc.mjs';
@@ -19,6 +20,37 @@ function bundleFixture(t) {
   fs.writeFileSync(path.join(source, 'index.html'), '<link href="styles/main.css"><link href="assets/website/logo.png"><link href="landing-assets/icon.webp"><script src="/js/app.js"></script>');
   fs.writeFileSync(path.join(source, 'admin.html'), '<link href="styles/main.css"><script src="/js/app.js"></script>');
   return { source, destination: path.join(base, 'staged') };
+}
+
+function mobileFixture(t) {
+  const { source } = bundleFixture(t);
+  const root = path.dirname(source);
+  for (const entry of [
+    'scripts/package-mobile.mjs',
+    'scripts/package-web.mjs',
+    'scripts/repair-captured-png-crc.mjs',
+    'mobile/mobile-server-config.cjs',
+    'mobile/capacitor.config.json',
+    'mobile/android/app/src/main/AndroidManifest.xml',
+  ]) {
+    const destination = path.join(root, entry);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(new URL(`../../${entry}`, import.meta.url), destination);
+  }
+  return {
+    root,
+    mobileDist: path.join(root, 'dist/mobile'),
+    run(overrides = {}) {
+      const env = { ...process.env };
+      delete env.APP_ENV;
+      delete env.GAME_SERVER_URL;
+      return spawnSync(process.execPath, [path.join(root, 'scripts/package-mobile.mjs')], {
+        cwd: root,
+        env: { ...env, ...overrides },
+        encoding: 'utf8',
+      });
+    },
+  };
 }
 
 test('web staging preserves icons, art, CSS, manifest and JS and removes stale files', (t) => {
@@ -198,6 +230,92 @@ test('mobile packaging uses the native config and desktop includes its runtime i
   assert.match(pc, /GAME_BASE_DIR=/);
   assert.match(pc, /\/ready/);
   assert.match(pc, /Check DATABASE_URL and the server log/);
+});
+
+test('mobile staging preserves the development config, manifest and web resources', (t) => {
+  const { root, mobileDist, run } = mobileFixture(t);
+  const baseConfig = JSON.parse(fs.readFileSync(path.join(root, 'mobile/capacitor.config.json'), 'utf8'));
+  fs.mkdirSync(mobileDist, { recursive: true });
+  fs.writeFileSync(path.join(mobileDist, 'capacitor.config.ts'), 'stale config');
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const stagedConfig = JSON.parse(fs.readFileSync(path.join(mobileDist, 'capacitor.config.json'), 'utf8'));
+  assert.deepEqual(stagedConfig, { ...baseConfig, webDir: 'www' });
+  assert.equal(fs.existsSync(path.join(mobileDist, 'capacitor.config.ts')), false);
+  assert.deepEqual(
+    fs.readFileSync(path.join(mobileDist, 'android/app/src/main/AndroidManifest.xml')),
+    fs.readFileSync(path.join(root, 'mobile/android/app/src/main/AndroidManifest.xml')),
+  );
+  assert.equal(fs.readFileSync(path.join(mobileDist, 'www/js/app.js'), 'utf8'), 'js/app.js');
+});
+
+test('mobile staging applies the production HTTPS URL without changing native config', (t) => {
+  const { root, mobileDist, run } = mobileFixture(t);
+  const configPath = path.join(root, 'mobile/capacitor.config.json');
+  const baseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const url = 'https://play.example.test/realm?choi';
+  const result = run({ APP_ENV: 'production', GAME_SERVER_URL: url });
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(fs.readFileSync(path.join(mobileDist, 'capacitor.config.json'), 'utf8'));
+  assert.deepEqual(config, {
+    ...baseConfig,
+    webDir: 'www',
+    server: { ...baseConfig.server, url, androidScheme: 'https', cleartext: false },
+  });
+  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), baseConfig);
+});
+
+test('mobile staging rejects invalid production URLs before modifying existing output', (t) => {
+  for (const [env, error] of [
+    [{ APP_ENV: 'production' }, /GAME_SERVER_URL must be set/],
+    [{ APP_ENV: 'production', GAME_SERVER_URL: 'http://play.example.test/' }, /require an HTTPS GAME_SERVER_URL/],
+  ]) {
+    const { mobileDist, run } = mobileFixture(t);
+    fs.mkdirSync(path.join(mobileDist, 'www'), { recursive: true });
+    fs.writeFileSync(path.join(mobileDist, 'capacitor.config.json'), 'existing config');
+    fs.writeFileSync(path.join(mobileDist, 'www/keep.txt'), 'existing bundle');
+    const result = run(env);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, error);
+    assert.equal(fs.readFileSync(path.join(mobileDist, 'capacitor.config.json'), 'utf8'), 'existing config');
+    assert.equal(fs.readFileSync(path.join(mobileDist, 'www/keep.txt'), 'utf8'), 'existing bundle');
+    assert.equal(fs.existsSync(path.join(mobileDist, 'android')), false);
+  }
+});
+
+test('bundle builds invoke locked release Cargo and stage the release backend', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-build-all-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(root, 'scripts'));
+  fs.mkdirSync(path.join(root, 'frontend/node_modules'), { recursive: true });
+  fs.copyFileSync(new URL('../../scripts/build-all.sh', import.meta.url), path.join(root, 'scripts/build-all.sh'));
+  for (const command of ['npm', 'node']) {
+    fs.writeFileSync(path.join(bin, command), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  }
+  fs.writeFileSync(path.join(bin, 'cargo'), `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$@" > "$BUILD_ALL_CARGO_LOG"
+mkdir -p "$CARGO_TARGET_DIR/release"
+printf 'release backend' > "$CARGO_TARGET_DIR/release/tutienpixel-server"
+`, { mode: 0o755 });
+  const cargoLog = path.join(root, 'cargo-arguments');
+  const result = spawnSync('bash', [path.join(root, 'scripts/build-all.sh'), '--bundles-only'], {
+    cwd: root,
+    env: {
+      ...process.env,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      CARGO_TARGET_DIR: path.join(root, 'cargo-output'),
+      BUILD_ALL_CARGO_LOG: cargoLog,
+    },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(fs.readFileSync(cargoLog, 'utf8').trim().split('\n'), ['build', '--locked', '--release', '--bins']);
+  assert.equal(fs.readFileSync(path.join(root, 'dist/backend/tutienpixel-server'), 'utf8'), 'release backend');
+  assert.match(result.stdout, /Windows installer: build separately/);
+  assert.match(result.stdout, /iOS native builds require macOS\/Xcode/);
 });
 
 test('server deployment embeds its own SQL source and builds from the independent repository', () => {

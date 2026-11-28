@@ -32,12 +32,12 @@ npm run build
 node "${ROOT_DIR}/scripts/package-web.mjs"
 
 echo "================================================================"
-echo " 2. Building Authoritative Rust Backend + PostgreSQL 16 Layer   "
+echo " 2. Building Release Rust Backend + PostgreSQL 16 Layer         "
 echo "================================================================"
 cd "${ROOT_DIR}"
-CARGO_TARGET_DIR="${TARGET_DIR}" cargo build --bins
+CARGO_TARGET_DIR="${TARGET_DIR}" cargo build --locked --release --bins
 mkdir -p "${ROOT_DIR}/dist/backend"
-cp -f "${TARGET_DIR}/debug/tutienpixel-server" "${ROOT_DIR}/dist/backend/tutienpixel-server"
+cp -f "${TARGET_DIR}/release/tutienpixel-server" "${ROOT_DIR}/dist/backend/tutienpixel-server"
 
 # The backend embeds this repository's SQL seed. Catalogs,
 # configuration and saves are supplied by PostgreSQL through DATABASE_URL.
@@ -74,4 +74,6 @@ if [ "${NATIVE_BUILDS}" = true ]; then
 else
   echo " Native AppImage/APK builds skipped (--bundles-only)."
 fi
+echo " Windows installer: build separately with make build-desktop-win."
+echo " iOS native builds require macOS/Xcode; see make ios-open."
 echo "================================================================"

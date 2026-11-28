@@ -118,6 +118,11 @@ pub(crate) fn allied_in_room(
 }
 
 pub fn can_pvp(state: &AppState, room: &MapRoom, attacker: &str, target: &str, now: i64) -> bool {
+    // Tâm Ma resolves deaths through its role actions. Generic attacks, duels
+    // and carried PvP flags must not bypass that encounter's voting rules.
+    if room.map_id == "tam_ma" {
+        return false;
+    }
     if let Some(allowed) =
         crate::systems::social_competitions::territory_pvp(state, room, attacker, target, now)
     {
@@ -1294,6 +1299,11 @@ pub(crate) async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now:
     if !flush_pending_combat(state, room) {
         return;
     }
+    // Empty effect queues have no timers or entities to advance. Recovery above
+    // still owns any packets waiting for a durable acknowledgement.
+    if room.combat_effects.is_empty() {
+        return;
+    }
     let mut draft = CombatDraft::new(room);
     tick_effects_uncommitted(state, &mut draft.room, now).await;
     draft.publish(state, room, "combat.effects");
@@ -1357,7 +1367,11 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                     room.combat_effects.insert(id, fx);
                     continue;
                 }
-                fx["nextAt"] = json!(next.saturating_add(1000));
+                // Effects are advanced at 10 Hz, but a slow durable commit may
+                // miss several frames. Apply only this tick and schedule the
+                // next one from the current time instead of replaying the
+                // overdue backlog one tick per frame.
+                fx["nextAt"] = json!(now.saturating_add(1000));
             }
             if now < until && target_position(room, &target).is_some() {
                 room.combat_effects.insert(id, fx);
@@ -1814,6 +1828,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn empty_effect_queue_preserves_state_and_recovers_pending_packets_once() {
+        let (state, arc, enemy) = fixture().await;
+        let mut room = arc.write().await;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let player = room.players.get_mut("test-player").unwrap();
+        player.tx = tx;
+        state
+            .transact_player_state(player, |_| (json!({"ok":true}), true))
+            .unwrap();
+        let committed = player.persisted_save();
+        let enemy_hp = room.enemies[&enemy].hp;
+        assert!(room.combat_effects.is_empty());
+
+        test_support::fail_writes(&state, true);
+        tick_effects(&state, &mut room, 1000).await;
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
+        assert_eq!(room.enemies[&enemy].hp, enemy_hp);
+        assert!(room.combat_effects.is_empty());
+        assert!(room.social_runtime.is_empty());
+        assert!(rx.try_recv().is_err());
+
+        let packet = json!({"op":"kill","id":"already-committed","exp":0}).to_string();
+        room.social_runtime.insert(
+            COMBAT_PENDING.into(),
+            json!({"test-player":[packet.clone()]}),
+        );
+        tick_effects(&state, &mut room, 1001).await;
+        assert!(room.social_runtime.contains_key(COMBAT_PENDING));
+        assert!(rx.try_recv().is_err());
+
+        test_support::fail_writes(&state, false);
+        tick_effects(&state, &mut room, 1002).await;
+        assert_eq!(rx.try_recv().unwrap(), packet);
+        assert!(!room.social_runtime.contains_key(COMBAT_PENDING));
+        tick_effects(&state, &mut room, 1003).await;
+        assert!(rx.try_recv().is_err());
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
+        assert_eq!(room.enemies[&enemy].hp, enemy_hp);
+    }
+
+    #[tokio::test]
     async fn fatal_dot_and_delayed_impact_remain_queued_when_the_reward_save_fails() {
         for dot in [true, false] {
             let (state, arc, enemy) = fixture().await;
@@ -1821,7 +1876,9 @@ mod tests {
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
             let player = room.players.get_mut("test-player").unwrap();
             player.tx = tx;
-            state.transact_player_state(player, |_| (json!({"ok":true}), true)).unwrap();
+            state
+                .transact_player_state(player, |_| (json!({"ok":true}), true))
+                .unwrap();
             let before = player.persisted_save();
             let now = AppState::now_ms();
             let event = if dot {
@@ -1847,18 +1904,57 @@ mod tests {
             assert!(room.enemies[&enemy].dead);
             assert_eq!(room.loot.len(), 1);
             let committed = room.players["test-player"].persisted_save();
-            assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
+            assert_eq!(
+                test_support::restart(&state)
+                    .accounts
+                    .get("test-player")
+                    .unwrap()
+                    .save,
+                committed
+            );
             let mut kills = 0;
             while let Ok(raw) = rx.try_recv() {
                 let packet: Value = serde_json::from_str(&raw).unwrap();
                 kills += usize::from(packet["op"] == "kill");
             }
             assert_eq!(kills, 1);
-            tick_effects(&state, &mut room, now+1000).await;
+            tick_effects(&state, &mut room, now + 1000).await;
             assert_eq!(room.players["test-player"].persisted_save(), committed);
             assert_eq!(room.loot.len(), 1);
             assert!(rx.try_recv().is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn dot_ticks_skip_overdue_backlog_and_resume_at_one_second_cadence() {
+        let (state, arc, enemy) = fixture().await;
+        let mut room = arc.write().await;
+        let now = AppState::now_ms();
+        let id = enqueue(
+            &mut room,
+            "test-player",
+            json!({"kind":"dot","targetId":enemy,"dps":50,
+                "nextAt":now+1000,"until":now+10_000}),
+        );
+
+        // A stalled interval processes one due tick, not all elapsed ticks.
+        tick_effects(&state, &mut room, now + 3500).await;
+        let after_stall = room.enemies[&enemy].hp;
+        assert!(after_stall < 1000.0);
+        assert_eq!(room.combat_effects[&id]["nextAt"], now + 4500);
+
+        // Successive 100 ms room frames must not drain the missed backlog.
+        for ms in [3600, 3700, 3800, 3900, 4000, 4100, 4200, 4300, 4400] {
+            tick_effects(&state, &mut room, now + ms).await;
+            assert_eq!(room.enemies[&enemy].hp, after_stall);
+        }
+
+        // The ordinary one-second DOT cadence resumes from the processed tick.
+        tick_effects(&state, &mut room, now + 4499).await;
+        assert_eq!(room.enemies[&enemy].hp, after_stall);
+        tick_effects(&state, &mut room, now + 4500).await;
+        assert!(room.enemies[&enemy].hp < after_stall);
+        assert_eq!(room.combat_effects[&id]["nextAt"], now + 5500);
     }
 
     #[tokio::test]
@@ -1875,7 +1971,9 @@ mod tests {
         player.do_sat_until_ms = 10_000;
         player.tx = tx;
         enroll_combat_player(&state, &player);
-        state.transact_player_state(&mut player, |_| (json!({"ok":true}), true)).unwrap();
+        state
+            .transact_player_state(&mut player, |_| (json!({"ok":true}), true))
+            .unwrap();
         let before = player.persisted_save();
         room.players.insert(player.id.clone(), player);
         let mut observer = test_support::player(&state);
@@ -1885,25 +1983,65 @@ mod tests {
         enroll_combat_player(&state, &observer);
         room.players.insert(observer.id.clone(), observer);
         test_support::fail_writes(&state, true);
-        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2000, false),0.0);
+        assert_eq!(
+            damage_player_with_passives(
+                &state,
+                &mut room,
+                "enemy",
+                "test-player",
+                1000.0,
+                2000,
+                false
+            ),
+            0.0
+        );
         assert_eq!(room.players["test-player"].persisted_save(), before);
         assert!(rx.try_recv().is_err());
         assert!(observer_rx.try_recv().is_err());
         test_support::fail_writes(&state, false);
-        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2000, false),10.0);
+        assert_eq!(
+            damage_player_with_passives(
+                &state,
+                &mut room,
+                "enemy",
+                "test-player",
+                1000.0,
+                2000,
+                false
+            ),
+            10.0
+        );
         assert!(room.players["test-player"].downed);
         assert!(!room.players["test-player"].do_sat);
         let committed = room.players["test-player"].persisted_save();
-        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
-        let mut downs=0;
-        while let Ok(raw)=rx.try_recv() {
-            let packet:Value=serde_json::from_str(&raw).unwrap();
-            downs+=usize::from(packet["op"]=="down");
+        assert_eq!(
+            test_support::restart(&state)
+                .accounts
+                .get("test-player")
+                .unwrap()
+                .save,
+            committed
+        );
+        let mut downs = 0;
+        while let Ok(raw) = rx.try_recv() {
+            let packet: Value = serde_json::from_str(&raw).unwrap();
+            downs += usize::from(packet["op"] == "down");
         }
-        assert_eq!(downs,1);
+        assert_eq!(downs, 1);
         assert!(observer_rx.try_recv().is_ok());
-        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2001, false),0.0);
-        assert_eq!(room.players["test-player"].persisted_save(),committed);
+        assert_eq!(
+            damage_player_with_passives(
+                &state,
+                &mut room,
+                "enemy",
+                "test-player",
+                1000.0,
+                2001,
+                false
+            ),
+            0.0
+        );
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
         assert!(rx.try_recv().is_err());
     }
 
@@ -1932,7 +2070,21 @@ mod tests {
             p.skill_ready_at.insert("_duel".into(), now + 10000);
         }
         assert!(can_pvp(&state, &room, "test-player", "other", now));
+        room.map_id = "tam_ma".into();
+        assert!(!can_pvp(&state, &room, "test-player", "other", now));
+        room.map_id = "hac_thi".into();
         room.players.get_mut("other").unwrap().duel_target_id = None;
+        assert!(!can_pvp(&state, &room, "test-player", "other", now));
+        room.map_id = "thanh_truc_lam".into();
+        for p in room.players.values_mut() {
+            p.duel_target_id = None;
+            p.party_id = None;
+            p.do_sat = true;
+            p.do_sat_until_ms = now + 10000;
+            p.co_chien = "den".into();
+        }
+        assert!(can_pvp(&state, &room, "test-player", "other", now));
+        room.map_id = "tam_ma".into();
         assert!(!can_pvp(&state, &room, "test-player", "other", now));
     }
 

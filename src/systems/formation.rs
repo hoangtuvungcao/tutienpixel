@@ -270,7 +270,9 @@ fn persist_formation_snapshot(
     let owner_id = formation["ownerId"].as_str().unwrap_or("").to_owned();
     let map_id = room.map_id.clone();
     let khu = room.khu;
-    let staged = room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED);
+    let staged = room
+        .social_runtime
+        .contains_key(crate::systems::combat::COMBAT_STAGED);
     formation["revision"] = json!(room_revision);
     let Some(owner) = room.players.get_mut(&owner_id) else {
         return Err((false, "Formation owner is not in the room".into()));
@@ -605,7 +607,9 @@ fn end_formation(state: &AppState, room: &mut MapRoom, id: &str, why: &str, now_
         .and_then(Value::as_i64)
         .unwrap_or(0)
         .max(0);
-    let staged = room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED);
+    let staged = room
+        .social_runtime
+        .contains_key(crate::systems::combat::COMBAT_STAGED);
     let mut offline_save = None;
     let commit = if let Some(owner) = room.players.get_mut(&owner_id) {
         let until = now_ms.saturating_add(cooldown);
@@ -614,7 +618,11 @@ fn end_formation(state: &AppState, room: &mut MapRoom, id: &str, why: &str, now_
             clear_active_formation(owner, id);
             (json!({"ok":true}), true)
         };
-        if staged { Some(Ok(mutate(owner).0)) } else { Some(state.transact_player_state(owner, mutate)) }
+        if staged {
+            Some(Ok(mutate(owner).0))
+        } else {
+            Some(state.transact_player_state(owner, mutate))
+        }
     } else if let Some(owner) = room.formation_disconnects.get_mut(&owner_id) {
         let until = now_ms.saturating_add(cooldown);
         let mutate = |owner: &mut OnlinePlayer| {
@@ -624,18 +632,32 @@ fn end_formation(state: &AppState, room: &mut MapRoom, id: &str, why: &str, now_
         };
         if staged {
             let result = mutate(owner).0;
-            offline_save = Some((owner.user_id.clone(),json!({
-                "formationExpectedId":id,"formationCooldownKey":cooldown_key(&def_id),
-                "formationCooldownUntil":until,
-            })));
+            offline_save = Some((
+                owner.user_id.clone(),
+                json!({
+                    "formationExpectedId":id,"formationCooldownKey":cooldown_key(&def_id),
+                    "formationCooldownUntil":until,
+                }),
+            ));
             Some(Ok(result))
-        } else { Some(state.transact_player_state(owner, mutate)) }
+        } else {
+            Some(state.transact_player_state(owner, mutate))
+        }
     } else {
         None
     };
-    if let Some((id,save)) = offline_save {
-        let saves = room.social_runtime.entry("__combat_offline_saves".into()).or_insert_with(|| json!({}));
-        saves[id] = save;
+    if let Some((id, save)) = offline_save {
+        let saves = room
+            .social_runtime
+            .entry("__combat_offline_saves".into())
+            .or_insert_with(|| json!({}));
+        if !saves[&id].is_object() {
+            saves[&id] = json!({});
+        }
+        saves[&id]
+            .as_object_mut()
+            .unwrap()
+            .extend(save.as_object().unwrap().clone());
     }
     if commit.is_none() {
         if let Some(active) = room.formations.get_mut(id) {
@@ -1545,14 +1567,24 @@ pub fn attack_nearest_core(
 /// Advance the six public formations. Delayed quẻ impacts use the room effect
 /// queue, so moving away from the marked point can avoid the explosion.
 pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
-    if room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED) {
-        tick_effects_uncommitted(state,room,now).await;
+    if room
+        .social_runtime
+        .contains_key(crate::systems::combat::COMBAT_STAGED)
+    {
+        tick_effects_uncommitted(state, room, now).await;
         return;
     }
-    if !crate::systems::combat::flush_pending_combat(state,room) { return; }
+    if !crate::systems::combat::flush_pending_combat(state, room) {
+        return;
+    }
+    // Skip cloning every player when there is no formation to advance, after
+    // allowing a previously committed event to finish packet recovery.
+    if room.formations.is_empty() {
+        return;
+    }
     let mut draft = crate::systems::combat::CombatDraft::new(room);
-    tick_effects_uncommitted(state,&mut draft.room,now).await;
-    draft.publish(state,room,"formation.effects");
+    tick_effects_uncommitted(state, &mut draft.room, now).await;
+    draft.publish(state, room, "formation.effects");
 }
 
 async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
@@ -1810,6 +1842,7 @@ mod tests {
             map_id: "tan_vien".into(),
             khu: 1,
             snap_sq: 0,
+            snapshot_cache: Default::default(),
             players,
             enemies: HashMap::new(),
             loot: HashMap::new(),
@@ -2283,6 +2316,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn empty_formations_preserve_state_and_recover_pending_packets_once() {
+        let state = test_support::state();
+        let mut p = eligible_player(&state);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        p.tx = tx;
+        let committed = p.persisted_save();
+        let mut room = make_room(p);
+        assert!(room.formations.is_empty());
+
+        test_support::fail_writes(&state, true);
+        tick_effects(&state, &mut room, 1000).await;
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
+        assert!(room.formations.is_empty());
+        assert!(room.social_runtime.is_empty());
+        assert_eq!(room.formation_rev, 0);
+        assert!(rx.try_recv().is_err());
+
+        const PENDING: &str = "__combat_commit_pending";
+        let packet = json!({"op":"kill","id":"already-committed","exp":0}).to_string();
+        room.social_runtime
+            .insert(PENDING.into(), json!({"test-player":[packet.clone()]}));
+        tick_effects(&state, &mut room, 1001).await;
+        assert!(room.social_runtime.contains_key(PENDING));
+        assert!(rx.try_recv().is_err());
+
+        test_support::fail_writes(&state, false);
+        tick_effects(&state, &mut room, 1002).await;
+        assert_eq!(rx.try_recv().unwrap(), packet);
+        assert!(!room.social_runtime.contains_key(PENDING));
+        tick_effects(&state, &mut room, 1003).await;
+        assert!(rx.try_recv().is_err());
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
+        assert!(room.formations.is_empty());
+        assert_eq!(room.formation_rev, 0);
+    }
+
+    #[tokio::test]
     async fn restoration_selects_nearby_allies_and_follows_effect_interval() {
         let state = test_support::state();
         let mut p = eligible_player(&state);
@@ -2290,15 +2360,21 @@ mod tests {
         p.party_id = Some("party".into());
         let mut ally = p.clone();
         ally.id = "ally".into();
-        ally.user_id = state.create_or_get_guest("formation-ally",&Default::default()).user_id;
+        ally.user_id = state
+            .create_or_get_guest("formation-ally", &Default::default())
+            .user_id;
         ally.x += 20.0;
         let mut outsider = p.clone();
         outsider.id = "outsider".into();
-        outsider.user_id = state.create_or_get_guest("formation-outsider",&Default::default()).user_id;
+        outsider.user_id = state
+            .create_or_get_guest("formation-outsider", &Default::default())
+            .user_id;
         outsider.party_id = None;
         let mut distant = p.clone();
         distant.id = "distant".into();
-        distant.user_id = state.create_or_get_guest("formation-distant",&Default::default()).user_id;
+        distant.user_id = state
+            .create_or_get_guest("formation-distant", &Default::default())
+            .user_id;
         distant.x += 200.0;
         let mut room = make_room(p);
         room.players.insert(ally.id.clone(), ally);
@@ -2318,32 +2394,37 @@ mod tests {
 
     #[tokio::test]
     async fn formation_effect_clock_and_restoration_commit_together_or_retry_unchanged() {
-        let state=test_support::state();
-        let mut p=eligible_player(&state);
-        p.mp=0.0;
-        let (tx,mut rx)=tokio::sync::mpsc::unbounded_channel();
-        p.tx=tx;
-        let mut room=make_room(p);
-        insert_effect(&state,&mut room,"tu_linh",1000);
-        let formation=room.formations["field"].clone();
-        let revision=room.formation_rev;
-        let owner=room.players.get_mut("test-player").unwrap();
-        store_active_formation(owner,"tan_vien",1,revision,&formation);
-        state.transact_player_state(owner,|_|(json!({"ok":true}),true)).unwrap();
-        let before=owner.persisted_save();
-        test_support::fail_writes(&state,true);
-        tick_effects(&state,&mut room,1000).await;
-        assert_eq!(room.players["test-player"].persisted_save(),before);
-        assert_eq!(room.formations["field"]["effectIndex"],0);
+        let state = test_support::state();
+        let mut p = eligible_player(&state);
+        p.mp = 0.0;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        p.tx = tx;
+        let mut room = make_room(p);
+        insert_effect(&state, &mut room, "tu_linh", 1000);
+        let formation = room.formations["field"].clone();
+        let revision = room.formation_rev;
+        let owner = room.players.get_mut("test-player").unwrap();
+        store_active_formation(owner, "tan_vien", 1, revision, &formation);
+        state
+            .transact_player_state(owner, |_| (json!({"ok":true}), true))
+            .unwrap();
+        let before = owner.persisted_save();
+        test_support::fail_writes(&state, true);
+        tick_effects(&state, &mut room, 1000).await;
+        assert_eq!(room.players["test-player"].persisted_save(), before);
+        assert_eq!(room.formations["field"]["effectIndex"], 0);
         assert!(rx.try_recv().is_err());
-        test_support::fail_writes(&state,false);
-        tick_effects(&state,&mut room,1000).await;
-        assert_eq!(room.players["test-player"].mp,8.0);
-        let owner=&room.players["test-player"];
-        let restarted=test_support::restart(&state);
-        let saved=&restarted.accounts.get(&owner.user_id).unwrap().save;
-        assert_eq!(saved["_serverRuntime"]["mp"],8.0);
-        assert_eq!(saved["flags"][DURABLE_FORMATION]["formation"]["effectIndex"],1);
+        test_support::fail_writes(&state, false);
+        tick_effects(&state, &mut room, 1000).await;
+        assert_eq!(room.players["test-player"].mp, 8.0);
+        let owner = &room.players["test-player"];
+        let restarted = test_support::restart(&state);
+        let saved = &restarted.accounts.get(&owner.user_id).unwrap().save;
+        assert_eq!(saved["_serverRuntime"]["mp"], 8.0);
+        assert_eq!(
+            saved["flags"][DURABLE_FORMATION]["formation"]["effectIndex"],
+            1
+        );
         assert!(rx.try_recv().is_ok());
     }
 

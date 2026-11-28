@@ -4,9 +4,90 @@ use super::*;
 
 const RUNTIME: &str = "passiveRuntime";
 
+/// Observation history still advances on every staged tick, but need not force
+/// a durable account transaction by itself. Rewards, resource schedules,
+/// cooldowns, status lifetimes and unknown fields always remain durable.
+#[cfg(test)]
+pub(super) fn same_durable_progress(left: &Value, right: &Value) -> bool {
+    same_durable_save(left, right, false)
+}
+
+/// An unequipped Tu Linh phase cannot grant resources. Keep its exact phase in
+/// the live room for a later equip, but do not commit an otherwise idle tick
+/// solely to advance it. Both sides use the canonical selection/realm rules;
+/// equipping, unequipping and all active schedules remain fully durable.
+pub(super) fn same_durable_player_progress(
+    state: &AppState,
+    left: &OnlinePlayer,
+    right: &OnlinePlayer,
+) -> bool {
+    let phase_changed = left.save[COMBAT_STATUS][RUNTIME]["tuLinhNext"]
+        != right.save[COMBAT_STATUS][RUNTIME]["tuLinhNext"];
+    let ignore_inactive_phase =
+        phase_changed && !active(state, left, "tu_linh") && !active(state, right, "tu_linh");
+    same_durable_save(&left.save, &right.save, ignore_inactive_phase)
+}
+
+fn same_durable_save(left: &Value, right: &Value, ignore_inactive_phase: bool) -> bool {
+    let (Some(left), Some(right)) = (left.as_object(), right.as_object()) else {
+        return left == right;
+    };
+    left.len() - usize::from(left.contains_key("_serverRuntime"))
+        == right.len() - usize::from(right.contains_key("_serverRuntime"))
+        && left.iter().all(|(key, value)| {
+            if key == "_serverRuntime" {
+                // OnlinePlayer::persisted_save overwrites this exact root key.
+                true
+            } else if key == COMBAT_STATUS {
+                right
+                    .get(key)
+                    .is_some_and(|other| same_combat_progress(value, other, ignore_inactive_phase))
+            } else {
+                right.get(key) == Some(value)
+            }
+        })
+}
+
+fn same_combat_progress(left: &Value, right: &Value, ignore_inactive_phase: bool) -> bool {
+    let (Some(left), Some(right)) = (left.as_object(), right.as_object()) else {
+        return left == right;
+    };
+    left.len() == right.len()
+        && left.iter().all(|(key, value)| {
+            if key == RUNTIME {
+                right
+                    .get(key)
+                    .is_some_and(|other| same_passive_progress(value, other, ignore_inactive_phase))
+            } else {
+                right.get(key) == Some(value)
+            }
+        })
+}
+
+fn same_passive_progress(left: &Value, right: &Value, ignore_inactive_phase: bool) -> bool {
+    let (Some(left), Some(right)) = (left.as_object(), right.as_object()) else {
+        return left == right;
+    };
+    let observation = |key: &str| {
+        matches!(key, "lastTick" | "x" | "y" | "observedAt" | "stillSince")
+            || (ignore_inactive_phase && key == "tuLinhNext")
+    };
+    left.keys().filter(|key| !observation(key)).count()
+        == right.keys().filter(|key| !observation(key)).count()
+        && left
+            .iter()
+            .all(|(key, value)| observation(key) || right.get(key) == Some(value))
+}
+
 pub(super) fn active(state: &AppState, p: &OnlinePlayer, id: &str) -> bool {
     !p.downed
         && !crate::systems::tournament::is_spectator(p)
+        // An explicit loadout cannot equip an ID it does not contain. Reject
+        // that common case before resolving ownership/realm for every passive;
+        // positive matches still use the canonical first-five selection below.
+        && p.save["flags"]["bi_dong_chon"]
+            .as_array()
+            .is_none_or(|selected| selected.iter().any(|entry| entry.as_str() == Some(id)))
         && crate::systems::cultivation::equipped_passive_skills(state, &p.save)
             .iter()
             .any(|known| known == id)
@@ -474,6 +555,239 @@ mod tests {
         p.skill_power = 10.0;
         enroll_combat_player(state, &p);
         p
+    }
+
+    fn progress_save() -> Value {
+        json!({
+            "exp":12,"stones":30,"bag":{"ore":2},
+            "_serverRuntime":{"hp":80},
+            "svCombatStatus":{
+                "passiveRuntime":{
+                    "ep":1,"until":i64::MAX,
+                    "lastTick":1000,"x":24,"y":48,"observedAt":100,"stillSince":500,
+                    "tuLinhNext":6000,"cd:moc_xuan":8000,"lastCastAt":200,
+                    "hoTamUntil":9000,"maKhiUntil":7000,"swordCount":2,"swordUntil":8000,
+                    "unknown":13
+                },
+                "burn":{"until":10000,"dps":5}
+            }
+        })
+    }
+
+    #[test]
+    fn passive_progress_ignores_only_whitelisted_observations_and_root_runtime() {
+        let before = progress_save();
+        assert!(same_durable_progress(&before, &before));
+        for key in ["lastTick", "x", "y", "observedAt", "stillSince"] {
+            let mut changed = before.clone();
+            changed[COMBAT_STATUS][RUNTIME][key] = json!(99999);
+            assert!(same_durable_progress(&before, &changed), "{key}");
+            assert!(same_durable_progress(&changed, &before), "{key}");
+            changed[COMBAT_STATUS][RUNTIME]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            assert!(same_durable_progress(&before, &changed), "removed {key}");
+            assert!(same_durable_progress(&changed, &before), "added {key}");
+        }
+        let mut changed = before.clone();
+        changed["_serverRuntime"] = json!({"hp":1,"downed":true});
+        assert!(same_durable_progress(&before, &changed));
+        changed.as_object_mut().unwrap().remove("_serverRuntime");
+        assert!(same_durable_progress(&before, &changed));
+        assert!(same_durable_progress(&changed, &before));
+    }
+
+    #[test]
+    fn passive_progress_keeps_timers_rewards_unknown_fields_and_other_paths_durable() {
+        let before = progress_save();
+        for path in [
+            "/exp",
+            "/stones",
+            "/bag/ore",
+            "/svCombatStatus/burn/until",
+            "/svCombatStatus/burn/dps",
+            "/svCombatStatus/passiveRuntime/ep",
+            "/svCombatStatus/passiveRuntime/until",
+            "/svCombatStatus/passiveRuntime/tuLinhNext",
+            "/svCombatStatus/passiveRuntime/cd:moc_xuan",
+            "/svCombatStatus/passiveRuntime/lastCastAt",
+            "/svCombatStatus/passiveRuntime/hoTamUntil",
+            "/svCombatStatus/passiveRuntime/maKhiUntil",
+            "/svCombatStatus/passiveRuntime/swordCount",
+            "/svCombatStatus/passiveRuntime/swordUntil",
+            "/svCombatStatus/passiveRuntime/unknown",
+        ] {
+            let mut changed = before.clone();
+            *changed.pointer_mut(path).unwrap() = json!(99999);
+            assert!(!same_durable_progress(&before, &changed), "{path}");
+            assert!(!same_durable_progress(&changed, &before), "{path}");
+        }
+        for key in ["lastTick", "x", "y", "observedAt", "stillSince"] {
+            let mut changed = before.clone();
+            changed[key] = json!(1);
+            assert!(!same_durable_progress(&before, &changed), "root {key}");
+            let mut changed = before.clone();
+            changed[COMBAT_STATUS][key] = json!(1);
+            assert!(!same_durable_progress(&before, &changed), "status {key}");
+        }
+        let mut changed = before.clone();
+        changed[COMBAT_STATUS][RUNTIME]["_serverRuntime"] = json!({"hp":1});
+        assert!(!same_durable_progress(&before, &changed));
+        let mut changed = before.clone();
+        changed[COMBAT_STATUS][RUNTIME]
+            .as_object_mut()
+            .unwrap()
+            .remove("tuLinhNext");
+        assert!(!same_durable_progress(&before, &changed));
+        assert!(!same_durable_progress(&changed, &before));
+    }
+
+    #[test]
+    fn passive_progress_requires_exact_nonobject_shapes() {
+        for value in [Value::Null, json!(3), json!([]), json!("runtime")] {
+            assert!(same_durable_progress(&value, &value));
+            assert!(!same_durable_progress(&value, &json!({})));
+            assert!(!same_durable_progress(&json!({}), &value));
+            let before = progress_save();
+            for path in ["/svCombatStatus", "/svCombatStatus/passiveRuntime"] {
+                let mut changed = before.clone();
+                *changed.pointer_mut(path).unwrap() = value.clone();
+                assert!(!same_durable_progress(&before, &changed), "{path}");
+                assert!(!same_durable_progress(&changed, &before), "{path}");
+            }
+        }
+        let before = progress_save();
+        let mut changed = before.clone();
+        changed[COMBAT_STATUS]
+            .as_object_mut()
+            .unwrap()
+            .remove(RUNTIME);
+        assert!(!same_durable_progress(&before, &changed));
+    }
+
+    #[test]
+    fn passive_inactive_phase_exemption_uses_canonical_selection_on_both_sides() {
+        let state = test_support::state();
+        let mut before = player(&state, &["tu_linh"]);
+        set_runtime(&mut before, "tuLinhNext", json!(6000));
+        let shifted = |p: &OnlinePlayer| {
+            let mut next = p.clone();
+            set_runtime(&mut next, "tuLinhNext", json!(11000));
+            next
+        };
+        assert!(active(&state, &before, "tu_linh"));
+        assert!(!same_durable_player_progress(
+            &state,
+            &before,
+            &shifted(&before)
+        ));
+        before.save["flags"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bi_dong_chon");
+        assert!(
+            active(&state, &before, "tu_linh"),
+            "automatic selection remains durable"
+        );
+        assert!(!same_durable_player_progress(
+            &state,
+            &before,
+            &shifted(&before)
+        ));
+        before.save["flags"]["bi_dong_chon"] = json!([]);
+        let after = shifted(&before);
+        assert!(!active(&state, &before, "tu_linh"));
+        assert!(same_durable_player_progress(&state, &before, &after));
+        assert!(same_durable_player_progress(&state, &after, &before));
+
+        let mut equipped = after.clone();
+        equipped.save["flags"]["bi_dong_chon"] = json!(["tu_linh"]);
+        assert!(!same_durable_player_progress(&state, &before, &equipped));
+        assert!(!same_durable_player_progress(&state, &equipped, &before));
+
+        let mut locked = equipped.clone();
+        locked.save["realm"] = json!("pham_nhan");
+        assert!(!active(&state, &locked, "tu_linh"));
+        assert!(same_durable_player_progress(
+            &state,
+            &locked,
+            &shifted(&locked)
+        ));
+        let mut unknown = equipped.clone();
+        unknown.save["flags"]["linhNgo"] = json!({});
+        assert!(!active(&state, &unknown, "tu_linh"));
+        assert!(same_durable_player_progress(
+            &state,
+            &unknown,
+            &shifted(&unknown)
+        ));
+
+        for key in ["cd:tu_linh", "hoTamUntil", "unknown"] {
+            let mut changed = after.clone();
+            set_runtime(&mut changed, key, json!(99999));
+            assert!(
+                !same_durable_player_progress(&state, &before, &changed),
+                "{key}"
+            );
+        }
+        let mut changed = after.clone();
+        changed.save["stones"] = json!(99999);
+        assert!(!same_durable_player_progress(&state, &before, &changed));
+    }
+
+    #[test]
+    fn passive_selection_shortcut_preserves_auto_selection_and_first_five_limit() {
+        let state = test_support::state();
+        let ids = [
+            "kim_quang_chao",
+            "moc_xuan",
+            "tu_linh",
+            "ho_tam",
+            "phong_hanh",
+            "kiem_y",
+        ];
+        let mut p = player(&state, &ids);
+        for id in &ids[..5] {
+            assert!(active(&state, &p, id), "selected known passive {id}");
+        }
+        assert!(!active(&state, &p, ids[5]), "sixth entry stays unequipped");
+        p.save["flags"]["bi_dong_chon"] = json!([]);
+        assert!(ids.iter().all(|id| !active(&state, &p, id)));
+        p.save["flags"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bi_dong_chon");
+        for id in &ids[..5] {
+            assert!(active(&state, &p, id), "automatic passive {id}");
+        }
+        assert!(!active(&state, &p, ids[5]));
+        p.save["flags"]["bi_dong_chon"] = json!([null, 7, "unknown", "moc_xuan"]);
+        assert!(active(&state, &p, "moc_xuan"));
+        assert!(!active(&state, &p, "kim_quang_chao"));
+    }
+
+    #[test]
+    fn passive_selection_shortcut_keeps_cooldowns_and_live_defenses_on_unequip() {
+        let state = test_support::state();
+        let mut p = player(&state, &["ho_tam", "moc_xuan"]);
+        set_runtime(&mut p, "hoTamUntil", json!(9000));
+        set_runtime(&mut p, "cd:moc_xuan", json!(8000));
+        set_runtime(&mut p, "stillSince", json!(1000));
+        p.save["flags"]["bi_dong_chon"] = json!([]);
+        let before = p.persisted_save();
+        assert!(!active(&state, &p, "ho_tam"));
+        assert!(!cooldown_ready(&p, "moc_xuan", 2000));
+        let damage = reduce_damage(&state, &mut p, 100.0, false, 2000, &mut Vec::new());
+        let reduction = number(&state.game_data["Skills_PASSIVES"]["ho_tam"], "reduce");
+        assert_eq!(damage, (100.0 * (1.0 - reduction.clamp(0.0, 1.0))).round());
+        assert_eq!(p.persisted_save(), before);
+        p.save["flags"]["bi_dong_chon"] = json!(["moc_xuan", "ho_tam"]);
+        assert!(active(&state, &p, "moc_xuan"));
+        assert!(active(&state, &p, "ho_tam"));
+        assert!(!cooldown_ready(&p, "moc_xuan", 2000));
+        assert_eq!(runtime_value(&p, "stillSince"), 1000);
+        assert_eq!(runtime_value(&p, "hoTamUntil"), 9000);
     }
 
     fn continuous_ticks(state: &AppState, p: &mut OnlinePlayer, from: i64, to: i64) {

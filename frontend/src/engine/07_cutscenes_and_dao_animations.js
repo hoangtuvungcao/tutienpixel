@@ -16050,7 +16050,7 @@ try {
         E = h, i.g = c;
     } return l; }
     function Dt() { da.forEach(function (a) { a && e.nha(a); }), da = [null, null]; }
-    function Yt() { var t = ma() || {}, n = t.TAY_NAI_O || 6, e = t.TAY_NAI_MON || 40, i = t.CUOP_NGAY || 5, o = Math.round(100 * (null != t.TIEU_SU_THUONG ? t.TIEU_SU_THUONG : .1)), l = Math.round(100 * (null != t.TY_LE_PHIEU ? t.TY_LE_PHIEU : .8)), r = (null != t.GIAO_TU ? t.GIAO_TU : 11) + "h–" + (null != t.GIAO_DEN ? t.GIAO_DEN : 24) + "h", h = t.TRAN_PHIEU_NGAY || 600, c = (t.THU_MUA || []).length || 9, f = t.KHAM_BAO_TRUOC_GIAY || 60, u = t.KHAM_PHUT || 10, d = t.GIA_HUYET_NGOC_CHI || 200, g = (t.MANH_GIAY || w).length, v = t.GD ? t.GD.AM_HIEU : 32, s = t.BAC_DANH && t.BAC_DANH.length >= 3 ? t.BAC_DANH : [{ ten: "Mặt Lạ", tu: 0 }, { ten: "Khách Quen", tu: 100 }, { ten: "Người Nhà", tu: 500 }, { ten: "Tâm Phúc", tu: 1500 }], y = ka(k, "Ma Động"), m = ka(S, "Hắc Phong Lĩnh"), x = ka(M, "Hắc Thị"), p = Aa(k, t.NPC_AN_MAY || "lao_an_may_gu", "Lão Ăn Mày Gù"), b = Aa(M, t.NPC_QUY_NHA || "quy_nha_lao_nhan", "Quỷ Nha Lão Nhân"), T = Aa(M, t.NPC_DAU_GIA || "mac_tam_nuong", "Mặc Tam Nương"), _ = t.HUYET_NGOC_CHI || "huyet_ngoc_chi", C = t.NGUNG_NGUYEN_DAN || "ngung_nguyen_dan", P = a.realmById, N = P && P("truc_co_1") || {}, E = P && P("truc_co_2") || {}, H = String(N.name || "Trúc Cơ").replace(/\s*(Sơ Kỳ|tầng \d+)$/i, "") || "Trúc Cơ", I = /Trung/.test(String(E.name || "")) ? E.name : "Trúc Cơ Trung Kỳ", D = a.Gateway && a.Gateway.selfId, Y = t.tenAn ? t.tenAn(D || "khach_vo_danh") : "Khách Vô Danh #37", B = (t.DOI || []).filter(function (a) { return (0 | a.bac) <= 1; }).slice(0, 2), G = (t.DOI || []).filter(function (a) { return 2 == (0 | a.bac); })[0]; function R(a) { return a.map(function (a) { return Ma(a[0]) + " x" + a[1]; }).join(", "); } return G && B.push(G), B.length || (B = [{ id: _, n: 1, gia: d, bac: 1 }]), { moPhu: "Hướng Dẫn · Chợ Đen Dưới " + y, maDong: y, deo: m, cho: x, anMay: p, quyNha: b, tamNuong: T, truCo: H, trungKy: I, bac: s, giaChi: d, chi: _, dan: C, tenAn: Y, doi: B.map(function (a) { return { id: a.id, n: a.n || 1, gia: 0 | a.gia, bac: 0 | a.bac }; }), dkLoi: '"Đúng ám hiệu. Cầm lấy Quỷ Diện."', tnDay: "Tay nải chỉ còn chỗ cho 0 món", camBay: "Mang hàng — không bay được", keCuop: "Kẻ cướp", dongDoi: "Đồng đội", daiDeo: m + " · PK tự do · mang hàng: cấm bay", daiDeo2: m + " · PK tự do", daiCho: "Quỷ Diện · ngươi là " + Y, roiHang: "Rơi hàng: " + R(A.map(function (a) { return [a.id, a.n]; })) + ".", doiThuRoi: "Đối thủ rơi hàng ·", cuopDem: "cướp 1/" + i + " hôm nay", ghiBan: "Chỉ bán hàng trong Tay Nải. Nhận hàng " + r + ", mỗi món có hạn, đầy lại sau 24 giờ.", khamBao: "Chấp Pháp sắp khám chợ · ", khamDang: "Chấp Pháp đang khám · mở lại sau ", tichThu: "Bị tịch thu: " + R(ha.map(function (a) { return [A[a].id, Math.ceil(A[a].n / 2)]; })) + " — giải ra " + y + ".", dk1: { keo: "ĐIỀU KIỆN", chinh: "Cần [" + H + "] và [" + Ma("quy_dien") + "]", phu: "Thiếu Quỷ Diện thì [Cửa Ngầm] không mở" }, dk2: { keo: "QUỶ DIỆN", chinh: "Nhiệm vụ [Tìm " + x + "] (GĐ " + v + ")", phu: "[" + p + "] ở [" + y + "] đổi lấy [" + g + " mảnh giấy ám hiệu]" }, tn1: { keo: "TAY NẢI LẬU", chinh: "Chỉ hàng trong [Tay Nải] mới bán được", phu: "Mở túi đồ, bấm [Đóng vào Tay Nải]" }, tn2: { keo: "SỨC CHỨA", chinh: "Tối đa [" + n + " loại] · [" + e + " món]", phu: "Chỉ đóng/gỡ [ngoài đèo] — trong đèo, trong chợ thì không" }, deo1: { keo: m.toUpperCase(), chinh: "Đường tới chợ là đất [PK tự do]", phu: "Ai cũng đánh được ai — không cần cờ" }, deo2: { keo: "MANG HÀNG", chinh: "Đang mang hàng thì [không ngự kiếm]", phu: "Phải [đi bộ] trọn con đèo" }, cuop1: { keo: "BỊ CƯỚP", chinh: "Gục trong đèo: [cả Tay Nải] rơi ra đất", phu: "Trang bị, túi đồ thường [không rơi] · hàng [khoá] thì mất" }, cuop2: { keo: "KẺ CƯỚP", chinh: "[Kẻ hạ ngươi] nhặt được hàng", phu: "Mỗi người cướp tối đa [" + i + " chuyến]/ngày — quá số thì người gục [giữ hàng]" }, ht1: { keo: "ĐI CÓ BẠN", chinh: "Rủ [tổ đội] hộ tống qua đèo", phu: "Đông người, kẻ cướp khó ra tay" }, ht2: { keo: "TIÊU SƯ", chinh: "Đồng đội ở trong chợ lúc ngươi bán: [+" + o + "%] Hắc Phiếu", phu: b + " thưởng riêng, chia đều — [không trừ] phần ngươi" }, cho1: { keo: x.toUpperCase(), chinh: "Trong chợ ai cũng là [Khách Vô Danh]", phu: "[Không đánh nhau] · " + b + " [chỉ thu mua], không bán" }, ban1: { keo: "BÁN HÀNG", chinh: "Bán cho [" + b + "] — thu [" + c + " món]", phu: "Quầy nhận [" + r + "] · trả [" + l + "% Hắc Phiếu] + [" + (100 - l) + "% Linh Thạch]" }, ban2: { keo: "HŨ NHU CẦU", chinh: "Bán càng nhiều, [giá càng tụt]", phu: "Mỗi món một hũ riêng, [đầy lại sau 24 giờ] · bán món [khan] trước" }, doi1: { keo: "QUẦY ĐỔI", chinh: "Đổi [Hắc Phiếu] lấy hàng hiếm", phu: "[" + Ma(_) + "] ([" + d + "] phiếu) luyện [" + Ma(C) + "] — lên [" + I + "]" }, doi2: { keo: "HẮC DANH", chinh: "Mỗi Hắc Phiếu kiếm được: [+1 Hắc Danh]", phu: "Bậc cao mở thêm hàng · trần [" + h + "] phiếu/ngày" }, kham1: { keo: "KHÁM CHỢ", chinh: "Chấp Pháp ập vào — báo trước [" + f + " giây]", phu: "Quầy [ngừng thu] · mang hàng thì [rời chợ] ngay" }, kham2: { keo: "BỊ KHÁM", chinh: "Còn trong chợ: [tịch thu một nửa] Tay Nải", phu: "Giải ra [" + y + "] · chợ đóng [" + u + " phút]" }, ket: { keo: "LÊN ĐƯỜNG", chinh: "[" + y + "] → [" + m + "] → [" + x + "]", phu: "Quầy mở [" + r + "] · đấu giá kín ở [" + T + "]" } }; }
+    function Yt() { var t = ma() || {}, n = t.TAY_NAI_O || 6, e = t.TAY_NAI_MON || 40, i = t.CUOP_NGAY || 5, o = Math.round(100 * (null != t.TIEU_SU_THUONG ? t.TIEU_SU_THUONG : .1)), l = Math.round(100 * (null != t.TY_LE_PHIEU ? t.TY_LE_PHIEU : .8)), r = (null != t.GIAO_TU ? t.GIAO_TU : 11) + "h–" + (null != t.GIAO_DEN ? t.GIAO_DEN : 24) + "h", h = t.TRAN_PHIEU_NGAY || 600, c = (t.THU_MUA || []).length || 9, f = t.KHAM_BAO_TRUOC_GIAY || 60, u = t.KHAM_PHUT || 10, d = t.GIA_HUYET_NGOC_CHI || 200, g = (t.MANH_GIAY || w).length, v = t.GD ? t.GD.AM_HIEU : 32, s = t.BAC_DANH && t.BAC_DANH.length >= 3 ? t.BAC_DANH : [{ ten: "Mặt Lạ", tu: 0 }, { ten: "Khách Quen", tu: 100 }, { ten: "Người Nhà", tu: 500 }, { ten: "Tâm Phúc", tu: 1500 }], y = ka(k, "Ma Động"), m = ka(S, "Hắc Phong Lĩnh"), x = ka(M, "Hắc Thị"), p = Aa(k, t.NPC_AN_MAY || "lao_an_may_gu", "Lão Ăn Mày Gù"), b = Aa(M, t.NPC_QUY_NHA || "quy_nha_lao_nhan", "Quỷ Nha Lão Nhân"), T = Aa(M, t.NPC_DAU_GIA || "mac_tam_nuong", "Mặc Tam Nương"), _ = t.HUYET_NGOC_CHI || "huyet_ngoc_chi", C = t.NGUNG_NGUYEN_DAN || "ngung_nguyen_dan", P = a.realmById, N = P && P("truc_co_1") || {}, E = P && P("truc_co_2") || {}, H = String(N.name || "Trúc Cơ").replace(/\s*(Sơ Kỳ|tầng \d+)$/i, "") || "Trúc Cơ", I = /Trung/.test(String(E.name || "")) ? E.name : "Trúc Cơ Trung Kỳ", D = a.Gateway && a.Gateway.selfId, Y = t.tenAn ? t.tenAn(D || "khach_vo_danh") : "Khách Vô Danh #37", B = (t.DOI || []).filter(function (a) { return (0 | a.bac) <= 1; }).slice(0, 2), G = (t.DOI || []).filter(function (a) { return 2 == (0 | a.bac); })[0]; function R(a) { return a.map(function (a) { return Ma(a[0]) + " x" + a[1]; }).join(", "); } return G && B.push(G), B.length || (B = [{ id: _, n: 1, gia: d, bac: 1 }]), { moPhu: "Hướng Dẫn · Chợ Đen Dưới " + y, maDong: y, deo: m, cho: x, anMay: p, quyNha: b, tamNuong: T, truCo: H, trungKy: I, bac: s, giaChi: d, chi: _, dan: C, tenAn: Y, doi: B.map(function (a) { return { id: a.id, n: a.n || 1, gia: 0 | a.gia, bac: 0 | a.bac }; }), dkLoi: '"Đúng ám hiệu. Cầm lấy Quỷ Diện."', tnDay: "Tay nải chỉ còn chỗ cho 0 món", camBay: "Mang hàng — không bay được", keCuop: "Kẻ cướp", dongDoi: "Đồng đội", daiDeo: m + " · PK tự do · mang hàng: cấm bay", daiDeo2: m + " · PK tự do", daiCho: "Quỷ Diện · ngươi là " + Y, roiHang: "Rơi hàng: " + R(A.map(function (a) { return [a.id, a.n]; })) + ".", doiThuRoi: "Đối thủ rơi hàng ·", cuopDem: "cướp 1/" + i + " hôm nay", ghiBan: "Chỉ bán hàng trong Tay Nải. Nhận hàng " + r + ", mỗi món có hạn, đầy lại sau 24 giờ.", khamBao: "Chấp Pháp sắp khám chợ · ", khamDang: "Chấp Pháp đang khám · mở lại sau ", tichThu: "Bị tịch thu: " + R(ha.map(function (a) { return [A[a].id, Math.ceil(A[a].n / 2)]; })) + " — giải ra " + y + ".", dk1: { keo: "ĐIỀU KIỆN", chinh: "Cần [" + H + "] và [" + Ma("quy_dien") + "]", phu: "Thiếu Quỷ Diện thì [Cửa Ngầm] không mở" }, dk2: { keo: "QUỶ DIỆN", chinh: "Nhiệm vụ [Tìm " + x + "] (GĐ " + v + ")", phu: "[" + p + "] ở [" + y + "] đổi lấy [" + g + " mảnh giấy ám hiệu]" }, tn1: { keo: "TAY NẢI LẬU", chinh: "Chỉ hàng trong [Tay Nải] mới bán được", phu: "Mở túi đồ, bấm [Đóng vào Tay Nải]" }, tn2: { keo: "SỨC CHỨA", chinh: "Tối đa [" + n + " loại] · [" + e + " món]", phu: "Chỉ đóng/gỡ [ngoài đèo] — trong đèo, trong chợ thì không" }, deo1: { keo: m.toUpperCase(), chinh: "Đường tới chợ là đất [PK tự do]", phu: "Ai cũng đánh được ai — không cần cờ" }, deo2: { keo: "MANG HÀNG", chinh: "Đang mang hàng thì [không ngự kiếm]", phu: "Phải [đi bộ] trọn con đèo" }, cuop1: { keo: "BỊ CƯỚP", chinh: "Gục trong đèo: [cả Tay Nải] rơi ra đất", phu: "Trang bị, túi đồ thường [không rơi] · hàng [khoá] thì mất" }, cuop2: { keo: "KẺ CƯỚP", chinh: "[Kẻ hạ ngươi] nhặt được hàng", phu: "Mỗi người cướp tối đa [" + i + " chuyến]/ngày — quá số thì người gục [giữ hàng]" }, ht1: { keo: "ĐI CÓ BẠN", chinh: "Rủ [tổ đội] hộ tống qua đèo", phu: "Đông người, kẻ cướp khó ra tay" }, ht2: { keo: "TIÊU SƯ", chinh: "Đồng đội ở trong chợ lúc ngươi bán: [+" + o + "%] Hắc Phiếu", phu: b + " thưởng riêng, chia đều — [không trừ] phần ngươi" }, cho1: { keo: x.toUpperCase(), chinh: "Trong chợ ai cũng là [Khách Vô Danh]", phu: "[Không đánh nhau] · " + b + " [chỉ thu mua], không bán" }, ban1: { keo: "BÁN HÀNG", chinh: "Bán cho [" + b + "] — thu [" + c + " món]", phu: "Quầy nhận [" + r + "] · trả [" + l + "% Hắc Phiếu] + [" + (100 - l) + "% Linh Thạch]" }, ban2: { keo: "HŨ NHU CẦU", chinh: "Bán càng nhiều, [giá càng tụt]", phu: "Mỗi món một hũ riêng, [đầy lại sau 24 giờ] · bán món [khan] trước" }, doi1: { keo: "QUẦY ĐỔI", chinh: "Đổi [Hắc Phiếu] lấy hàng hiếm", phu: "[" + Ma(_) + "] ([" + d + "] phiếu) luyện [" + Ma(C) + "] — lên [" + I + "]" }, doi2: { keo: "HẮC DANH", chinh: "Mỗi Hắc Phiếu kiếm được: [+1 Hắc Danh]", phu: "Bậc cao mở thêm hàng · trần [" + h + "] phiếu/ngày" }, kham1: { keo: "KHÁM CHỢ", chinh: "Chấp Pháp ập vào — báo trước [" + f + " giây]", phu: "Quầy [ngừng thu] · mang hàng thì [rời chợ] ngay" }, kham2: { keo: "BỊ KHÁM", chinh: "Còn trong chợ: [tịch thu một nửa] Tay Nải", phu: "Giải ra [" + y + "] · chợ đóng [" + u + " phút]" }, ket: { keo: "LÊN ĐƯỜNG", chinh: "[" + y + "] → [" + m + "] → [" + x + "]", phu: "Quầy mở [" + r + "] · đấu giá công khai bằng Linh Thạch ở [" + T + "]" } }; }
 }(__ns_);
 
 } catch (err) { __loi_(err); }
@@ -34372,6 +34372,15 @@ try {
         return !1; if (i.anNguoi && i.anNguoi(a))
         return !0; if (!i.chamNguoi || !i.chamNguoi())
         return !1; var n = e.Gateway, r = e.Targeting; return !(n && n.partyMember && n.partyMember(a.id) || r && r.thuDich && r.thuDich(a)); }
+    function canEmitRemoteVfx(a) {
+        if (!a.seen || t(a)) return !1;
+        var camera = e.Camera, renderer = e.Renderer;
+        if (!camera || !renderer || !(renderer.w > 0 && renderer.h > 0)) return !0;
+        var x = camera.renderX ? camera.renderX() : camera.x, y = camera.renderY ? camera.renderY() : camera.y;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return !0;
+        var margin = e.SceneWorld && e.SceneWorld.CULL ? e.SceneWorld.CULL.remote : 336;
+        return a.x > x - margin && a.x < x + renderer.w + margin && a.y > y - margin && a.y < y + renderer.h + margin;
+    }
     function l(a, i) { var n = i.state || "idle", r = i.ps || ""; if (n === a.state && r === a.pose || (a.actTime = 0), a.state = n, a.pose = r, void 0 !== i.hp) {
         var t = Math.max(0, Math.min(1, i.hp / 100));
         a.seen && t < a.hp && (a.hurtT = .35), a.hp = t;
@@ -34402,7 +34411,9 @@ try {
         var n = i.cfg;
         if (n && JSON.stringify(n) !== JSON.stringify(a.cfg)) {
             var h = !(!a.cfg || !a.cfg.lucTinh);
-            a.cfg = n, h !== !!n.lucTinh && e.LucTinhTrucKiem && e.LucTinhTrucKiem.hide && e.LucTinhTrucKiem.hide(a), a.choSheet = !0, t(a) ? (a.sheet = null, a.sheetKey = null, a.sheetPending = !1) : r(a);
+            // Crowd snapshots contain identities outside the camera. Build a
+            // sheet only from draw(), after the scene's visibility policy ran.
+            a.cfg = n, h !== !!n.lucTinh && e.LucTinhTrucKiem && e.LucTinhTrucKiem.hide && e.LucTinhTrucKiem.hide(a), a.choSheet = !0, a.sheet = null, a.sheetKey = null, a.sheetPending = !1;
         }
         var u = i.pos;
         if (u) {
@@ -34539,7 +34550,7 @@ try {
     } var l = Math.abs(i.x - (void 0 === i.lastX ? i.x : i.lastX)) + Math.abs(i.y - (void 0 === i.lastY ? i.y : i.lastY)); i.lastX = i.x, i.lastY = i.y, i.stepHold = l > .05 ? .15 : Math.max(0, (i.stepHold || 0) - n), i.stepHold > 0 && !i.flying && (i.walkT = (i.walkT || 0) + n * a.PLAYER.CAST_MOVE_MULT); var o = i.flying ? 1 : 0; if (i.flyRise !== o) {
         var h = n / a.FLY.RISE_TIME;
         i.flyRise = i.flyRise < o ? Math.min(o, i.flyRise + h) : Math.max(o, i.flyRise - h);
-    } if (e.VFX) {
+    } if (e.VFX && canEmitRemoteVfx(i)) {
         if (i.downed)
             i.bloodT -= n, i.bloodT <= 0 && (i.bloodT = a.DOWNED.BLOOD_EVERY, e.VFX.spawnBloodSpit(i.x, i.y, i.dir, 3));
         else if ("sit" === i.state) {
@@ -34586,7 +34597,7 @@ try {
         !u && e.VFX && e.VFX.drawPlayerStatus && e.VFX.drawPlayerStatus(t, g, m - f, n, n.animTime, "front"), n.tuiSang > 0 && e.TuiMuFX && e.TuiMuFX.veNguoi(t, g, m - f, n, n.tuiSang, n.animTime, "front", u), n.freezeT > 0 && e.VFX && e.VFX.drawPlayerFrozen && e.VFX.drawPlayerFrozen(t, g, m - f, n, n.animTime), v(n, t, g, m - f);
     } };
     var s = [[0, 1], [-1, 0], [1, 0], [0, -1]];
-    i.offscreen = function (a) { a.choSheet && !t(a) && r(a), a.sheet && e.Player && e.Player.phiKiemPose && e.Player.phiKiemPose(a); }, i.tagStyle = function (a) { var i = e.TamLoUI && e.TamLoUI.tagStyle ? e.TamLoUI.tagStyle(a) : null; if (i)
+    i.offscreen = function (a) { a.sheet && e.Player && e.Player.phiKiemPose && e.Player.phiKiemPose(a); }, i.tagStyle = function (a) { var i = e.TamLoUI && e.TamLoUI.tagStyle ? e.TamLoUI.tagStyle(a) : null; if (i)
         return i; var n = e.DaiHoiUI && e.DaiHoiUI.tagStyle ? e.DaiHoiUI.tagStyle(a) : null; if (n)
         return n; var r = e.TamMaUI && e.TamMaUI.tagStyle ? e.TamMaUI.tagStyle(a) : null; if (r)
         return r; var t = e.Gateway, l = !(!t || !(t.duel && t.duel.id === a.id || t.tmcLaDich && t.tmcLaDich(a.id))) || !!(e.PhongDiaUI && e.PhongDiaUI.laDichNguoi && e.PhongDiaUI.laDichNguoi(a)), o = !!a.doSat, h = !o && !!(e.Gateway && e.Gateway.honNghiep && e.Gateway.honNghiep[a.id]), u = !!(e.Targeting && e.Targeting.coDich && e.Targeting.coDich(a)), f = e.Gateway && e.Gateway.daoCua && e.Gateway.daoCua[a.id] || "", d = !!(f && e.Targeting && e.Targeting.daoDich && e.Targeting.daoDich(a)); return { doiThu: l, doSat: o, coDich: u || d, bar: l || o || u || d || a.hp < 1 || a.downed, barW: l || o ? 24 : 18, frame: o ? "#4a0806" : l ? "#3a0f0c" : "#1a1410", nameColor: o ? "#ff2d1a" : l ? "#ff5b4d" : a.downed ? "#9aa3ad" : h ? "#a8323c" : f && e.ChinhDao && e.ChinhDao.MAU_TEN[f] || "#bfe0ff" }; };
@@ -34706,15 +34717,109 @@ try {
         return i(null), Promise.resolve({ ok: !0 });
     } return e.Net.online ? (t && t.localOnly ? e.Net.client.auth.signOut({ scope: "local" }) : e.Net.client.auth.signOut()).then(function () { return i(null), { ok: !0 }; }) : (i(null), Promise.resolve({ ok: !0 })); }, n._apiBase = s, n.deleteAskName = function () { var e = n.user; if (!e)
         return !1; var r = e.user_metadata || {}; if (r.gamota_user_id)
-        return !0; var o = String(e.email || "").toLowerCase(); return (!0 === r.guest || n.isGuest()) && o.slice(-22) === "@" + t; }, n.deleteAccount = function (t) { if (!n.user)
-        return Promise.resolve({ ok: !1, error: "Chưa có tài khoản đang đăng nhập." }); if (n.localFixture)
-        return Promise.resolve({ ok: !1, error: "Chế độ kiểm thử không có tài khoản thật." }); if (!e.Net.online || !e.Net.client)
-        return Promise.resolve({ ok: !1, error: "Không thể xoá tài khoản khi đang ngoại tuyến." }); var r = s(); return r ? e.Net.client.auth.getSession().then(function (e) { var n = e && e.data && e.data.session, o = n && n.access_token; return o ? fetch(r + "/api/account/delete", { method: "DELETE", headers: { Authorization: "Bearer " + o, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(t || {}) }).then(function (e) { return e.json().catch(function () { return {}; }).then(function (n) { return e.ok ? { ok: !0 } : { ok: !1, error: n.error || "Máy chủ chưa xoá được tài khoản.", can: n.can }; }); }) : { ok: !1, error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại." }; }).then(function (t) { if (!t || !t.ok)
-        return t || { ok: !1, error: "Xoá tài khoản thất bại." }; e.CloudSave && (e.CloudSave.stop(), e.CloudSave.clearLocal(null)); var r = c(); if (r && r.name === n.username)
-        try {
-            window.localStorage.removeItem(a);
+        return !0; var o = String(e.email || "").toLowerCase(); return (!0 === r.guest || n.isGuest()) && o.slice(-22) === "@" + t; }, n.deleteAccount = function (t) {
+        if (n._deletePending)
+            return n._deletePending;
+        if (!n.user)
+            return Promise.resolve({ ok: !1, error: "Chưa có tài khoản đang đăng nhập." });
+        if (n.localFixture)
+            return Promise.resolve({ ok: !1, error: "Chế độ kiểm thử không có tài khoản thật." });
+        if (!e.Net.online || !e.Net.client)
+            return Promise.resolve({ ok: !1, error: "Không thể xoá tài khoản khi đang ngoại tuyến." });
+        var apiBase = s();
+        if (!apiBase)
+            return Promise.resolve({ ok: !1, error: "Chưa cấu hình máy chủ xử lý xoá tài khoản." });
+        var client = e.Net.client, accountId = n.user.id, accountName = n.username, accessToken = null;
+        var gateway = e.Gateway, pause = null, deadlineTimer = null, expired = !1, controller = null;
+        var timeoutReply = { ok: !1, code: "account_online", error: "Chưa nhận được xác nhận xoá tài khoản. Hãy thử lại sau khi nhân vật ngắt kết nối." };
+        function sameSession() {
+            if (e.Net.client !== client || !n.user || n.user.id !== accountId)
+                return !1;
+            // getSession validates against the server; after deletion it would
+            // invalidate the old account. Check the configured local session
+            // instead, so cleanup cannot sign out a newly selected account.
+            try {
+                var session = JSON.parse(window.localStorage.getItem("pntt_session_v1") || "null");
+                session = session && (session.currentSession || session);
+                return !!(session && session.user && session.user.id === accountId && session.access_token === accessToken);
+            }
+            catch (err) {
+                return !1;
+            }
         }
-        catch (e) { } return e.Net.client.auth.signOut({ scope: "local" }).catch(function () { }).then(function () { return i(null), { ok: !0 }; }); }) : Promise.resolve({ ok: !1, error: "Chưa cấu hình máy chủ xử lý xoá tài khoản." }); };
+        function resume() {
+            if (pause && gateway && gateway.resumeAfterAccountDeletion)
+                gateway.resumeAfterAccountDeletion(pause);
+            pause = null;
+        }
+        function removeAccount() {
+            if (expired)
+                return Promise.resolve(timeoutReply);
+            if (!sameSession())
+                return Promise.resolve({ ok: !1, code: "account_changed", error: "Phiên đăng nhập đã thay đổi. Hãy xác nhận lại tài khoản cần xoá." });
+            return fetch(apiBase + "/api/account/delete", {
+                method: "DELETE",
+                headers: { Authorization: "Bearer " + accessToken, Accept: "application/json", "Content-Type": "application/json" },
+                body: JSON.stringify(t || {}),
+                signal: controller ? controller.signal : void 0
+            }).then(function (reply) {
+                return reply.json().catch(function () { return {}; }).then(function (data) {
+                    if (reply.ok)
+                        return { ok: !0 };
+                    if ("account_online" === data.code && !expired)
+                        return new Promise(function (resolve) { setTimeout(resolve, 100); }).then(removeAccount);
+                    return { ok: !1, error: data.error || "Máy chủ chưa xoá được tài khoản.", code: data.code, can: data.can };
+                });
+            });
+        }
+        var pending = client.auth.getSession().then(function (reply) {
+            var session = reply && reply.data && reply.data.session;
+            accessToken = session && session.access_token;
+            if (!accessToken)
+                return { ok: !1, error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại." };
+            if (!session.user || session.user.id !== accountId || !sameSession())
+                return { ok: !1, code: "account_changed", error: "Phiên đăng nhập đã thay đổi. Hãy xác nhận lại tài khoản cần xoá." };
+            if (gateway && gateway.pauseForAccountDeletion)
+                pause = gateway.pauseForAccountDeletion();
+            controller = "function" == typeof AbortController ? new AbortController : null;
+            var timeout = new Promise(function (resolve) {
+                deadlineTimer = setTimeout(function () {
+                    expired = !0;
+                    resolve(timeoutReply);
+                    controller && controller.abort();
+                }, 5e3);
+            });
+            return Promise.race([removeAccount(), timeout]);
+        }).then(function (reply) {
+            deadlineTimer && clearTimeout(deadlineTimer);
+            if (!reply || !reply.ok) {
+                resume();
+                return reply || { ok: !1, error: "Xoá tài khoản thất bại." };
+            }
+            if (!sameSession()) {
+                resume();
+                return reply;
+            }
+            e.CloudSave && (e.CloudSave.stop(), e.CloudSave.clearLocal(null));
+            var guest = c();
+            if (guest && guest.name === accountName)
+                try {
+                    window.localStorage.removeItem(a);
+                }
+                catch (err) { }
+            var signedOutUser = n.user;
+            return client.auth.signOut({ scope: "local" }).catch(function () { }).then(function () {
+                n.user === signedOutUser ? i(null) : n.user && resume();
+                return { ok: !0 };
+            });
+        }).catch(function (err) {
+            deadlineTimer && clearTimeout(deadlineTimer);
+            resume();
+            return { ok: !1, error: e.Net.viError ? e.Net.viError(err) : err && err.message || "Không kết nối được máy chủ." };
+        });
+        n._deletePending = pending.then(function (reply) { n._deletePending = null; return reply; });
+        return n._deletePending;
+    };
 }(__ns_), function (e) {
     "use strict";
     var n = e.Auth;
@@ -34935,7 +35040,7 @@ try {
     n.dauLa = U, n.dauKd = function () { return w; }, n.sendNetReport = V;
     var H = 0;
     n.mapEpoch = 0;
-    var M = 0, P = !1, W = 0, N = 0, O = 0, L = [], B = { x: -1, y: -1, dir: -1, state: "", pose: "", fly: -1, fishing: -1, fishX: -1, fishY: -1 }, E = {}, K = 0, q = {}, R = {}, Q = !1, j = null, G = 1e3, Y = null, z = !1, $ = !1, J = null, Z = !1;
+    var M = 0, P = !1, W = 0, N = 0, O = 0, L = [], B = { x: -1, y: -1, dir: -1, state: "", pose: "", fly: -1, fishing: -1, fishX: -1, fishY: -1 }, E = {}, K = 0, q = {}, R = {}, Q = !1, j = null, G = 1e3, Y = null, z = !1, $ = !1, J = null, Z = !1, accountDeletionPause = null;
     n.daChao = !1, n.dongNguoi = null;
     var ee = null, ne = {};
     function te() { var e = window.PNTT_RUNTIME_CONFIG || {}, n = String(e.serverUrl || "").trim(); return n ? "auto" !== n ? n : "undefined" == typeof location || "file:" === location.protocol ? null : ("https:" === location.protocol ? "wss://" : "ws://") + location.host + "/" : null; }
@@ -34954,7 +35059,24 @@ try {
     catch (e) {
         return null;
     } }
-    n.login = function (e) { return new Promise(function (t) { var a = !1; function o(e) { a || (a = !0, n.onLogin = null, t(e)); } n.onLogin = o, n.connect() ? setTimeout(function () { o(null); }, e || 6e3) : o(null); }); }, n.connect = function (t) { var a = te(); if (!a)
+    n.pauseForAccountDeletion = function () {
+        if (accountDeletionPause)
+            return accountDeletionPause;
+        accountDeletionPause = {};
+        j && (clearTimeout(j), j = null);
+        n.connected = !1, n.ready = !1;
+        try {
+            n.socket && n.socket.readyState < 2 && n.socket.close(1000, "account deletion");
+        }
+        catch (err) { }
+        return accountDeletionPause;
+    }, n.resumeAfterAccountDeletion = function (pause) {
+        if (!pause || accountDeletionPause !== pause)
+            return !1;
+        accountDeletionPause = null;
+        return n.connect();
+    }, n.login = function (e) { return new Promise(function (t) { var a = !1; function o(e) { a || (a = !0, n.onLogin = null, t(e)); } n.onLogin = o, n.connect() ? setTimeout(function () { o(null); }, e || 6e3) : o(null); }); }, n.connect = function (t) { if (accountDeletionPause)
+        return !1; var a = te(); if (!a)
         return n.lastError = "Không rõ địa chỉ máy chủ.", !1; if (n.socket && (0 === n.socket.readyState || 1 === n.socket.readyState))
         return !0; n.onReady = t || n.onReady, n.bindIntents(); var o, i = function () { var e = window.PNTT_RUNTIME_CONFIG || {}, n = String(e.serverUrlTrongNuoc || "").trim(); if (!/^wss:\/\//i.test(n))
         return null; if (!oe)
@@ -34990,7 +35112,9 @@ try {
         try {
             d.close();
         }
-        catch (e) { } }, 4e3)), n.socket.onopen = function () { r = !0, s && (clearTimeout(s), s = null), n.connected = !0, n.lastError = null, (e.Net && e.Net.online && e.Net.client ? e.Net.client.auth.getSession().then(function (e) { var t = e && e.data && e.data.session; return t && t.access_token ? t.access_token : null; }).catch(function () { return null; }) : Promise.resolve(null)).then(function (t) { if (null !== t) {
+        catch (e) { } }, 4e3)), n.socket.onopen = function () { if (accountDeletionPause || d !== n.socket)
+        return; r = !0, s && (clearTimeout(s), s = null), n.connected = !0, n.lastError = null, (e.Net && e.Net.online && e.Net.client ? e.Net.client.auth.getSession().then(function (e) { var t = e && e.data && e.data.session; return t && t.access_token ? t.access_token : null; }).catch(function () { return null; }) : Promise.resolve(null)).then(function (t) { if (accountDeletionPause || d !== n.socket || 1 !== d.readyState)
+        return; if (null !== t) {
         var a = { op: "hello", token: t, name: le(), proto: n.PROTOCOL };
         T && (a.snap = 2), e.Formations && e.FormationState && (a.features = { formation: e.Formations.PROTOCOL }), (a.features = a.features || {}).daiHoi = 3, a.features.bay = 2, e.CheDai && e.CheDaiUI && (a.features.cheDai = e.CheDai.PROTOCOL), fe(a);
     }
@@ -35002,7 +35126,8 @@ try {
             n.socket && n.socket.close();
         }
         catch (e) { }
-    } }); }, n.socket.onmessage = function (t) { var a; u = !0; var o = x.on ? x.now() : 0; try {
+    } }); }, n.socket.onmessage = function (t) { if (accountDeletionPause || d !== n.socket)
+        return; var a; u = !0; var o = x.on ? x.now() : 0; try {
         a = JSON.parse(t.data);
     }
     catch (e) {
@@ -35070,19 +35195,30 @@ try {
             if (P && null != t.ep && (0 | t.ep) !== n.mapEpoch)
                 v.snap2Stale++;
             else {
-                var a, o, i = e.SnapDelta.apply(T, t);
+                var a, o, previousPlayers = t.full ? T.players : null, previousMobs = t.full ? T.mobs : null, i = e.SnapDelta.apply(T, t);
                 if (!i.ok)
                     return c(t.t), a = i.why, void ((o = Date.now()) - _e < 1e3 || (_e = o, v.resyncs++, x.count("mạng · xin toàn cảnh"), x.on && x.warn("resync", "Ảnh chụp lệch (" + a + ") — xin toàn cảnh"), fe({ op: "resync" })));
-                if (t.full && v.snap2Full++, t.gp)
-                    for (var r = 0; r < t.gp.length; r++) {
-                        var u = t.gp[r];
+                var gonePlayers = t.gp, goneMobs = t.ge;
+                if (t.full) {
+                    v.snap2Full++;
+                    // A full resync can follow a lost removal delta. Compare
+                    // codec-owned IDs only: local story entities are not part
+                    // of this server snapshot and must stay untouched.
+                    var removedPlayers = new Set(gonePlayers || []), removedMobs = new Set(goneMobs || []);
+                    previousPlayers.forEach(function (record, id) { T.players.has(id) || removedPlayers.add(id); });
+                    previousMobs.forEach(function (record, id) { T.mobs.has(id) || removedMobs.add(id); });
+                    gonePlayers = Array.from(removedPlayers), goneMobs = Array.from(removedMobs);
+                }
+                if (gonePlayers)
+                    for (var r = 0; r < gonePlayers.length; r++) {
+                        var u = gonePlayers[r];
                         n.remotes[u] && v.aoiExits++, Ue(u);
                     }
-                if (t.ge)
-                    for (var s = e.SceneWorld, l = 0; l < t.ge.length; l++) {
-                        delete m[t.ge[l]];
-                        var d = s && s.enemies ? hn(s, t.ge[l]) : null;
-                        d && (d.netSeen = !1), (d && d.def && d.def.tamLo && !d.dead || d && !d.dead && e.VetNutUI && e.VetNutUI.dangTrong()) && (d.xa = !0);
+                if (goneMobs)
+                    for (var s = e.SceneWorld, l = 0; l < goneMobs.length; l++) {
+                        delete m[goneMobs[l]], delete ne[goneMobs[l]];
+                        var d = s && s.enemies ? hn(s, goneMobs[l]) : null;
+                        d && (d.netSeen = !1, d.dead || (d.xa = !0));
                     }
                 Ie({ op: "snap", t: t.t, p: i.players, e: i.mobs });
             } }(t);
@@ -35354,10 +35490,12 @@ try {
                 return "bad_token" === t.code || "kicked" === t.code || "outdated" === t.code ? (Y = { code: t.code, msg: t.msg }, void ("bad_token" === t.code && e.AuthUI && e.AuthUI.open && e.AuthUI.open(t.msg))) : void (e.HUD && e.HUD.setCaption && e.HUD.setCaption(t.msg || "Máy chủ từ chối yêu cầu."));
             n.onNoChar && n.onNoChar();
         } }(t);
-    } }(a), x.on && function (e, n, t) { var a = n && n.length || 0; x.count("mạng · ký tự nhận", a), !e || "snap" !== e.op && "snap2" !== e.op || (x.count("mạng · ký tự ảnh chụp", a), x.time("mạng · parse+áp ảnh chụp", t), x.time("mạng · người trong ảnh chụp", (e.p || []).length), x.time("mạng · quái trong ảnh chụp", (e.e || []).length)); }(a, t.data, x.now() - o); }, n.socket.onclose = function (t) { !Y && t && "đăng nhập nơi khác" === t.reason && (Y = { code: "kicked", msg: "Tài khoản vừa đăng nhập ở nơi khác." }); var a = !(!t || 4503 !== t.code); if (a) {
+    } }(a), x.on && function (e, n, t) { var a = n && n.length || 0; x.count("mạng · ký tự nhận", a), !e || "snap" !== e.op && "snap2" !== e.op || (x.count("mạng · ký tự ảnh chụp", a), x.time("mạng · parse+áp ảnh chụp", t), x.time("mạng · người trong ảnh chụp", (e.p || []).length), x.time("mạng · quái trong ảnh chụp", (e.e || []).length)); }(a, t.data, x.now() - o); }, n.socket.onclose = function (t) { if (d !== n.socket)
+        return; !Y && t && "đăng nhập nơi khác" === t.reason && (Y = { code: "kicked", msg: "Tài khoản vừa đăng nhập ở nơi khác." }); var a = !(!t || 4503 !== t.code); if (a) {
         var o = /(\d+)\s*\/\s*(\d+)/.exec(t.reason || "");
         n.dongNguoi = { luc: Date.now(), tu: n.dongNguoi && n.dongNguoi.tu || Date.now(), n: o ? +o[1] : 0, max: o ? +o[2] : 0 }, G = Math.max(G, 8e3), n.daChao && e.HUD && e.HUD.setCaption && e.HUD.setCaption("Tiên giới đang đông đạo hữu — đang chờ chỗ trống để nối lại…");
-    } v.drops++, n.connected = !1, n.ready = !1, Te = null, xe = null, Z = !1, n.remotes = {}, n.roster = {}, T && e.SnapDelta.reset(T), n.duel = null, n.doSatUntil = 0, n.invite = null, n.duelInvites = Object.create(null), n.duelInviteOrder = [], n.party = null, n.partyPending = Object.create(null), n.partyInviteOrder = [], n.sectPending = Object.create(null), n.sectInviteOrder = [], n.tmcDich = null, n.dhDich = null, e.Chat && e.Chat.setInvite && e.Chat.setInvite("sect", null), e.FormationState ? e.FormationState.reset(n.formation, !1, n.mapEpoch) : n.formation.supported = !1, e.FormationUI && e.FormationUI.setSupported && e.FormationUI.setSupported(!1), e.Chat && e.Chat.setInvite && e.Chat.setInvite("party", null), e.Chat && e.Chat.setInvite && e.Chat.setInvite("duel", null), e.HUD && e.HUD.renderParty && e.HUD.renderParty(null), e.Chat && e.Chat.setParty && e.Chat.setParty(null), e.HUD && e.HUD.setOnlineCount && e.HUD.setOnlineCount(0), s && (clearTimeout(s), s = null); var r = i && !u && !Y && !a; r && ie(), Y ? function () { var n = e.Net && e.Net.client && e.Net.client.auth; if ("kicked" !== Y.code)
+    } v.drops++, n.connected = !1, n.ready = !1, Te = null, xe = null, Z = !1, n.remotes = {}, n.roster = {}, T && e.SnapDelta.reset(T), n.duel = null, n.doSatUntil = 0, n.invite = null, n.duelInvites = Object.create(null), n.duelInviteOrder = [], n.party = null, n.partyPending = Object.create(null), n.partyInviteOrder = [], n.sectPending = Object.create(null), n.sectInviteOrder = [], n.tmcDich = null, n.dhDich = null, e.Chat && e.Chat.setInvite && e.Chat.setInvite("sect", null), e.FormationState ? e.FormationState.reset(n.formation, !1, n.mapEpoch) : n.formation.supported = !1, e.FormationUI && e.FormationUI.setSupported && e.FormationUI.setSupported(!1), e.Chat && e.Chat.setInvite && e.Chat.setInvite("party", null), e.Chat && e.Chat.setInvite && e.Chat.setInvite("duel", null), e.HUD && e.HUD.renderParty && e.HUD.renderParty(null), e.Chat && e.Chat.setParty && e.Chat.setParty(null), e.HUD && e.HUD.setOnlineCount && e.HUD.setOnlineCount(0), s && (clearTimeout(s), s = null); if (accountDeletionPause)
+        return; var r = i && !u && !Y && !a; r && ie(), Y ? function () { var n = e.Net && e.Net.client && e.Net.client.auth; if ("kicked" !== Y.code)
         return "bad_token" === Y.code && !z && n && n.refreshSession ? (z = !0, void n.refreshSession().then(function (e) { var n; e && e.data && e.data.session ? (Y = null, pe()) : (n = e && e.error) && ("AuthRetryableFetchError" === n.name || 0 === n.status || n.status >= 500) && ++de <= ce ? (Y = null, z = !1, pe()) : he(); }, he)) : void he(); $ || (e.Auth && e.Auth.signOut ? ($ = !0, e.Auth.signOut({ localOnly: !0 }).then(function (e) { e && e.ok && window.location && "function" == typeof window.location.reload ? window.location.reload() : he(); }, he)) : he()); }() : r && !j ? n.connect() : pe(); }, n.socket.onerror = function () { n.lastError = "Mất kết nối tới máy chủ."; }, !0; };
     var se = "pntt.guestId";
     function le() { if (e.Auth && e.Auth.username)
@@ -35374,7 +35512,7 @@ try {
         var a = function () { e.HUD && e.HUD.setCaption && e.HUD.setCaption(t); };
         a(), J = setInterval(a, 2500);
     } }
-    function pe() { if (!j) {
+    function pe() { if (!accountDeletionPause && !j) {
         var e = Math.round(G * (.5 + .5 * Math.random()));
         j = setTimeout(function () { j = null, n.connect(); }, e), G = Math.min(15e3, Math.round(1.7 * G));
     } }
@@ -35417,7 +35555,7 @@ try {
         var i = e.SceneWorld && e.SceneWorld.player;
         i && (e.Progress.realmId !== i.realmId && e.Player.setRealm(i, e.Progress.realmId), i.exp = e.Progress.exp, i.cfg && (e.Progress.linhCan ? i.cfg.linhCan = e.Progress.linhCan : delete i.cfg.linhCan, e.LinhCanTang && e.LinhCanTang.ganCfg && e.LinhCanTang.ganCfg(i.cfg, e)), e.Player.refreshEquipment(i)), e.HUD && (e.HUD.updateQuest && e.HUD.updateQuest(), e.HUD.refreshRealm && e.HUD.refreshRealm(), e.HUD.refreshBag && e.HUD.refreshBag()), e.LinhSungUI && e.LinhSungUI.sauState && e.LinhSungUI.sauState(), e.SuKienUI && e.SuKienUI.capNhatNut && e.SuKienUI.capNhatNut();
         var r = e.TanNien;
-        if (!n.daHoiTanNien && r && Date.now() < r.KET_THUC + r.HIEN_SAU && (n.daHoiTanNien = !0, n.cmd("tanNien.xem", {}, function (t) { t && t.ok && (n.tanNien = t, e.TanNienFX && e.TanNienFX.datMoc && e.TanNienFX.datMoc(t)); })), n.onReady) {
+        if (!n.daHoiTanNien && r && (n.daHoiTanNien = !0, n.cmd("tanNien.xem", {}, function (t) { t && t.ok && (n.tanNien = t, e.TanNienFX && e.TanNienFX.datMoc && e.TanNienFX.datMoc(t)); })), n.onReady) {
             var u = n.onReady;
             n.onReady = null, u(t);
         }
@@ -35437,7 +35575,20 @@ try {
     else {
         var u;
         for (u = 0; u < (t.p || []).length; u++) {
-            var s = t.p[u], l = n.remotes[s.id] || (n.remotes[s.id] = e.RemotePlayer.create(s.id, Ce(s.id)));
+            var s = t.p[u];
+            // Full snapshots include us for protocol state, but the local
+            // player already has its own simulation and must not be remote.
+            if (Ne(s.id))
+                continue;
+            // Runtime identities (including Tâm Ma disguises) arrive in the
+            // authoritative snapshot. Reuse the join helper, and leave an
+            // unchanged identity and its pending sprite request alone.
+            var identity = Ce(s.id), hasName = Object.prototype.hasOwnProperty.call(s, "name"), hasCfg = Object.prototype.hasOwnProperty.call(s, "cfg");
+            if (hasName && (!identity || identity.name !== s.name) || hasCfg && (!identity || s.cfg !== identity.cfg && JSON.stringify(s.cfg) !== JSON.stringify(identity.cfg))) {
+                var nextIdentity = Object.assign({}, identity || {});
+                hasName && (nextIdentity.name = s.name), hasCfg && (nextIdentity.cfg = s.cfg), Ae(s.id, nextIdentity);
+            }
+            var l = n.remotes[s.id] || (n.remotes[s.id] = e.RemotePlayer.create(s.id, Ce(s.id)));
             l.duelResult = Xe(s.id), y(s.id, t.t, s.x, s.y), e.RemotePlayer.setTarget(l, s);
         }
         we(t.e || [], t.t);
@@ -35451,7 +35602,7 @@ try {
                     continue;
                 (r = e.Enemy.create({ id: i.id, type: i.t, x: i.x, y: i.y })).netSeen = !1, a.enemies.push(r);
             }
-            if (r.tuMay = !1, r.def.tamLo && e.TamLoVe ? (r.xa = !1, e.TamLoVe.onSnap(r, i)) : r.xa && (r.xa = !1), ne[i.id] = { x: i.x, y: i.y }, t && y(i.id, t, i.x, i.y), r.dir = i.dir, r.state = i.st, r.netSeen && i.hp < r.hp && !i.d && e.Enemy.flinch(r, e.Game.time), void 0 !== i.bd && !!i.bd != !!r.bienDi && e.Enemy.datBienDi && e.Enemy.datBienDi(r, !!i.bd), r.hp = i.hp, i.hm && (r.hpMax = i.hm), r.dongSan = +i.ds || 0, null != i.dh) {
+            if (r.tuMay = !1, r.def.tamLo && e.TamLoVe ? (r.xa = !1, e.TamLoVe.onSnap(r, i)) : r.xa && (r.xa = !1), ne[i.id] = { x: i.x, y: i.y }, t && y(i.id, t, i.x, i.y), r.dir = i.dir, r.state = i.st, r.netSeen && i.hp < r.hp && !i.d && e.Enemy.flinch(r, e.Game.time), void 0 !== i.mu && !!i.mu != !!r.bienDi && e.Enemy.datBienDi && e.Enemy.datBienDi(r, !!i.mu), r.hp = i.hp, i.hm && (r.hpMax = i.hm), r.dongSan = +i.ds || 0, null != i.dh) {
                 if (r.netSeen && i.dh !== r.dongSeq && i.dv > 0 && e.VFX && e.VFX.spawnText) {
                     var u = r.y - (r.def && r.def.barY || 16) - 30;
                     e.VFX.spawnText(r.x, u, "+" + (0 | i.dv), "#5ee08a");
@@ -37749,24 +37900,52 @@ try {
     function k(t) { var e = t.subs, n = e.querySelector(".on"); n && e.scrollWidth > e.clientWidth && (e.scrollLeft = Math.max(0, n.offsetLeft - (e.clientWidth - n.offsetWidth) / 2)), C(t); }
     function C(t) { var e = t.subs; e.classList.toggle("m-trai", e.scrollLeft > 2), e.classList.toggle("m-phai", e.scrollLeft + e.clientWidth < e.scrollWidth - 2); }
     function y(ctx, command, payload, onReply) {
-        var token = ctx.token, pending, key;
+        var token = ctx.token, pending, key, entry, owner = t.Auth && t.Auth.user && t.Auth.user.id;
         if (["market.dang", "market.mua", "market.rut", "market.nhan"].indexOf(command) !== -1) {
             pending = e._pendingRequests || (e._pendingRequests = Object.create(null));
-            key = JSON.stringify([t.Auth && t.Auth.user && t.Auth.user.id, command, payload.itemId, payload.qty, payload.price, payload.listingId]);
-            payload = Object.assign({}, payload, { requestId: pending[key] || payload.requestId || s() });
-            pending[key] = payload.requestId;
+            key = JSON.stringify([owner, command, payload.itemId, payload.qty, payload.price, payload.listingId]);
+            entry = pending[key];
+            if (!entry || typeof entry !== "object") entry = pending[key] = { requestId: payload.requestId || s(), requestSeq: null };
+            var inFlight = e._marketInFlight || (e._marketInFlight = Object.create(null));
+            if (inFlight[owner]) {
+                if (token === ctx.token && e._ctx === ctx) onReply({ ok: false, retryable: true, why: "Đang xác nhận giao dịch chợ trước đó. Hãy thử lại." });
+                return;
+            }
+            inFlight[owner] = entry;
+            if (!Number.isSafeInteger(entry.requestSeq)) {
+                ctx.cmd("market.cuatoi", {}, function (reply) {
+                    if (!reply || reply.ok !== true || !Number.isSafeInteger(reply.nextRequestSeq) || reply.nextRequestSeq < 1) {
+                        if (inFlight[owner] === entry) delete inFlight[owner];
+                        if (token === ctx.token && e._ctx === ctx) onReply({ ok: false, retryable: true, why: reply && reply.why || "Chưa đồng bộ được bảng chợ. Hãy thử lại." });
+                        return;
+                    }
+                    entry.requestSeq = reply.nextRequestSeq;
+                    send();
+                });
+                return;
+            }
         }
-        ctx.cmd(command, payload, function (reply) {
+        send();
+        function send() {
+        if (entry && (t.Auth && t.Auth.user && t.Auth.user.id) !== owner) {
+            if (e._marketInFlight && e._marketInFlight[owner] === entry) delete e._marketInFlight[owner];
+            return;
+        }
+        var request = entry ? Object.assign({}, payload, { requestId: entry.requestId, requestSeq: entry.requestSeq }) : payload;
+        ctx.cmd(command, request, function (reply) {
             // A missing response or pending durable save is ambiguous. Keep
-            // its ID per account across redraw and close/reopen. An old ACK
+            // its ID and sequence per account across redraw and reopen. An old ACK
             // must not clear a newer transaction for the same intent.
-            if (pending && reply && reply.ok === true && pending[key] === payload.requestId) delete pending[key];
+            if (entry && e._marketInFlight && e._marketInFlight[owner] === entry) delete e._marketInFlight[owner];
+            if (pending && reply && pending[key] === entry && (reply.ok === true || reply.code === "market_request_expired")) delete pending[key];
+            if (entry && reply && reply.code === "market_sequence_conflict" && pending[key] === entry) entry.requestSeq = null;
             if (token === ctx.token && e._ctx === ctx) {
                 if ((reply = reply || { ok: !1, why: "máy chủ không trả lời" }).chan && !ctx.chan)
                     return ctx.chan = reply.why || "Vạn Bảo Phường chưa mở.", void v(ctx);
                 onReply(reply);
             }
         });
+        }
     }
     function _(t, e) { return n().conLai(t.expiresAt, e).replace(/^còn /, ""); }
     function L(t) { var e = t.price / t.qty; return p(e >= 100 ? Math.round(e) : Math.round(10 * e) / 10); }

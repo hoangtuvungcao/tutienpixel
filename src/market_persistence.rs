@@ -3,12 +3,18 @@ use super::{AccountRecord, AppState, MarketListing, OnlinePlayer, SectRecord};
 use anyhow::Context;
 use serde_json::Value;
 
-/// SQL commits reconcile ambiguous acknowledgements before returning.
+/// Confirm the original writer still owns authority before a no-change or
+/// cached receipt can acknowledge success.
 pub(super) fn recover_for_state(state: &AppState) -> anyhow::Result<()> {
     anyhow::ensure!(
         state.transaction_storage_ready(),
         "PostgreSQL transaction writer is unavailable"
     );
+    if let Some(storage) = &state.postgres_storage {
+        storage
+            .recover()
+            .map_err(|failure| anyhow::anyhow!(failure.error))?;
+    }
     Ok(())
 }
 
@@ -62,7 +68,7 @@ impl From<anyhow::Error> for PlayerTransactionError {
 }
 
 impl AppState {
-    /// Commit a party's admission/reward as one snapshot. The caller owns the
+    /// Commit a party's admission/reward as one account-scoped patch. The caller owns the
     /// source room and publishes these player copies only after this returns.
     /// All players must be distinct authenticated accounts; the closure may
     /// only mutate this slice and must not send packets or acquire room locks.
@@ -74,7 +80,71 @@ impl AppState {
         if players.is_empty() {
             return Err(anyhow::anyhow!("Party contains no authenticated accounts").into());
         }
-        self.transact_players_accounts_state(players, |players, _| mutate(players))
+        if !self.transaction_storage_ready() {
+            return Err(anyhow::anyhow!("PostgreSQL player transactions are disabled").into());
+        }
+        let user_ids: Vec<_> = players
+            .iter()
+            .map(|player| player.user_id.clone())
+            .collect();
+        let mut unique = std::collections::HashSet::new();
+        if user_ids.iter().any(|id| !unique.insert(id.as_str())) {
+            return Err(anyhow::anyhow!("Party contains duplicate accounts").into());
+        }
+        let _guard = self
+            .account_save_lock
+            .lock_accounts(user_ids.iter().map(String::as_str));
+        // Full snapshots, deletion and credentials are excluded until both SQL
+        // and canonical publication finish. Unrelated accounts can proceed.
+        let mut accounts = Vec::with_capacity(players.len());
+        for id in &user_ids {
+            let Some(account) = self.accounts.get(id).map(|row| row.value().clone()) else {
+                return Err(anyhow::anyhow!("Party contains a missing account").into());
+            };
+            accounts.push(account);
+        }
+        let before = players.to_vec();
+        let (result, changed) = mutate(players);
+        if !changed || result.get("ok").and_then(Value::as_bool) != Some(true) {
+            players.clone_from_slice(&before);
+            // Cached success still checks the original writer session.
+            recover_for_state(self)?;
+            return Ok(result);
+        }
+        if players
+            .iter()
+            .zip(&before)
+            .any(|(player, old)| !same_identity(player, old))
+        {
+            players.clone_from_slice(&before);
+            return Err(anyhow::anyhow!("Party transaction changed player identity").into());
+        }
+        for (account, player) in accounts.iter_mut().zip(players.iter()) {
+            update_account_from_player(account, player);
+        }
+        // The worker performs the authority check once for the committed group;
+        // extra Recover jobs here would break group commit into single writes.
+        let write = self.commit_accounts_patch(accounts);
+        if let Err(failure) = &write {
+            if !failure.published {
+                players.clone_from_slice(&before);
+                return Err(
+                    anyhow::anyhow!("Party transaction not committed: {}", failure.error).into(),
+                );
+            }
+        }
+        for player in players.iter() {
+            if let Some(mut account) = self.accounts.get_mut(&player.user_id) {
+                update_account_from_player(&mut account, player);
+            }
+        }
+        if let Err(failure) = write {
+            return Err(PlayerTransactionError {
+                published: true,
+                error: anyhow::anyhow!(failure.error),
+            });
+        }
+        Ok(result)
     }
 
     /// Stage offline saves alongside the supplied online players. Callers must
@@ -87,6 +157,18 @@ impl AppState {
             &mut std::collections::HashMap<String, Value>,
         ) -> (Value, bool),
     ) -> Result<Value, PlayerTransactionError> {
+        self.transact_players_accounts_state_inner(players, true, mutate)
+    }
+
+    fn transact_players_accounts_state_inner(
+        &self,
+        players: &mut [OnlinePlayer],
+        stage_offline_saves: bool,
+        mutate: impl FnOnce(
+            &mut [OnlinePlayer],
+            &mut std::collections::HashMap<String, Value>,
+        ) -> (Value, bool),
+    ) -> Result<Value, PlayerTransactionError> {
         if !self.transaction_storage_ready() {
             return Err(anyhow::anyhow!("PostgreSQL player transactions are disabled").into());
         }
@@ -94,23 +176,32 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        recover_for_state(self)?;
         let mut ids = std::collections::HashSet::new();
-        if players.iter()
-                .any(|p| !ids.insert(p.user_id.clone()) || !self.accounts.contains_key(&p.user_id))
+        if players
+            .iter()
+            .any(|p| !ids.insert(p.user_id.clone()) || !self.accounts.contains_key(&p.user_id))
         {
             return Err(anyhow::anyhow!("Party contains missing or duplicate accounts").into());
         }
         let before = players.to_vec();
         let mut accounts: Vec<AccountRecord> =
             self.accounts.iter().map(|a| a.value().clone()).collect();
-        let mut saves = accounts
-            .iter()
-            .map(|account| (account.user_id.clone(), account.save.clone()))
-            .collect();
+        // Ordinary online-player commits cannot touch offline saves. Avoid
+        // deep-cloning every registered account a second time for that path.
+        let mut saves = if stage_offline_saves {
+            accounts
+                .iter()
+                .map(|account| (account.user_id.clone(), account.save.clone()))
+                .collect()
+        } else {
+            std::collections::HashMap::new()
+        };
         let (result, changed) = mutate(players, &mut saves);
         if !changed || result.get("ok").and_then(Value::as_bool) != Some(true) {
             players.clone_from_slice(&before);
+            // A cached/no-change response does not enter the commit worker,
+            // so it must explicitly verify the original writer session.
+            recover_for_state(self)?;
             return Ok(result);
         }
         // Identity belongs to the authenticated transport, never to gameplay.
@@ -134,7 +225,16 @@ impl AppState {
             };
             update_account_from_player(account, player);
         }
-        let write = self.commit_database_snapshot(accounts.clone(), None, None);
+        // The SQL worker checks its exact writer session before every commit.
+        // Moving this prepared snapshot avoids cloning every account again;
+        // only an offline-save transaction needs copies to publish afterwards.
+        let offline_updates = stage_offline_saves.then(|| {
+            accounts
+                .iter()
+                .map(|account| (account.user_id.clone(), account.save.clone()))
+                .collect::<Vec<_>>()
+        });
+        let write = self.commit_database_snapshot(accounts, None, None);
         if let Err(failure) = &write {
             if !failure.published {
                 players.clone_from_slice(&before);
@@ -143,9 +243,11 @@ impl AppState {
                 );
             }
         }
-        for saved in accounts {
-            if let Some(mut account) = self.accounts.get_mut(&saved.user_id) {
-                account.save = saved.save;
+        if let Some(offline_updates) = offline_updates {
+            for (user_id, save) in offline_updates {
+                if let Some(mut account) = self.accounts.get_mut(&user_id) {
+                    account.save = save;
+                }
             }
         }
         for player in players.iter() {
@@ -159,9 +261,6 @@ impl AppState {
                 error: anyhow::anyhow!(failure.error),
             });
         }
-        if let Err(error) = recover_for_state(self) {
-            tracing::error!(%error, "Party transaction committed; snapshot recovery pending");
-        }
         Ok(result)
     }
 
@@ -173,66 +272,9 @@ impl AppState {
         player: &mut OnlinePlayer,
         mutate: impl FnOnce(&mut OnlinePlayer) -> (Value, bool),
     ) -> Result<Value, PlayerTransactionError> {
-        let _guard = self
-            .account_save_lock
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        recover_for_state(self)?;
-        let before = player.clone();
-        let (result, changed) = mutate(player);
-        if !changed || result.get("ok").and_then(Value::as_bool) != Some(true) {
-            *player = before;
-            return Ok(result);
-        }
-        if !same_identity(player, &before) {
-            *player = before;
-            return Err(anyhow::anyhow!("Account transaction changed player identity").into());
-        }
-        let prepared = (|| {
-            let mut accounts: Vec<AccountRecord> =
-                self.accounts.iter().map(|a| a.value().clone()).collect();
-            let account = accounts
-                .iter_mut()
-                .find(|a| a.user_id == player.user_id)
-                .context("Cannot commit reward without an authenticated account")?;
-            update_account_from_player(account, player);
-            Ok::<_, anyhow::Error>(accounts)
-        })();
-        let accounts = match prepared {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                *player = before;
-                return Err(error.into());
-            }
-        };
-        let write = self.commit_database_snapshot(accounts.clone(), None, None);
-        if let Err(failure) = &write {
-            if !failure.published {
-                *player = before;
-                return Err(
-                    anyhow::anyhow!("Account reward not committed: {}", failure.error).into(),
-                );
-            }
-        }
-        // An ambiguous COMMIT may already include the reward and receipt.
-        if let Some(mut account) = self.accounts.get_mut(&player.user_id) {
-            update_account_from_player(&mut account, player);
-        }
-        if let Some(tx) = &self.account_persist_tx {
-            if tx.is_closed() {
-                tracing::error!("Account persistence worker stopped");
-            }
-            tx.send_modify(|pending| {
-                *pending = (pending.0.saturating_add(1), accounts);
-            });
-        }
-        if let Err(failure) = write {
-            return Err(PlayerTransactionError {
-                published: true,
-                error: anyhow::anyhow!(failure.error),
-            });
-        }
-        Ok(result)
+        self.transact_players_state(std::slice::from_mut(player), |players| {
+            mutate(&mut players[0])
+        })
     }
 
     /// Caller holds the player's room lock. The closure changes only this
@@ -267,6 +309,9 @@ impl AppState {
         documents: Vec<(String, Value)>,
         mutate: impl FnOnce(&mut OnlinePlayer) -> (Value, bool),
     ) -> Result<Value, PlayerTransactionError> {
+        if documents.is_empty() {
+            return self.transact_player_account(player, mutate);
+        }
         if !self.transaction_storage_ready() {
             return Err(anyhow::anyhow!("PostgreSQL player transactions are disabled").into());
         }

@@ -1,12 +1,50 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import fs from 'node:fs';
 import { validateWebBundle } from '../scripts/package-web.mjs';
+import { resolveBackendTarget } from './build/backendTarget.mjs';
 
-const backend = process.env.TUTIEN_BACKEND || 'http://127.0.0.1:3001';
-
-export default defineConfig({
+export default defineConfig(async ({ command }) => {
+  const backend = await resolveBackendTarget({
+    configuredBackend: process.env.TUTIEN_BACKEND,
+    discover: command === 'serve'
+  });
+  // Gateway's same-origin connection and the Rust upgrade route both use /.
+  // Keep ordinary page requests and Vite's own HMR socket on the frontend.
+  const gameSocketProxy = {
+    target: backend.replace(/^http/, 'ws'),
+    ws: true,
+    bypass(request: { headers: Record<string, string | string[] | undefined>; url?: string }) {
+      const isGameSocket = request.headers.upgrade?.toString().toLowerCase() === 'websocket'
+        && request.headers['sec-websocket-protocol'] !== 'vite-hmr';
+      return isGameSocket ? undefined : request.url || '/';
+    }
+  };
+  return {
   plugins: [react(), {
+    name: 'serve-local-game-styles',
+    configureServer(server) {
+      const styleRoot = path.resolve(__dirname, '../web/styles');
+      // CSS is edited in web/; do not ask an older backend build for it.
+      server.middlewares.use((request, response, next) => {
+        if (!request.url?.startsWith('/styles/')) return next();
+        let relative;
+        try { relative = decodeURIComponent(request.url.split('?')[0].slice('/styles/'.length)); }
+        catch { response.statusCode = 400; response.end(); return; }
+        const file = path.resolve(styleRoot, relative);
+        if (!file.startsWith(styleRoot + path.sep) || path.extname(file) !== '.css') {
+          response.statusCode = 403; response.end(); return;
+        }
+        fs.readFile(file, (error, data) => {
+          if (error) { response.statusCode = 404; response.end(); return; }
+          response.setHeader('Content-Type', 'text/css; charset=utf-8');
+          response.setHeader('Cache-Control', 'no-cache');
+          response.end(data);
+        });
+      });
+    }
+  }, {
     name: 'validate-runtime-web-resources',
     apply: 'build',
     // CSS and art remain server-owned files in web/. Check them after Vite
@@ -73,10 +111,21 @@ export default defineConfig({
       '/auth': backend,
       '/rest': backend,
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
-      '/styles': backend,
+      '^/(?:\\?.*)?$': gameSocketProxy,
       '/assets': backend,
       '/landing-assets': backend,
       '/manifest.webmanifest': backend
     }
+  },
+  preview: {
+    // Built files are local; only live game traffic belongs to the backend.
+    proxy: {
+      '/api': backend,
+      '/auth': backend,
+      '/rest': backend,
+      '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
+      '^/(?:\\?.*)?$': gameSocketProxy
+    }
   }
+  };
 });
