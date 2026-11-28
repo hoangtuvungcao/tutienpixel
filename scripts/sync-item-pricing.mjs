@@ -10,13 +10,25 @@ import ts from '../frontend/node_modules/typescript/lib/typescript.js';
 // No browser startup, credentials, remote APIs, timers or player saves are used.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entryUrl = 'https://tutien2d.online/';
-const dataPath = path.join(root, 'data/game_data.json');
-const provenancePath = path.join(root, 'data/item_pricing_source.json');
+const dataPath = path.join(root, 'database.sql');
 const write = process.argv.includes('--write');
 assert(process.argv.slice(2).every((arg) => arg === '--write'), 'Usage: node scripts/sync-item-pricing.mjs [--write]');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
-const initialData = await readFile(dataPath, 'utf8');
-const data = JSON.parse(initialData);
+const initialSql = await readFile(dataPath, 'utf8');
+function seedDocument(key, sql = initialSql) {
+  const parts = sql.split(`$pixel_seed_${key}$`);
+  assert.equal(parts.length, 3, `Expected exactly one SQL seed document for ${key}`);
+  return JSON.parse(parts[1]);
+}
+function replaceSeedDocument(sql, key, value) {
+  const tag = `$pixel_seed_${key}$`;
+  const parts = sql.split(tag);
+  assert.equal(parts.length, 3, `Expected exactly one SQL seed document for ${key}`);
+  const payload = JSON.stringify(value, null, 2);
+  assert(!payload.includes(tag), `SQL delimiter occurs in seed ${key}`);
+  return parts[0] + tag + payload + tag + parts[2];
+}
+const data = seedDocument('game_data');
 
 async function publicText(url, maxBytes) {
   const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
@@ -150,23 +162,22 @@ if (write) {
     verifiedShopRows: checkedShops, phapBaoDropOnly: true,
     note: 'sellPrice is NPC resale in Linh Thach per unit. Zero means no NPC resale; it does not create an NPC purchase offer. All final item IDs, type/grade/slot, frontend resale outputs, outfit exclusions and these shop tables were verified against the public bundle.',
   };
-  // Fail if somebody edited the catalog while the network check was running.
-  // Rename complete files rather than truncating the active catalog in place.
-  assert.equal(await readFile(dataPath, 'utf8'), initialData, 'Catalog changed during verification; rerun after reviewing those edits');
+  // Update both seed documents atomically in the sole SQL source. SQL startup
+  // never replaces catalog rows already edited in a running PostgreSQL server.
+  assert.equal(await readFile(dataPath, 'utf8'), initialSql, 'SQL bundle changed during verification; rerun after reviewing those edits');
   const suffix = `.pricing-${randomUUID()}.tmp`;
-  const drafts = [dataPath + suffix, provenancePath + suffix];
+  const draft = dataPath + suffix;
   try {
-    await writeFile(drafts[0], JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
-    await writeFile(drafts[1], JSON.stringify(provenance, null, 2) + '\n', { flag: 'wx' });
-    assert.equal(await readFile(dataPath, 'utf8'), initialData, 'Catalog changed before replacement; no data was replaced');
-    await rename(drafts[0], dataPath);
-    await rename(drafts[1], provenancePath);
+    const updated = replaceSeedDocument(replaceSeedDocument(initialSql, 'game_data', data), 'item_pricing_source', provenance);
+    await writeFile(draft, updated, { flag: 'wx' });
+    assert.equal(await readFile(dataPath, 'utf8'), initialSql, 'SQL bundle changed before replacement; no data was replaced');
+    await rename(draft, dataPath);
   } finally {
-    for (const draft of drafts) await unlink(draft).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    await unlink(draft).catch((error) => { if (error.code !== 'ENOENT') throw error; });
   }
 }
 for (const id of itemIds) assert.equal(data.ITEMS[id].sellPrice, priceMap[id], `Stored sellPrice mismatch for ${id}; run with --write after reviewing the source`);
-const provenance = JSON.parse(await readFile(provenancePath, 'utf8'));
+const provenance = seedDocument('item_pricing_source', await readFile(dataPath, 'utf8'));
 assert.equal(provenance.priceMapSha256, digest(JSON.stringify(priceMap)), 'Price provenance is stale');
 assert.equal(provenance.bundleSha256, digest(source.bytes), 'Public bundle changed; review and update provenance');
 console.log(`PASS public parity: ${itemIds.length} items (${positive} sellable, ${itemIds.length - positive} not sellable), ${Object.values(checkedShops).reduce((a, b) => a + b, 0)} shop rows; DROP_ONLY preserved.`);

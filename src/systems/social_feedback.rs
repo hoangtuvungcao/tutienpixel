@@ -84,7 +84,7 @@ mod tests {
             assert_eq!(response["ok"], false, "{payload}");
             assert_eq!(response["code"], "invalid", "{payload}");
         }
-        assert!(!state.data_dir.join("admin_state.json").exists());
+        assert!(state.runtime_document("admin_state").is_none());
         let text = "😀".repeat(250);
         let response = handle(
             &state,
@@ -92,10 +92,7 @@ mod tests {
             &json!({"noiDung":format!("  {text}  "),"reporterId":"spoof","name":"Spoofed"}),
         );
         assert_eq!(response["ok"], true);
-        let stored: Value = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("admin_state.json")).unwrap(),
-        )
-        .unwrap();
+        let stored: Value = state.runtime_document("admin_state").unwrap();
         assert_eq!(stored["reports"][0]["message"], text);
         assert_eq!(stored["reports"][0]["reporterId"], player.user_id);
         assert_eq!(stored["reports"][0]["reporterName"], player.name);

@@ -812,9 +812,135 @@ pub async fn handle_inventory_cmd(
         None
     };
     let mut room = room_arc.write().await;
+    if matches!(cmd, "item.tayNiem" | "hop.mo" | "thanbinh.quay") {
+        return execute_inventory_cmd(state, &mut room, player_id, cmd, payload);
+    }
+    commit_inventory_cmd(state, &mut room, player_id, cmd, payload)
+}
+
+fn commit_inventory_cmd(
+    state: &AppState,
+    room: &mut MapRoom,
+    player_id: &str,
+    cmd: &str,
+    payload: &Value,
+) -> Option<Value> {
+    let player = room.players.get(player_id)?;
+    let mut request = match inventory_request(state, player, cmd, "", payload) {
+        Ok(request) => request,
+        Err(why) => return fail(why),
+    };
+    if let Some(request) = request.as_mut() {
+        let mut args = payload.clone();
+        if let Some(args) = args.as_object_mut() {
+            for key in ["rid", "session", "sessionId"] {
+                args.remove(key);
+            }
+        }
+        request.intent = json!({"cmd":cmd,"args":args});
+        if let Some(result) = inventory_receipt(&player.save, request) {
+            if result["ok"] == true {
+                push_player_state(room.players.get_mut(player_id)?, cmd, None);
+            }
+            return Some(result);
+        }
+    }
+
+    // Item effects may touch loot, projectiles and other players. Execute on
+    // room copies and buffer every outgoing packet until all affected saves
+    // commit together, so failed writes cannot consume an item or expose FX.
+    let mut staged = room.clone();
+    let previous_stage = staged.social_runtime.insert("__combat_staged".into(), json!(true));
+    let mut packets = Vec::with_capacity(staged.players.len());
+    for (id, player) in &mut staged.players {
+        let (buffer, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let destination = std::mem::replace(&mut player.tx, buffer);
+        packets.push((id.clone(), destination, receiver));
+    }
+    let result = execute_inventory_cmd(state, &mut staged, player_id, cmd, payload)?;
+    if result["ok"] != true {
+        return Some(result);
+    }
+    if let Some(request) = &request {
+        remember_inventory_receipt(
+            &mut staged.players.get_mut(player_id)?.save,
+            request,
+            &result,
+        );
+    }
+    let mut changed: Vec<OnlinePlayer> = staged
+        .players
+        .iter()
+        .filter(|(id, candidate)| {
+            room.players.get(*id).is_some_and(|old| {
+                old.persisted_save() != candidate.persisted_save()
+                    || old.appearance != candidate.appearance
+                    || old.map_id != candidate.map_id
+                    || old.khu != candidate.khu
+                    || old.x != candidate.x
+                    || old.y != candidate.y
+                    || old.dir != candidate.dir
+            })
+        })
+        .map(|(_, player)| player.clone())
+        .collect();
+    let committed = if changed.is_empty() {
+        Ok(json!({"ok":true}))
+    } else {
+        state.transact_players_state(&mut changed, |_| (json!({"ok":true}), true))
+    };
+    let pending = match committed {
+        Ok(_) => false,
+        Err(error) if error.published => {
+            tracing::error!(%error, command=cmd,"Inventory commit awaits confirmation");
+            true
+        }
+        Err(error) => {
+            tracing::error!(%error, command=cmd,"Inventory transaction rejected");
+            return Some(json!({"ok":false,"applied":false,"retryable":true,
+                "code":"inventory_persistence_unavailable",
+                "why":"Chưa lưu được thao tác; vật phẩm và trạng thái chưa thay đổi."}));
+        }
+    };
+    for (id, destination, _) in &packets {
+        if let Some(player) = staged.players.get_mut(id) {
+            player.tx = destination.clone();
+        }
+    }
+    if let Some(previous) = previous_stage {
+        staged.social_runtime.insert("__combat_staged".into(), previous);
+    } else {
+        staged.social_runtime.remove("__combat_staged");
+    }
+    *room = staged;
+    for (_, destination, mut receiver) in packets {
+        while let Ok(packet) = receiver.try_recv() {
+            let _ = destination.send(packet);
+        }
+    }
+    Some(if pending {
+        json!({"ok":false,"applied":true,"pending":true,"code":"inventory_persistence_pending",
+            "why":"Thao tác đã ghi nhận; đang xác nhận lưu trữ. Hãy đồng bộ lại trạng thái."})
+    } else {
+        result
+    })
+}
+
+fn execute_inventory_cmd(
+    state: &AppState,
+    room: &mut MapRoom,
+    player_id: &str,
+    cmd: &str,
+    payload: &Value,
+) -> Option<Value> {
+    let used_item = payload
+        .get("itemId")
+        .or_else(|| payload.get("id"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if cmd == "talisman.use" {
         return Some(talisman_rules::use_talisman(
-            state, &mut room, player_id, payload,
+            state, room, player_id, payload,
         ));
     }
     let p = room.players.get_mut(player_id)?;
@@ -1919,7 +2045,7 @@ pub async fn handle_inventory_cmd(
                 .unwrap_or(0);
             if last == 0 {
                 p.save["svFishingAt"] = json!(now);
-                return fail("Đang chờ cá cắn câu.");
+                return Some(json!({"ok":true,"waiting":true,"toast":"Đang chờ cá cắn câu."}));
             }
             if now - last < 3000 {
                 return fail("Chưa tới lúc thu cần.");
@@ -1961,10 +2087,33 @@ mod tests {
     async fn fixture() -> (Arc<AppState>, Arc<RwLock<MapRoom>>) {
         let state = test_support::state();
         let room = state.get_or_create_room("tan_vien", 1);
+        let player = test_support::player(&state);
+        state.accounts.insert(
+            player.user_id.clone(),
+            crate::state::AccountRecord {
+                user_id: player.user_id.clone(),
+                username: player.name.clone(),
+                email: String::new(),
+                linked_email: None,
+                linked_email_verified: false,
+                recovery_code: None,
+                password_hash: String::new(),
+                token: "inventory-fixture".into(),
+                guest: true,
+                has_char: true,
+                appearance: player.appearance.clone(),
+                save: player.persisted_save(),
+                map_id: player.map_id.clone(),
+                khu: player.khu,
+                x: player.x,
+                y: player.y,
+                dir: player.dir,
+            },
+        );
         room.write()
             .await
             .players
-            .insert("test-player".into(), test_support::player(&state));
+            .insert("test-player".into(), player);
         (state, room)
     }
     async fn call(
@@ -2000,6 +2149,52 @@ mod tests {
         state.accounts.insert(account.user_id.clone(), account);
         state.try_save_accounts().unwrap();
         (state, room, rx)
+    }
+
+    #[tokio::test]
+    async fn ordinary_inventory_failure_keeps_bag_loot_and_packets_private() {
+        let (state, room, mut rx) = binding_fixture().await;
+        let before = room.read().await.players["test-player"].clone();
+        room.write().await.loot.insert("durable-loot".into(), GroundLoot {
+            id:"durable-loot".into(), item_id:"linh_ngu".into(), qty:2,
+            x:before.x, y:before.y, owner_id:Some(before.id.clone()),
+            expires_at_ms:AppState::now_ms()+120_000,
+        });
+        test_support::fail_writes(&state, true);
+        for (cmd, payload) in [
+            ("bag.expand", json!({})),
+            ("item.discard", json!({"itemId":"linh_ngu","qty":1})),
+            ("loot.pick", json!({"id":"durable-loot"})),
+        ] {
+            let rejected = call(&state, &room, cmd, payload).await;
+            assert_eq!(rejected["ok"], false, "{cmd}: {rejected}");
+            let room = room.read().await;
+            assert_eq!(room.players["test-player"].persisted_save(), before.persisted_save());
+            assert!(room.loot.contains_key("durable-loot"));
+            assert!(rx.try_recv().is_err(), "{cmd} must not publish before commit");
+        }
+        test_support::fail_writes(&state, false);
+        assert_eq!(call(&state,&room,"loot.pick",json!({"id":"durable-loot"})).await["ok"],true);
+        assert!(!room.read().await.loot.contains_key("durable-loot"));
+        let saved = test_support::saved_accounts(&state).into_iter().find(|account| account.user_id=="test-player").unwrap();
+        assert_eq!(bag_item_count(&saved.save,"linh_ngu"),4);
+        assert!(rx.try_recv().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ordinary_inventory_receipt_prevents_repeat_debit_and_intent_substitution() {
+        let (state, room, _rx) = binding_fixture().await;
+        state.active_sessions.insert("test-player".into(),"inventory-general-session".into());
+        let request = json!({"rid":1,"itemId":"linh_ngu","qty":1});
+        let accepted = call(&state,&room,"item.discard",request.clone()).await;
+        assert_eq!(accepted["ok"],true);
+        let after = room.read().await.players["test-player"].persisted_save();
+        assert_eq!(call(&state,&room,"item.discard",request).await,accepted);
+        assert_eq!(room.read().await.players["test-player"].persisted_save(),after);
+        assert_eq!(call(&state,&room,"item.discard",json!({"rid":1,"itemId":"linh_ngu","qty":2})).await["ok"],false);
+        assert_eq!(room.read().await.players["test-player"].persisted_save(),after);
+        let restarted = test_support::restart(&state);
+        assert_eq!(restarted.accounts.get("test-player").unwrap().save,after);
     }
 
     #[test]
@@ -2151,10 +2346,8 @@ mod tests {
             assert_eq!(result["ok"], true);
             assert_eq!(result["name"], "Thiết Kiếm");
             assert_eq!(result["con"], remaining);
-            let saved: Vec<crate::state::AccountRecord> = serde_json::from_str(
-                &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-            )
-            .unwrap();
+            let saved: Vec<crate::state::AccountRecord> =
+                crate::state::test_support::saved_accounts(&state);
             let saved = &saved
                 .iter()
                 .find(|a| a.user_id == "test-player")
@@ -2230,9 +2423,8 @@ mod tests {
     async fn binding_cleanse_refuses_unresolved_storage_without_consumption_or_success_packet() {
         let (state, room, mut rx) = binding_fixture().await;
         let before = room.read().await.players["test-player"].save.clone();
-        let disk = std::fs::read(state.data_dir.join("accounts.json")).unwrap();
-        let journal = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&journal).unwrap();
+        let disk = serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         assert_eq!(
             call(
                 &state,
@@ -2245,11 +2437,11 @@ mod tests {
         );
         assert_eq!(room.read().await.players["test-player"].save, before);
         assert_eq!(
-            std::fs::read(state.data_dir.join("accounts.json")).unwrap(),
+            serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap(),
             disk
         );
         assert!(rx.try_recv().is_err());
-        std::fs::remove_dir(journal).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(
             call(
                 &state,
@@ -2393,10 +2585,8 @@ mod tests {
         assert_eq!(result["ket"][0]["item"], "manh_yeu_dan_cap_3");
         assert_eq!(result["ket"][0]["n"], 1);
         assert_eq!(result["ket"][0]["khoa"], true);
-        let saved: Vec<crate::state::AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<crate::state::AccountRecord> =
+            crate::state::test_support::saved_accounts(&state);
         let saved = &saved
             .iter()
             .find(|a| a.user_id == "test-player")
@@ -2430,15 +2620,14 @@ mod tests {
             p.save["bag"]["hop_qua_tan_thu"] = json!(1);
         }
         let before = room.read().await.players["test-player"].save.clone();
-        let journal = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&journal).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         assert_eq!(
             call(&state, &room, "hop.mo", json!({"itemId":"hop_qua_tan_thu"})).await["ok"],
             false
         );
         assert_eq!(room.read().await.players["test-player"].save, before);
         assert!(rx.try_recv().is_err());
-        std::fs::remove_dir(journal).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(
             call(&state, &room, "hop.mo", json!({"itemId":"hop_qua_tan_thu"})).await["ok"],
             true

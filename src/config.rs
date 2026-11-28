@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerSettings {
@@ -86,31 +85,6 @@ impl ServerConfig {
                 .all(|rate| rate.is_finite() && (0.0..=1000.0).contains(rate)),
             "Invalid server configuration"
         );
-        Ok(())
-    }
-
-    pub fn load_or_create(path: &Path) -> anyhow::Result<Self> {
-        let cfg: Self = if path.exists() {
-            serde_json::from_str(&std::fs::read_to_string(path)?)?
-        } else {
-            Self::default()
-        };
-        cfg.validate()?;
-        if !path.exists() {
-            cfg.save(path)?;
-        }
-        Ok(cfg)
-    }
-
-    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
-        use std::io::Write;
-        self.validate()?;
-        let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(temporary, path)?;
         Ok(())
     }
 }

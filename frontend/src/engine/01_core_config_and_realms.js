@@ -3929,7 +3929,7 @@ __ns_.ASSET_VERSIONS = {
   "assets/items/icon_yeu_dan_cap_6.png": "0646542a8232",
   "assets/items/icon_yeu_huyet_cap_4.png": "05273a2be144",
   "assets/items/icon_yeu_huyet_cap_6.png": "200eb9978d6e",
-  "assets/items/item_tay_ue_thao_32x32.png": "51a008dabc57",
+  "assets/items/item_tay_ue_thao_32x32.png": "6d0ad99df1a0",
   "assets/items/vu_khi_moi_preview/contact_sheet.jpg": "5b543f06516f",
   "assets/items/vu_khi_moi_preview/icon_cuu_chuyen_linh_chau.png": "5e2a085a2c02",
   "assets/items/vu_khi_moi_preview/icon_huyen_quang_bao_kinh.png": "f9eed7568ca9",
@@ -4036,10 +4036,10 @@ __ns_.ASSET_VERSIONS = {
   "assets/objects/tan_vien_log_pile.png": "5894362c25af",
   "assets/objects/tan_vien_scarecrow.png": "c51258bdc3ab",
   "assets/objects/tan_vien_stele.png": "844353c8183c",
-  "assets/objects/tay_ue_thao_1_32x32.png": "2b389dea72e8",
-  "assets/objects/tay_ue_thao_2_32x32.png": "5914a9da0f80",
-  "assets/objects/tay_ue_thao_3_32x32.png": "db888a4210da",
-  "assets/objects/tay_ue_thao_sheet_96x32.png": "2d49df99cf92",
+  "assets/objects/tay_ue_thao_1_32x32.png": "6986a708ca02",
+  "assets/objects/tay_ue_thao_2_32x32.png": "9806cc6641be",
+  "assets/objects/tay_ue_thao_3_32x32.png": "9f219198a7c5",
+  "assets/objects/tay_ue_thao_sheet_96x32.png": "6930fa980129",
   "assets/objects/tay_ue_thao_variant_1_32x32.png": "d613fe8b2aca",
   "assets/objects/tay_ue_thao_variant_2_32x32.png": "3d7e7732c5b9",
   "assets/objects/tay_ue_thao_variant_3_32x32.png": "5fa24a98f049",
@@ -5660,6 +5660,10 @@ try {
     function g(e) { e.started = !0, o++; var t, r, i = new Image; "fetchPriority" in i && (i.fetchPriority = e.lane === a.CRITICAL ? "high" : e.lane === a.PREFETCH ? "low" : "auto"), i.onload = function () { l(e, i); }, i.onerror = function () { c(e.path), l(e, null); }, e.timer = setTimeout(function () { console.warn("[PNTT] Nạp quá lâu, bỏ qua: " + e.path), i.onload = i.onerror = null, i.src = "", c(e.path), l(e, null); }, s.TIMEOUT_MS), i.src = (t = h(e.path), (r = n && n[t]) ? t + "?v=" + r : t); }
     function l(e, t) { if (!e.done) {
         e.done = !0, e.timer && (clearTimeout(e.timer), e.timer = 0), o--, s.pending--, s.images[e.path] = t, delete i[e.path];
+        if (t) {
+            var a = s.missing.indexOf(e.path);
+            a >= 0 && s.missing.splice(a, 1);
+        }
         for (var n = 0; n < e.waiting.length; n++)
             e.waiting[n](t);
         p();
@@ -5690,6 +5694,23 @@ try {
     } return n; }(f(e || [])); if (!r.length)
         return a && a(1), Promise.resolve([]); var i, o = 0; for (i = 0; i < r.length; i++)
         o += s.bytesOf(r[i]) + s.REQUEST_COST; o <= 0 && (o = 1); var u = 0, p = []; return a && a(0), Promise.all(r.map(function (e) { return s.loadImage(e, n.priority).then(function (t) { return u += s.bytesOf(e) + s.REQUEST_COST, t && p.push(e), a && a(Math.min(1, u / o)), t; }); })).then(function () { return a && a(1), p; }); };
+    // A failed critical bundle must reach the loading screen's retry action.
+    // Only paths accepted by the manifest are required: legacy layer settings
+    // deliberately use procedural art and must never turn into network calls.
+    s.loadRequired = function (e, n) {
+        var a = f(e || []).filter(function (e) { return !t || Object.prototype.hasOwnProperty.call(t, e); });
+        for (var r = 0; r < a.length; r++)
+            s.images[a[r]] === null && delete s.images[a[r]];
+        return s.load(a, n).then(function (e) {
+            var t = a.filter(function (e) { return !s.images[e]; });
+            if (t.length) {
+                var n = new Error("Không tải được tài nguyên trò chơi. Kiểm tra kết nối rồi thử lại.");
+                n.assetPaths = t;
+                throw n;
+            }
+            return e;
+        });
+    };
     var _ = {};
     s.giaiMaDang = 0, s.dangGiaiMa = function (e) { return s.giaiMaDang > 0 && !!_[e]; }, s.predecode = function (e) { return s.load(e).then(function () { return Promise.all((e || []).map(function (e) { var t, n = s.images[e]; if (!n || "undefined" != typeof ImageBitmap && n instanceof ImageBitmap)
         return null; if (_[e])
@@ -5784,8 +5805,8 @@ try {
         delete v[a], delete b[a];
         for (var i = 0; i < r.length; i++)
             A(r[i]) || (t += y(r[i]));
-    } return t; }, s.ensureMap = function (t, n) { if (!t || !e.USE_EXTERNAL_ASSETS)
-        return n && n(1), Promise.resolve([]); var r = s.mapBundle(t); return P(t.id, r, !0), s.load(r, { priority: a.CRITICAL, onProgress: n }).then(function (t) { for (var n = 0; n < t.length; n++) {
+    } return t; }, s.ensureMap = function (t, n, o) { if (!t || !e.USE_EXTERNAL_ASSETS)
+        return n && n(1), Promise.resolve([]); var r = s.mapBundle(t); return P(t.id, r, !0), (o ? s.loadRequired : s.load)(r, { priority: a.CRITICAL, onProgress: n }).then(function (t) { for (var n = 0; n < t.length; n++) {
         var a = d(t[n]);
         a && e.ObjectArt && e.ObjectArt.forget && e.ObjectArt.forget(a);
     } return function (e) { if ("function" != typeof createImageBitmap)
@@ -5813,11 +5834,11 @@ try {
             var h = s.mapBundle(p);
             P(p.id, h, !1), o = o.concat(h);
         }
-    } return s.load(o, { priority: a.PREFETCH }); }, s.idle = function (e, t) { "function" == typeof requestIdleCallback ? requestIdleCallback(e, { timeout: 2e3 }) : setTimeout(e, t || 400); }, s.loadCore = function (t) { return e.USE_EXTERNAL_ASSETS ? s.load(s.coreBundle(), { priority: a.CRITICAL, onProgress: t }).then(function (e) { return s.ready = !0, j(), e; }) : (s.ready = !0, t && t(1), Promise.resolve([])); }, s.preload = function () { if (!e.USE_EXTERNAL_ASSETS)
+    } return s.load(o, { priority: a.PREFETCH }); }, s.idle = function (e, t) { "function" == typeof requestIdleCallback ? requestIdleCallback(e, { timeout: 2e3 }) : setTimeout(e, t || 400); }, s.loadCore = function (t) { return s.ready = !1, e.USE_EXTERNAL_ASSETS ? s.loadRequired(s.coreBundle(), { priority: a.CRITICAL, onProgress: t }).then(function (e) { return s.ready = !0, j(), e; }) : (s.ready = !0, t && t(1), Promise.resolve([])); }, s.preload = function () { if (!e.USE_EXTERNAL_ASSETS)
         return s.ready = !0, Promise.resolve(); var t = s.coreBundle(); for (var n in e.MapData || {}) {
         var r = e.MapData[n];
         r && r.id && r.ground && (t = t.concat(s.mapBundle(r)));
-    } return s.load(t, { priority: a.CRITICAL }).then(function () { s.ready = !0, j(); }); }, s.debugState = function () { var e = 0; for (var n in s.images)
+    } return s.loadRequired(t, { priority: a.CRITICAL }).then(function () { s.ready = !0, j(); }); }, s.debugState = function () { var e = 0; for (var n in s.images)
         s.images[n] && e++; return { manifest: !!t, loaded: e, missing: s.missing.length, pending: s.pending, active: o, queued: r[0].length + r[1].length + r[2].length, pinned: S, heldMaps: Object.keys(v), heldBytes: T() }; }, s.debugReset = function () { s.images = {}, s.missing = [], s.pending = 0, s.ready = !1, r = [[], [], []], i = {}, o = 0, v = {}, b = {}, E = 0, S = null, _ = {}, s.giaiMaDang = 0; };
 }(__ns_);
 
@@ -5867,4 +5888,3 @@ try {
 }();
 
 } catch (err) { __loi_(err); }
-

@@ -11,6 +11,8 @@ pub struct Snapshot {
     pub accounts: Vec<AccountRecord>,
     pub market: Vec<MarketListing>,
     pub sects: Vec<SectRecord>,
+    #[serde(default)]
+    pub documents: Vec<(String, serde_json::Value)>,
 }
 
 #[derive(Debug)]
@@ -19,14 +21,29 @@ pub struct CommitError {
     pub error: String,
 }
 
-type Job = (Snapshot, mpsc::Sender<std::result::Result<(), CommitError>>);
+type Reply = mpsc::Sender<std::result::Result<(), CommitError>>;
+
+#[derive(Clone)]
+enum Job {
+    Snapshot(Snapshot, Reply),
+    PutDocument(String, serde_json::Value, Reply),
+}
 
 pub struct PostgresStorage {
     sender: SyncSender<Job>,
 }
 
 async fn connection(options: &sqlx::postgres::PgConnectOptions) -> Result<PgConnection> {
+    tokio::time::timeout(std::time::Duration::from_secs(10), open_connection(options))
+        .await
+        .context("PostgreSQL writer connection timed out")?
+}
+
+async fn open_connection(options: &sqlx::postgres::PgConnectOptions) -> Result<PgConnection> {
     let mut connection = PgConnection::connect_with(options).await?;
+    sqlx::query("SET search_path = pixel, public")
+        .execute(&mut connection)
+        .await?;
     let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(826438219776)")
         .fetch_one(&mut connection)
         .await?;
@@ -35,6 +52,29 @@ async fn connection(options: &sqlx::postgres::PgConnectOptions) -> Result<PgConn
         .execute(&mut connection)
         .await?;
     Ok(connection)
+}
+
+async fn applied(conn: &mut PgConnection, job: &Job, commit_id: &str) -> Result<bool, sqlx::Error> {
+    match job {
+        Job::Snapshot(_, _) => sqlx::query_scalar::<_, String>(
+            "SELECT commit_id FROM game_state_commit_marker WHERE id = 1")
+            .fetch_optional(conn).await
+            .map(|id| id.as_deref() == Some(commit_id)),
+        Job::PutDocument(key, value, _) => sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM runtime_documents WHERE document_key=$1 AND document_value=$2)")
+            .bind(key).bind(value).fetch_one(conn).await,
+    }
+}
+
+async fn write_job(
+    conn: &mut PgConnection,
+    job: &Job,
+    commit_id: &str,
+) -> std::result::Result<(), (bool, anyhow::Error)> {
+    match job {
+        Job::Snapshot(snapshot, _) => write_snapshot(conn, snapshot, commit_id).await,
+        Job::PutDocument(key, value, _) => write_document(conn, key, value).await,
+    }
 }
 
 impl PostgresStorage {
@@ -52,8 +92,12 @@ impl PostgresStorage {
                     Ok(conn) => Some(conn),
                     Err(error) => { let _ = ready_tx.send(Err(error.to_string())); return; }
                 };
+                let mut pending: Option<(String, Job)> = None;
                 let _ = ready_tx.send(Ok(()));
-                while let Ok((snapshot, reply)) = receiver.recv() {
+                while let Ok(job) = receiver.recv() {
+                    let reply = match &job {
+                        Job::Snapshot(_, reply) | Job::PutDocument(_, _, reply) => reply,
+                    };
                     if conn.is_none() {
                         match connection(&options).await {
                             Ok(fresh) => conn = Some(fresh),
@@ -63,22 +107,41 @@ impl PostgresStorage {
                             }
                         }
                     }
+                    if let Some((id, previous)) = &pending {
+                        // A previous caller retained this candidate because a
+                        // lost COMMIT reply left its result uncertain. Restore
+                        // that exact state before accepting any newer write.
+                        let recovered = match applied(conn.as_mut().unwrap(), previous, id).await {
+                            Ok(true) => Ok(()),
+                            Ok(false) => write_job(conn.as_mut().unwrap(), previous, id).await.map_err(|(_, error)| error),
+                            Err(error) => Err(error.into()),
+                        };
+                        if let Err(error) = recovered {
+                            if let Some(previous) = conn.take() {
+                                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), previous.close()).await;
+                            }
+                            let _ = reply.send(Err(CommitError { published: false,
+                                error: format!("Previous PostgreSQL transaction awaits confirmation: {error}") }));
+                            continue;
+                        }
+                        pending = None;
+                    }
                     let commit_id = uuid::Uuid::new_v4().to_string();
-                    let outcome = write_snapshot(conn.as_mut().unwrap(), &snapshot, &commit_id).await;
+                    let outcome = write_job(conn.as_mut().unwrap(), &job, &commit_id).await;
                     let result = match outcome {
                         Ok(()) => Ok(()),
                         Err((attempted_commit, error)) => {
                             // Reconnect before another write; a failed COMMIT may have
-                            // reached PostgreSQL, so reconcile its durable identifier.
-                            if let Some(previous) = conn.take() { let _ = previous.close().await; }
+                            // reached PostgreSQL, so reconcile the intended durable value.
+                            if let Some(previous) = conn.take() {
+                                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), previous.close()).await;
+                            }
                             match connection(&options).await {
                                 Ok(mut fresh) => {
-                                    let applied = sqlx::query_scalar::<_, String>(
-                                        "SELECT commit_id FROM game_state_commit_marker WHERE id = 1")
-                                        .fetch_optional(&mut fresh).await;
+                                    let applied = applied(&mut fresh, &job, &commit_id).await;
                                     conn = Some(fresh);
                                     match applied {
-                                        Ok(Some(id)) if id == commit_id => Ok(()),
+                                        Ok(true) => Ok(()),
                                         Ok(_) => Err(CommitError { published: false, error: error.to_string() }),
                                         Err(check) => Err(CommitError { published: attempted_commit,
                                             error: format!("{error}; cannot reconcile commit: {check}") }),
@@ -89,6 +152,9 @@ impl PostgresStorage {
                             }
                         }
                     };
+                    if result.as_ref().is_err_and(|failure| failure.published) {
+                        pending = Some((commit_id, job.clone()));
+                    }
                     let _ = reply.send(result);
                 }
             });
@@ -103,7 +169,7 @@ impl PostgresStorage {
     pub fn commit(&self, snapshot: Snapshot) -> std::result::Result<(), CommitError> {
         let (reply, result) = mpsc::channel();
         self.sender
-            .send((snapshot, reply))
+            .send(Job::Snapshot(snapshot, reply))
             .map_err(|_| CommitError {
                 published: false,
                 error: "PostgreSQL commit worker stopped".into(),
@@ -115,6 +181,49 @@ impl PostgresStorage {
             })
         })
     }
+
+    pub fn put_document(
+        &self,
+        key: impl Into<String>,
+        value: &serde_json::Value,
+    ) -> std::result::Result<(), CommitError> {
+        let (reply, result) = mpsc::channel();
+        self.sender
+            .send(Job::PutDocument(key.into(), value.clone(), reply))
+            .map_err(|_| CommitError {
+                published: false,
+                error: "PostgreSQL commit worker stopped".into(),
+            })?;
+        result.recv().unwrap_or_else(|_| {
+            Err(CommitError {
+                published: true,
+                error: "PostgreSQL document acknowledgement was interrupted".into(),
+            })
+        })
+    }
+}
+
+async fn write_document(
+    conn: &mut PgConnection,
+    key: &str,
+    value: &serde_json::Value,
+) -> std::result::Result<(), (bool, anyhow::Error)> {
+    let mut tx = conn.begin().await.map_err(|e| (false, e.into()))?;
+    if let Err(error) = sqlx::query(
+        "INSERT INTO runtime_documents (document_key, document_value, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (document_key) DO UPDATE SET
+         document_value=EXCLUDED.document_value, updated_at=EXCLUDED.updated_at",
+    )
+    .bind(key)
+    .bind(value)
+    .execute(&mut *tx)
+    .await
+    {
+        let _ = tx.rollback().await;
+        return Err((false, error.into()));
+    }
+    tx.commit().await.map_err(|e| (true, e.into()))
 }
 
 async fn write_snapshot(
@@ -181,6 +290,12 @@ async fn write_snapshot(
             SELECT x->>'id',x->>'ten',x->>'phe',x->>'chu_id',x->>'chu_ten',(x->>'cap')::int,
             (x->>'quy')::bigint,x->>'thong_bao',x->'co',x->'thanh_vien',x->'don_xin' FROM jsonb_array_elements($1) x")
             .bind(&sects).execute(&mut *tx).await?;
+        for (key, value) in &snapshot.documents {
+            sqlx::query("INSERT INTO runtime_documents(document_key,document_value,updated_at)
+                VALUES ($1,$2,NOW()) ON CONFLICT(document_key) DO UPDATE SET
+                document_value=EXCLUDED.document_value,updated_at=EXCLUDED.updated_at")
+                .bind(key).bind(value).execute(&mut *tx).await?;
+        }
         Ok(())
     }.await;
     if let Err(error) = prepared {
@@ -218,12 +333,7 @@ mod tests {
             );
             return;
         };
-        let pool = crate::database::init_postgres_pool(
-            &url,
-            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations"),
-        )
-        .await
-        .unwrap();
+        let pool = crate::database::init_postgres_pool(&url).await.unwrap();
         let catalog_state = test_support::state();
         crate::database::seed_catalogs_to_postgres(
             &pool,
@@ -252,7 +362,123 @@ mod tests {
             PostgresStorage::start(&pool).is_err(),
             "another process cannot silently overwrite this server"
         );
+        let document_key = format!("integration-test-{}", uuid::Uuid::new_v4());
+        let document = json!({"revision": 1, "nested": {"enabled": true}});
+        state
+            .save_runtime_document(&document_key, &document)
+            .unwrap();
+        assert_eq!(
+            crate::database::load_runtime_document(&pool, &document_key)
+                .await
+                .unwrap(),
+            Some(document.clone())
+        );
+        let updated_document = json!({"revision": 2, "nested": {"enabled": false}});
+        state
+            .save_runtime_document(&document_key, &updated_document)
+            .unwrap();
+        assert_eq!(
+            crate::database::load_runtime_document(&pool, &document_key)
+                .await
+                .unwrap(),
+            Some(updated_document)
+        );
+        sqlx::query("DELETE FROM runtime_documents WHERE document_key=$1")
+            .bind(&document_key)
+            .execute(&pool)
+            .await
+            .unwrap();
         state.try_save_accounts().unwrap();
+        let atomic_key = "atomic-integration-ledger";
+        let atomic_document = json!({"status":"accepted","receipt":"sql-ledger-once"});
+        state.transact_player_document_state(&mut player,atomic_key,&atomic_document,|p| {
+            p.save["flags"]["sqlLedgerOnce"] = json!(true);
+            (json!({"ok":true}),true)
+        }).unwrap();
+        assert_eq!(crate::database::load_runtime_document(&pool,atomic_key).await.unwrap(),Some(atomic_document.clone()));
+        let saved: serde_json::Value = sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+            .bind(&player.user_id).fetch_one(&pool).await.unwrap();
+        assert_eq!(saved["flags"]["sqlLedgerOnce"],true);
+        sqlx::query("ALTER TABLE runtime_documents ADD CONSTRAINT completion_document CHECK(document_key <> 'atomic-integration-ledger' OR document_value->>'status' <> 'reject')")
+            .execute(&pool).await.unwrap();
+        let before_atomic = player.persisted_save();
+        assert!(state.transact_player_document_state(&mut player,atomic_key,&json!({"status":"reject"}),|p| {
+            p.save["stones"] = json!(0);
+            p.save["flags"]["sqlLedgerOnce"] = json!(false);
+            (json!({"ok":true}),true)
+        }).is_err());
+        assert_eq!(player.persisted_save(),before_atomic);
+        assert_eq!(state.runtime_document(atomic_key),Some(atomic_document.clone()));
+        assert_eq!(crate::database::load_runtime_document(&pool,atomic_key).await.unwrap(),Some(atomic_document));
+        let saved: serde_json::Value = sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+            .bind(&player.user_id).fetch_one(&pool).await.unwrap();
+        assert_eq!(saved,before_atomic);
+        sqlx::query("ALTER TABLE runtime_documents DROP CONSTRAINT completion_document")
+            .execute(&pool).await.unwrap();
+        // Ordinary market request IDs use "cho_" plus a 64-character SHA-256
+        // digest. Exercise the production handler against PostgreSQL so its
+        // 68-character listing IDs cannot silently outgrow the SQL schema.
+        let plain_request = json!({"itemId":"linh_ngu","qty":1,"price":20,
+            "requestId":"sql-plain-market-receipt"});
+        let posted = crate::systems::social_activities::handle_market_for_postgres_test(
+            &state,
+            &mut player,
+            "market.dang",
+            &plain_request,
+        );
+        assert_eq!(posted["ok"], true, "{posted}");
+        let plain_id = posted["listingId"].as_str().unwrap();
+        assert_eq!(plain_id.len(), 68);
+        let stored_id: String = sqlx::query_scalar("SELECT id FROM market_listings WHERE id=$1")
+            .bind(plain_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored_id, plain_id);
+        assert_eq!(player.save["bag"]["linh_ngu"], 4);
+        let replay = crate::systems::social_activities::handle_market_for_postgres_test(
+            &state,
+            &mut player,
+            "market.dang",
+            &plain_request,
+        );
+        assert_eq!(replay, posted);
+        assert_eq!(player.save["bag"]["linh_ngu"], 4);
+        let cancel_request = json!({"listingId":plain_id,"requestId":"sql-plain-market-cancel"});
+        let cancelled = crate::systems::social_activities::handle_market_for_postgres_test(
+            &state,
+            &mut player,
+            "market.rut",
+            &cancel_request,
+        );
+        assert_eq!(cancelled["ok"], true, "{cancelled}");
+        assert_eq!(player.save["bag"]["linh_ngu"], 5);
+        let replay = crate::systems::social_activities::handle_market_for_postgres_test(
+            &state,
+            &mut player,
+            "market.rut",
+            &cancel_request,
+        );
+        assert_eq!(replay, cancelled);
+        assert_eq!(player.save["bag"]["linh_ngu"], 5);
+        let remaining: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM market_listings WHERE id=$1 AND claimed=FALSE",
+        )
+        .bind(plain_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(remaining, 0);
+        let claimed: bool = sqlx::query_scalar("SELECT claimed FROM market_listings WHERE id=$1")
+            .bind(plain_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(
+            claimed,
+            "the durable cancellation receipt keeps the listing consumed"
+        );
+        eprintln!("PostgreSQL ordinary market: 68-character request ID, receipt replay and exactly-once cancellation passed");
         let listing = MarketListing {
             id: "sql-escrow".into(),
             seller_id: player.id.clone(),
@@ -491,6 +717,163 @@ mod tests {
             );
         }
         eprintln!("PostgreSQL public auction: bid/outbid escrow, receipt replay, refund, expiry, bound winner award and two reloads passed");
+
+        let checkin_rules = crate::database::load_runtime_document(&pool, "daily_checkin")
+            .await
+            .unwrap()
+            .expect("SQL bootstrap must seed the public check-in calendar");
+        state
+            .save_runtime_document("daily_checkin", &checkin_rules)
+            .unwrap();
+        let account = state.create_or_get_guest("sql-checkin", &Default::default());
+        let mut checkin_player = test_support::player(&state);
+        checkin_player.id = account.user_id.clone();
+        checkin_player.user_id = account.user_id.clone();
+        checkin_player.save["realm"] = json!("luyen_khi_7");
+        checkin_player.save["stones"] = json!(0);
+        checkin_player.save["flags"]["dai_hoi_ngay"] =
+            json!((AppState::now_ms() + 25_200_000) / 86_400_000);
+        let checkin_room = state.get_or_create_room(&checkin_player.map_id, checkin_player.khu);
+        checkin_room
+            .write()
+            .await
+            .players
+            .insert(checkin_player.id.clone(), checkin_player);
+        let checkin = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &checkin_room,
+            &account.user_id,
+            "phucloi.diemdanh",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(checkin["ok"], true, "{checkin}");
+        assert_eq!(checkin["qua"], json!([{"id":"linh_thach","n":200}]));
+        drop(checkin_room);
+        state = reload_postgres_state(state, &pool).await;
+        let persisted = state.accounts.get(&account.user_id).unwrap().save.clone();
+        assert_eq!(persisted["stones"], 200);
+        assert_eq!(persisted["flags"]["phuc_loi_diem_danh"]["tong"], 1);
+        let mut checkin_player = test_support::player(&state);
+        checkin_player.id = account.user_id.clone();
+        checkin_player.user_id = account.user_id.clone();
+        checkin_player.save = persisted;
+        let checkin_room = state.get_or_create_room(&checkin_player.map_id, checkin_player.khu);
+        checkin_room
+            .write()
+            .await
+            .players
+            .insert(checkin_player.id.clone(), checkin_player);
+        let repeated = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &checkin_room,
+            &account.user_id,
+            "phucloi.diemdanh",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(repeated["ok"], false, "{repeated}");
+        assert_eq!(
+            checkin_room.read().await.players[&account.user_id].save["stones"],
+            200
+        );
+        eprintln!("PostgreSQL check-in: exact day-one reward, durable claim and duplicate rejection after reload passed");
+
+        assert_eq!(
+            crate::database::load_runtime_document(&pool, "surveys")
+                .await
+                .unwrap(),
+            Some(json!({"forms":[]}))
+        );
+        state
+            .save_runtime_document(
+                "surveys",
+                &json!({"forms":[{"id":"sql-survey","tieuDe":"SQL survey",
+                    "cau":[{"id":"rating","hoi":"Score","loai":"diem","tu":1,"den":5}]}]}),
+            )
+            .unwrap();
+        let (_survey_rx, submitted) = {
+            let mut room = checkin_room.write().await;
+            let player = room.players.get_mut(&account.user_id).unwrap();
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            player.tx = tx;
+            state
+                .active_sessions
+                .insert(account.user_id.clone(), "sql-survey-session".into());
+            (rx, player.save.clone())
+        };
+        let survey_request = json!({"rid":1,"id":"sql-survey","tl":"{\"rating\":4}"});
+        let accepted = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &checkin_room,
+            &account.user_id,
+            "khaosat.gui",
+            &survey_request,
+        )
+        .await
+        .unwrap();
+        assert_eq!(accepted["ok"], true, "{accepted}");
+        let persisted: serde_json::Value =
+            sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+                .bind(&account.user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            persisted["svSurveys"]["sql-survey"]["tl"],
+            json!({"rating":4})
+        );
+        assert_eq!(persisted["svSurveys"]["sql-survey"]["tt"], "cho");
+        assert_eq!(persisted["stones"], submitted["stones"]);
+        assert_eq!(persisted["bag"], submitted["bag"]);
+        drop(checkin_room);
+        state = reload_postgres_state(state, &pool).await;
+        let mut survey_player = test_support::player(&state);
+        survey_player.id = account.user_id.clone();
+        survey_player.user_id = account.user_id.clone();
+        survey_player.save = state.accounts.get(&account.user_id).unwrap().save.clone();
+        let (tx, _survey_reconnect_rx) = tokio::sync::mpsc::unbounded_channel();
+        survey_player.tx = tx;
+        state
+            .active_sessions
+            .insert(account.user_id.clone(), "sql-survey-session".into());
+        state
+            .save_runtime_document("surveys", &json!({"forms":[]}))
+            .unwrap();
+        let survey_room = state.get_or_create_room(&survey_player.map_id, survey_player.khu);
+        survey_room
+            .write()
+            .await
+            .players
+            .insert(account.user_id.clone(), survey_player);
+        let replay = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &survey_room,
+            &account.user_id,
+            "khaosat.gui",
+            &survey_request,
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay, accepted);
+        let duplicate = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &survey_room,
+            &account.user_id,
+            "khaosat.gui",
+            &json!({"rid":2,"id":"sql-survey","tl":"{\"rating\":1}"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(duplicate["ok"], false);
+        assert_eq!(duplicate["daLam"], true);
+        assert_eq!(
+            survey_room.read().await.players[&account.user_id].save["svSurveys"],
+            persisted["svSurveys"]
+        );
+        eprintln!("PostgreSQL survey: normalized submission committed before reply, no reward, durable replay and duplicate protection after reload passed");
     }
 
     use std::sync::Arc;

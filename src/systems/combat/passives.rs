@@ -472,6 +472,7 @@ mod tests {
             p.save["flags"]["linhNgo"][book] = json!(1);
         }
         p.skill_power = 10.0;
+        enroll_combat_player(state, &p);
         p
     }
 
@@ -491,6 +492,7 @@ mod tests {
         p.user_id = id.into();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         p.tx = tx;
+        enroll_combat_player(state, &p);
         (p, rx)
     }
 
@@ -1062,6 +1064,8 @@ mod tests {
         let mut room = room.write().await;
         let mut owner = player(&state, &[]);
         owner.id = "owner".into();
+        owner.user_id = "owner".into();
+        enroll_combat_player(&state, &owner);
         owner.duel_target_id = Some("test-player".into());
         owner.skill_ready_at.insert("_duel".into(), 100000);
         let mut p = player(&state, &["ma_khi"]);
@@ -1402,6 +1406,8 @@ mod tests {
             let mut room = room.write().await;
             let mut owner = player(&state, &[]);
             owner.id = "owner".into();
+            owner.user_id = "owner".into();
+            enroll_combat_player(&state, &owner);
             owner.duel_target_id = Some("test-player".into());
             owner.skill_ready_at.insert("_duel".into(), 100000);
             let mut p = player(&state, &[]);

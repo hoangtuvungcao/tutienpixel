@@ -21,7 +21,7 @@ container_id="$(docker run --detach --rm --publish 127.0.0.1::5432 \
 
 ready=false
 for ((attempt = 0; attempt < 30; attempt++)); do
-  if docker exec "$container_id" pg_isready -U game2_test -d game2_test >/dev/null 2>&1; then
+  if docker exec "$container_id" pg_isready -h 127.0.0.1 -U game2_test -d game2_test >/dev/null 2>&1; then
     ready=true
     break
   fi

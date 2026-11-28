@@ -738,6 +738,92 @@ pub fn handle_cultivation_cmd(
     cmd: &str,
     payload: &Value,
 ) -> Option<Value> {
+    if !matches!(
+        cmd,
+        "breakthrough"
+            | "linhcan.tay"
+            | "dotpha.chieu"
+            | "skill.select"
+            | "skill.biDong"
+            | "bitich.linhNgo"
+            | "bitich.gacha"
+            | "bitich.point"
+            | "bitich.equipTask"
+            | "bitich.start"
+            | "bitich.finish"
+            | "hon.doiDao"
+            | "hon.thinhHap"
+            | "hon.thinhPhien"
+            | "hon.thinhHoan"
+            | "hon.thinhKet"
+            | "hon.thinhThu"
+            | "hon.thinhChau"
+            | "hon.thinhHoLo"
+            | "hon.thinhNiemChau"
+            | "hon.traVat"
+            | "hon.tuDong"
+            | "nghiep.cung"
+            | "nghiep.uongDan"
+            | "dao.muaDan"
+            | "kimcuong.buy"
+            | "kimquang.buy"
+            | "vankiem.buy"
+            | "mabaoan.buy"
+            | "mahonphe.buy"
+            | "xichma.buy"
+            | "thetu.mua"
+            | "nhotu.mua"
+            | "huyettu.mua"
+            | "doctu.mua"
+            | "thientu.mua"
+            | "hophoan.mua"
+            | "cuuu.buy"
+    ) {
+        return execute_cultivation_cmd(state, p, cmd, payload);
+    }
+
+    // Existing command logic builds several ordered packets. Keep them off
+    // the socket until the complete player mutation has committed.
+    let (buffer_tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
+    let committed = state.transact_player_state(p, |p| {
+        let socket = std::mem::replace(&mut p.tx, buffer_tx);
+        let result = execute_cultivation_cmd(state, p, cmd, payload)
+            .unwrap_or_else(|| json!({"ok":false,"why":"Lệnh tu luyện không hợp lệ."}));
+        p.tx = socket;
+        let changed = result["ok"] == true;
+        (result, changed)
+    });
+    Some(match committed {
+        Ok(result) => {
+            if result["ok"] == true {
+                while let Ok(packet) = packets.try_recv() {
+                    let _ = p.tx.send(packet);
+                }
+            }
+            result
+        }
+        Err(error) => {
+            tracing::error!(%error, command=cmd, published=error.published,
+                "Cannot commit cultivation command");
+            if error.published {
+                push_player_state(p, "cultivation.persistencePending", None);
+            }
+            json!({"ok":false,"applied":error.published,"pending":error.published,
+            "why":if error.published {
+                "Thao tác tu luyện đã ghi nhận; đang đồng bộ lưu trữ. Hãy đồng bộ lại trạng thái."
+            } else {
+                "Chưa lưu được thao tác tu luyện; tài nguyên chưa bị tiêu. Hãy thử lại."
+            }})
+        }
+    })
+}
+
+fn execute_cultivation_cmd(
+    state: &Arc<AppState>,
+    p: &mut OnlinePlayer,
+    cmd: &str,
+    payload: &Value,
+) -> Option<Value> {
     match cmd {
         "meditate" => {
             let on = payload.get("on").and_then(|v| v.as_i64()).unwrap_or(0) != 0;
@@ -1536,10 +1622,160 @@ mod audit_tests {
     use super::*;
     use crate::state::test_support;
 
+    fn player(state: &Arc<AppState>) -> OnlinePlayer {
+        let account = state.create_or_get_guest(
+            &format!("cultivation-{}", uuid::Uuid::new_v4()),
+            &crate::config::ServerConfig::default(),
+        );
+        let mut player = test_support::player(state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id;
+        player
+    }
+
+    #[test]
+    fn breakthrough_sql_failure_restores_vitals_items_appearance_and_packet_sequence() {
+        let state = test_support::state();
+        let mut p = player(&state);
+        p.save["realm"] = json!("luyen_khi_2");
+        p.save["exp"] = json!(1000);
+        p.save["stage"] = json!(12);
+        add_bag_item(&mut p.save, "tu_khi_dan", 1);
+        p.hp = 14.0;
+        p.mp = 15.0;
+        p.sp = 16.0;
+        p.bp = 17.0;
+        let (tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
+        p.tx = tx;
+        let before = p.clone();
+        let account_before = state.accounts.get(&p.user_id).unwrap().save.clone();
+        test_support::fail_writes(&state, true);
+        let failed = handle_cultivation_cmd(&state, &mut p, "breakthrough", &json!({})).unwrap();
+        assert_eq!(failed["ok"], false);
+        assert_eq!(failed["applied"], false);
+        assert_eq!(p.persisted_save(), before.persisted_save());
+        assert_eq!(p.appearance, before.appearance);
+        assert_eq!(
+            (p.hp_max, p.mp_max, p.sp_max, p.bp_max, p.atk, p.skill_power),
+            (
+                before.hp_max,
+                before.mp_max,
+                before.sp_max,
+                before.bp_max,
+                before.atk,
+                before.skill_power
+            )
+        );
+        assert_eq!(p.state_q, before.state_q);
+        assert_eq!(state.accounts.get(&p.user_id).unwrap().save, account_before);
+        assert!(
+            packets.try_recv().is_err(),
+            "failed breakthrough must publish no packets"
+        );
+
+        test_support::fail_writes(&state, false);
+        let success = handle_cultivation_cmd(&state, &mut p, "breakthrough", &json!({})).unwrap();
+        assert_eq!(success["ok"], true);
+        assert_eq!(p.save["realm"], "luyen_khi_3");
+        assert_eq!(bag_item_count(&p.save, "tu_khi_dan"), 0);
+        assert_eq!(p.state_q, before.state_q + 1);
+        for op in ["cs", "you", "state"] {
+            let packet: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+            assert_eq!(packet["op"], op);
+        }
+        assert!(packets.try_recv().is_err());
+        let restarted = test_support::restart(&state);
+        let saved = restarted.accounts.get(&p.user_id).unwrap();
+        assert_eq!(saved.save, p.persisted_save());
+        assert_eq!(saved.appearance, p.appearance);
+    }
+
+    #[test]
+    fn cultivation_sql_failure_never_spends_grants_or_announces_and_can_retry() {
+        let mut state = test_support::state();
+        Arc::get_mut(&mut state).unwrap().game_data["Gacha"]["POOLS"]["durable_fixture"] = json!({
+            "cost":100,"free":true,"pool":[{"id":"bi_tich_phong_nhan","weight":1}]
+        });
+        for (cmd, payload) in [
+            ("linhcan.tay", json!({})),
+            ("bitich.linhNgo", json!({"itemId":"bi_tich_hoa_cau"})),
+            ("bitich.gacha", json!({"poolId":"durable_fixture","n":1})),
+            ("dotpha.chieu", json!({"id":"hoa_cau"})),
+            ("bitich.finish", json!({"choiceId":"bi_tich_hoa_cau"})),
+            ("hon.doiDao", json!({"sang":"ma"})),
+            ("nghiep.uongDan", json!({})),
+            ("dao.muaDan", json!({"n":1})),
+        ] {
+            let mut p = player(&state);
+            p.save["realm"] = json!("truc_co_1");
+            p.save["exp"] = json!(1000);
+            p.save["stage"] = json!(14);
+            p.save["stones"] = json!(100_000);
+            p.save["linhCan"] = json!("kim");
+            p.save["satNghiep"] = json!(200);
+            p.save["learnedSkills"] = if cmd == "bitich.linhNgo" {
+                json!([])
+            } else {
+                json!(["hoa_cau"])
+            };
+            p.save["flags"] = json!({"bi_tich_nhan_viec":true});
+            p.save["bag"] = json!({
+                "tay_linh_can_dan":1,"bi_tich_hoa_cau":1,"chuyen_dao_dan":1,"tay_tam_dan":1,
+                "manh_bi_tich_thuong":1,"manh_bi_tich_ha":1,
+                "truc_co_thao":3,"dia_linh_qua":3,"co_bich_moc":3,"linh_ngu":3
+            });
+            let (tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
+            p.tx = tx;
+            let before = p.clone();
+            let account_before = state.accounts.get(&p.user_id).unwrap().save.clone();
+            test_support::fail_writes(&state, true);
+            let failed = handle_cultivation_cmd(&state, &mut p, cmd, &payload).unwrap();
+            assert_eq!(failed["ok"], false, "{cmd}");
+            assert_eq!(failed["applied"], false, "{cmd}");
+            assert_eq!(p.persisted_save(), before.persisted_save(), "{cmd}");
+            assert_eq!(p.appearance, before.appearance, "{cmd}");
+            assert_eq!(p.state_q, before.state_q, "{cmd}");
+            assert_eq!(
+                state.accounts.get(&p.user_id).unwrap().save,
+                account_before,
+                "{cmd}"
+            );
+            assert!(packets.try_recv().is_err(), "{cmd}");
+
+            test_support::fail_writes(&state, false);
+            let success = handle_cultivation_cmd(&state, &mut p, cmd, &payload).unwrap();
+            assert_eq!(success["ok"], true, "{cmd}: {success}");
+            assert!(packets.try_recv().is_ok(), "{cmd}");
+            let restarted = test_support::restart(&state);
+            assert_eq!(
+                restarted.accounts.get(&p.user_id).unwrap().save,
+                p.persisted_save(),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn read_only_and_unhandled_commands_do_not_require_a_storage_write() {
+        let state = test_support::state();
+        let mut p = test_support::player(&state);
+        test_support::fail_writes(&state, true);
+        assert!(handle_cultivation_cmd(&state, &mut p, "item.sell", &json!({})).is_none());
+        assert_eq!(
+            handle_cultivation_cmd(&state, &mut p, "linhcan.xem", &json!({})).unwrap()["ok"],
+            true
+        );
+        assert_eq!(
+            handle_cultivation_cmd(&state, &mut p, "meditate", &json!({"on":1})).unwrap()["ok"],
+            true
+        );
+        assert!(p.meditating);
+    }
+
     #[test]
     fn skill_selection_learning_and_reward_require_authoritative_ownership() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         for (cmd, payload) in [
             ("skill.select", json!({"skillId":"van_kiem_quy_tong"})),
             ("skill.biDong", json!({"skillId":"made_up"})),
@@ -1637,7 +1873,7 @@ mod audit_tests {
     #[test]
     fn passive_wire_selection_matches_public_order_cap_and_boolean_off() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("truc_co_1");
         p.save["bag"] = json!({});
         p.save["flags"] = json!({"linhNgo":{}});
@@ -1714,7 +1950,7 @@ mod audit_tests {
     #[test]
     fn passive_wire_uses_public_bag_or_learning_and_realm_gates_without_failed_mutations() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("luyen_khi_1");
         p.save["bag"] = json!({"bi_tich_moc_xuan":1,"bi_tich_ho_tam":1});
         p.save["flags"] = json!({PASSIVE_FLAG:[]});
@@ -1802,7 +2038,7 @@ mod audit_tests {
     #[test]
     fn learning_a_real_book_consumes_once_and_unlocks_skill() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         add_bag_item(&mut p.save, "bi_tich_hoa_cau", 2);
         p.save["flags"]["linhNgo"] = json!({"bi_tich_phong_nhan":1});
         assert_eq!(
@@ -1843,7 +2079,7 @@ mod audit_tests {
                 ("bi_tich_ho_tam", None),
                 ("bi_tich_loi_chuong", Some("loi_chuong")),
             ] {
-                let mut p = test_support::player(&state);
+                let mut p = player(&state);
                 p.save["realm"] = json!("truc_co_1");
                 p.save["learnedSkills"] = json!([]);
                 p.save["bag"] = json!({});
@@ -1903,7 +2139,7 @@ mod audit_tests {
     #[test]
     fn passive_learning_writes_both_markers_and_canonical_gate_requires_exact_one() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["bag"]["bi_tich_ho_tam"] = json!(1);
         assert_eq!(
             handle_cultivation_cmd(
@@ -1951,7 +2187,7 @@ mod audit_tests {
             "pool":[{"id":"bi_tich_hoa_cau","weight":1}]
         });
         for canonical in [true, false] {
-            let mut p = test_support::player(&state);
+            let mut p = player(&state);
             p.save["bag"] = json!({});
             p.save["stones"] = json!(500);
             p.save["flags"] = if canonical {
@@ -1978,7 +2214,7 @@ mod audit_tests {
     #[test]
     fn sect_relics_are_paid_and_cannot_be_repeated() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("truc_co_1");
         p.save["stage"] = json!(26);
         p.save["stones"] = json!(5000);
@@ -1999,7 +2235,7 @@ mod audit_tests {
     #[test]
     fn karma_reduction_requires_money_or_consumable_and_uses_original_amounts() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["satNghiep"] = json!(250);
         assert_eq!(
             handle_cultivation_cmd(&state, &mut p, "nghiep.uongDan", &json!({})).unwrap()["ok"],
@@ -2020,7 +2256,7 @@ mod audit_tests {
     #[test]
     fn dotpha_rejects_invalid_skill_without_any_cost() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("truc_co_1");
         p.save["stones"] = json!(5000);
         let before = p.save.clone();
@@ -2034,7 +2270,7 @@ mod audit_tests {
     #[test]
     fn dotpha_consumes_exact_cost_and_records_successful_level() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("truc_co_1");
         p.save["stones"] = json!(5000);
         p.save["exp"] = json!(1000);
@@ -2060,7 +2296,7 @@ mod audit_tests {
     #[test]
     fn dotpha_preserves_fractional_dao_hanh_and_respects_public_open_tier() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         p.save["realm"] = json!("truc_co_3");
         p.save["stones"] = json!(999999);
         p.save["exp"] = json!(1000.75);
@@ -2082,7 +2318,7 @@ mod audit_tests {
     #[test]
     fn linhcan_state_uses_nested_ui_contract_and_only_rolls_after_awakening() {
         let state = test_support::state();
-        let mut p = test_support::player(&state);
+        let mut p = player(&state);
         let packet = handle_cultivation_cmd(&state, &mut p, "linhcan.xem", &json!({})).unwrap();
         assert_eq!(packet["lc"]["du"], false);
         assert_eq!(packet["lc"]["he"], Value::Null);

@@ -1,5 +1,4 @@
 use crate::state::{AppState, MapRoom, SectRecord};
-use crate::systems::combat::{add_bag_item, add_stones, push_player_state};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -9,6 +8,8 @@ mod auction;
 pub(crate) use auction::handle_at_for_postgres_test;
 #[path = "social_companions.rs"]
 mod companions;
+#[path = "social_daily_checkin.rs"]
+mod daily_checkin;
 #[path = "social_dao_gia.rs"]
 mod dao_gia;
 #[path = "social_encounters.rs"]
@@ -25,6 +26,17 @@ mod inspect;
 mod lam_lang;
 #[path = "social_market.rs"]
 mod market;
+#[cfg(test)]
+pub(crate) fn handle_market_for_postgres_test(
+    state: &AppState,
+    player: &mut crate::state::OnlinePlayer,
+    command: &str,
+    payload: &Value,
+) -> Value {
+    market::handle(state, player, command, payload)
+}
+#[path = "social_public_events.rs"]
+mod public_events;
 #[path = "social_public_rules.rs"]
 mod public_rules;
 #[path = "social_rank.rs"]
@@ -44,6 +56,14 @@ pub(crate) fn commit_gameplay(
     mutate: impl FnOnce(&mut crate::state::OnlinePlayer) -> Value,
 ) -> Value {
     transactions::commit(state, player, command, payload, mutate)
+}
+
+pub(crate) fn survey_packets(
+    state: &AppState,
+    player: &crate::state::OnlinePlayer,
+    now: i64,
+) -> Vec<Value> {
+    public_events::survey_packets(state, player, now)
 }
 
 pub async fn tick_companions(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
@@ -392,13 +412,9 @@ pub async fn handle_social_cmd(
     }
 
     match cmd {
-        "pref.thanhChieu" | "pref.vongCung" => {
-            let result = preference(state, &mut p.save, cmd, payload);
-            if result["ok"] == true {
-                push_player_state(p, cmd, None);
-            }
-            Some(result)
-        }
+        "pref.thanhChieu" | "pref.vongCung" => Some(commit_gameplay(state, p, cmd, payload, |p| {
+            preference(state, &mut p.save, cmd, payload)
+        })),
         "keThu" => Some(
             json!({ "ok": true, "ds": p.save.get("keThu").filter(|v|v.is_array()).cloned().unwrap_or_else(||json!([])) }),
         ),
@@ -412,21 +428,7 @@ pub async fn handle_social_cmd(
         "email.soat" => Some(email_status(state, p)),
 
         // Welfare, Giftcode, Check-in, Events
-        "phucloi.diemdanh" => {
-            // mỗi ngày (giờ Việt Nam) chỉ điểm danh 1 lần
-            let today = (AppState::now_ms() + 25_200_000) / 86_400_000;
-            if p.save.get("svDiemDanh").and_then(|v| v.as_i64()) == Some(today) {
-                return Some(json!({ "ok": false, "why": "Hôm nay đã điểm danh rồi." }));
-            }
-            p.save["svDiemDanh"] = json!(today);
-            add_stones(&mut p.save, 300);
-            add_bag_item(&mut p.save, "tu_khi_dan", 2);
-            push_player_state(p, "phucloi.diemdanh", None);
-            Some(json!({
-                "ok": true,
-                "toast": "Điểm danh thành công! Nhận +300 Linh Thạch và 2 Tụ Khí Đan!"
-            }))
-        }
+        "phucloi.diemdanh" => Some(daily_checkin::handle(state, p, payload, now)),
 
         "giftcode" => Some(giftcode::redeem(state, p, payload)),
 
@@ -438,9 +440,11 @@ pub async fn handle_social_cmd(
         // Activities, Arenas, Bosses, Preferences
         "hoatdong.xem" => Some(json!({"ok":true,
             "vanTieu":crate::systems::social_competitions::convoy_activity(state,p,now)})),
-        "sukien.xem" | "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua"
-        | "linhsung.xem" | "hacthi.dauGia" | "lamlang.xem" | "tamma.xem" | "phongdia.xem"
-        | "daiphu.thachDau" | "vetnut.muaVe" | "tanNien.xem" | "tanNien.phong" | "khaosat.gui" => {
+        "sukien.xem" | "tamma.xem" | "tanNien.xem" | "tanNien.phong" | "khaosat.gui" => {
+            Some(public_events::handle(state, p, cmd, payload, now))
+        }
+        "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua" | "linhsung.xem"
+        | "hacthi.dauGia" | "lamlang.xem" | "phongdia.xem" | "daiphu.thachDau" | "vetnut.muaVe" => {
             Some(
                 json!({ "ok": false,"why":"Chức năng này chưa có bộ luật và trạng thái máy chủ tương ứng." }),
             )
@@ -563,6 +567,77 @@ mod tests {
         assert_eq!(
             p.save["flags"]["vong_cung"],
             json!(["hoa_cau", null, null, null])
+        );
+    }
+
+    #[tokio::test]
+    async fn preference_dispatch_commits_before_ack_and_replays_after_restart() {
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        player.tx = tx;
+        transactions::enroll(&state, &player);
+        state
+            .active_sessions
+            .insert(player.user_id.clone(), "preference-session".into());
+        let id = player.id.clone();
+        let before = player.save.clone();
+        let room = state.get_or_create_room(&player.map_id, player.khu);
+        room.write().await.players.insert(id.clone(), player);
+        let payload = json!({"rid":1,"vong":["hoa_cau",null,null,null]});
+
+        test_support::fail_writes(&state, true);
+        let failed = handle_social_cmd(&state, &room, &id, "pref.vongCung", &payload)
+            .await
+            .unwrap();
+        assert_eq!(failed["ok"], false);
+        assert_eq!(failed["applied"], false);
+        assert_eq!(room.read().await.players[&id].save, before);
+        assert!(
+            rx.try_recv().is_err(),
+            "never publish an uncommitted preference"
+        );
+
+        test_support::fail_writes(&state, false);
+        let accepted = handle_social_cmd(&state, &room, &id, "pref.vongCung", &payload)
+            .await
+            .unwrap();
+        assert_eq!(accepted["ok"], true);
+        let saved = state.accounts.get(&id).unwrap().save.clone();
+        assert_eq!(saved["activeSkills"], json!(["hoa_cau", null, null, null]));
+        assert_eq!(room.read().await.players[&id].persisted_save(), saved);
+
+        let restarted = test_support::restart(&state);
+        restarted
+            .active_sessions
+            .insert(id.clone(), "preference-session".into());
+        let mut player = room.read().await.players[&id].clone();
+        player.save = restarted.accounts.get(&id).unwrap().save.clone();
+        let restart_room = restarted.get_or_create_room(&player.map_id, player.khu);
+        restart_room
+            .write()
+            .await
+            .players
+            .insert(id.clone(), player);
+        assert_eq!(
+            handle_social_cmd(&restarted, &restart_room, &id, "pref.vongCung", &payload)
+                .await
+                .unwrap(),
+            accepted
+        );
+        let conflict = handle_social_cmd(
+            &restarted,
+            &restart_room,
+            &id,
+            "pref.vongCung",
+            &json!({"rid":1,"vong":[null,null,null,null]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(conflict["ok"], false);
+        assert_eq!(
+            restart_room.read().await.players[&id].persisted_save(),
+            saved
         );
     }
 }

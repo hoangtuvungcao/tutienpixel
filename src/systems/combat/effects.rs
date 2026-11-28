@@ -891,7 +891,27 @@ pub(crate) fn damage_player_with_passives(
     now: i64,
     over_time: bool,
 ) -> f64 {
-    damage_player_inner(Some(state), room, attacker, target, damage, now, over_time)
+    if room.social_runtime.contains_key(COMBAT_STAGED) {
+        return damage_player_inner(Some(state), room, attacker, target, damage, now, over_time);
+    }
+    if !flush_pending_combat(state, room) {
+        return 0.0;
+    }
+    let mut draft = CombatDraft::new(room);
+    let dealt = damage_player_inner(
+        Some(state),
+        &mut draft.room,
+        attacker,
+        target,
+        damage,
+        now,
+        over_time,
+    );
+    if draft.publish(state, room, "player.hurt") {
+        dealt
+    } else {
+        0.0
+    }
 }
 
 fn damage_player_inner(
@@ -1001,6 +1021,25 @@ pub(crate) async fn hit_target(
     power: f64,
     now: i64,
 ) -> bool {
+    if !room.social_runtime.contains_key(COMBAT_STAGED) {
+        if !flush_pending_combat(state, room) {
+            return false;
+        }
+        let mut draft = CombatDraft::new(room);
+        let hit = hit_target_context(
+            state,
+            &mut draft.room,
+            owner,
+            target,
+            damage,
+            effect,
+            power,
+            now,
+            false,
+        )
+        .await;
+        return draft.publish(state, room, "combat.hit") && hit;
+    }
     hit_target_context(
         state, room, owner, target, damage, effect, power, now, false,
     )
@@ -1019,7 +1058,9 @@ async fn hit_target_context(
     over_time: bool,
 ) -> bool {
     if room.enemies.get(target).is_some_and(|e| !e.dead) {
-        apply_damage_to_enemy(state, room, owner, target, damage, None).await;
+        if !apply_damage_to_enemy(state, room, owner, target, damage, None).await {
+            return false;
+        }
         apply_status_with_passives(state, room, owner, target, effect, power, now);
         true
     } else if can_pvp(state, room, owner, target, now)
@@ -1246,6 +1287,19 @@ pub(crate) fn commit_talisman(room: &mut MapRoom, owner: &str, plan: Value, now:
 }
 
 pub(crate) async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
+    if room.social_runtime.contains_key(COMBAT_STAGED) {
+        tick_effects_uncommitted(state, room, now).await;
+        return;
+    }
+    if !flush_pending_combat(state, room) {
+        return;
+    }
+    let mut draft = CombatDraft::new(room);
+    tick_effects_uncommitted(state, &mut draft.room, now).await;
+    draft.publish(state, room, "combat.effects");
+}
+
+async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
     let ids: Vec<_> = room.combat_effects.keys().cloned().collect();
     for id in ids {
         let Some(mut fx) = room.combat_effects.remove(&id) else {
@@ -1287,7 +1341,7 @@ pub(crate) async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now:
                 continue;
             }
             if now >= next && next <= until {
-                hit_target_context(
+                if !hit_target_context(
                     state,
                     room,
                     &owner,
@@ -1298,7 +1352,11 @@ pub(crate) async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now:
                     now,
                     true,
                 )
-                .await;
+                .await
+                {
+                    room.combat_effects.insert(id, fx);
+                    continue;
+                }
                 fx["nextAt"] = json!(next.saturating_add(1000));
             }
             if now < until && target_position(room, &target).is_some() {
@@ -1616,6 +1674,7 @@ mod tests {
         p.skill_ready_at.insert("_tournament".into(), 100_000);
         p.save["svTournament"] =
             json!({"match":"team-fixture","team":team,"starts":1000,"ends":100000});
+        enroll_combat_player(state, &p);
         p
     }
 
@@ -1748,9 +1807,104 @@ mod tests {
             room.enemies.insert(id.clone(), enemy);
             let mut p = test_support::player(&state);
             p.skill_power = 10.0;
+            enroll_combat_player(&state, &p);
             room.players.insert(p.id.clone(), p);
         }
         (state, room, id)
+    }
+
+    #[tokio::test]
+    async fn fatal_dot_and_delayed_impact_remain_queued_when_the_reward_save_fails() {
+        for dot in [true, false] {
+            let (state, arc, enemy) = fixture().await;
+            let mut room = arc.write().await;
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let player = room.players.get_mut("test-player").unwrap();
+            player.tx = tx;
+            state.transact_player_state(player, |_| (json!({"ok":true}), true)).unwrap();
+            let before = player.persisted_save();
+            let now = AppState::now_ms();
+            let event = if dot {
+                json!({"kind":"dot","targetId":enemy,"dps":2000,"nextAt":now,"until":now+3000})
+            } else {
+                json!({"kind":"impact","targetId":enemy,"damage":2000,"radius":40,
+                    "x":304,"y":848,"nextAt":now,"power":10})
+            };
+            let id = enqueue(&mut room, "test-player", event);
+            let pending = room.combat_effects[&id].clone();
+            test_support::fail_writes(&state, true);
+            tick_effects(&state, &mut room, now).await;
+            assert_eq!(room.combat_effects[&id], pending);
+            assert_eq!(room.enemies[&enemy].hp, 1000.0);
+            assert!(!room.enemies[&enemy].dead);
+            assert_eq!(room.players["test-player"].persisted_save(), before);
+            assert!(room.loot.is_empty());
+            assert!(rx.try_recv().is_err());
+
+            test_support::fail_writes(&state, false);
+            tick_effects(&state, &mut room, now).await;
+            assert!(!room.combat_effects.contains_key(&id));
+            assert!(room.enemies[&enemy].dead);
+            assert_eq!(room.loot.len(), 1);
+            let committed = room.players["test-player"].persisted_save();
+            assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
+            let mut kills = 0;
+            while let Ok(raw) = rx.try_recv() {
+                let packet: Value = serde_json::from_str(&raw).unwrap();
+                kills += usize::from(packet["op"] == "kill");
+            }
+            assert_eq!(kills, 1);
+            tick_effects(&state, &mut room, now+1000).await;
+            assert_eq!(room.players["test-player"].persisted_save(), committed);
+            assert_eq!(room.loot.len(), 1);
+            assert!(rx.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn player_damage_downing_and_observer_packets_roll_back_until_storage_recovers() {
+        let state = test_support::state();
+        let arc = state.get_or_create_room("tan_vien", 1);
+        let mut room = arc.write().await;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (observer_tx, mut observer_rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut player = test_support::player(&state);
+        player.hp = 10.0;
+        player.bp = 0.0;
+        player.do_sat = true;
+        player.do_sat_until_ms = 10_000;
+        player.tx = tx;
+        enroll_combat_player(&state, &player);
+        state.transact_player_state(&mut player, |_| (json!({"ok":true}), true)).unwrap();
+        let before = player.persisted_save();
+        room.players.insert(player.id.clone(), player);
+        let mut observer = test_support::player(&state);
+        observer.id = "observer".into();
+        observer.user_id = "observer".into();
+        observer.tx = observer_tx;
+        enroll_combat_player(&state, &observer);
+        room.players.insert(observer.id.clone(), observer);
+        test_support::fail_writes(&state, true);
+        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2000, false),0.0);
+        assert_eq!(room.players["test-player"].persisted_save(), before);
+        assert!(rx.try_recv().is_err());
+        assert!(observer_rx.try_recv().is_err());
+        test_support::fail_writes(&state, false);
+        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2000, false),10.0);
+        assert!(room.players["test-player"].downed);
+        assert!(!room.players["test-player"].do_sat);
+        let committed = room.players["test-player"].persisted_save();
+        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
+        let mut downs=0;
+        while let Ok(raw)=rx.try_recv() {
+            let packet:Value=serde_json::from_str(&raw).unwrap();
+            downs+=usize::from(packet["op"]=="down");
+        }
+        assert_eq!(downs,1);
+        assert!(observer_rx.try_recv().is_ok());
+        assert_eq!(damage_player_with_passives(&state, &mut room, "enemy", "test-player", 1000.0, 2001, false),0.0);
+        assert_eq!(room.players["test-player"].persisted_save(),committed);
+        assert!(rx.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -1760,6 +1914,8 @@ mod tests {
         let now = AppState::now_ms();
         let mut other = test_support::player(&state);
         other.id = "other".into();
+        other.user_id = "other".into();
+        enroll_combat_player(&state, &other);
         room.players.insert(other.id.clone(), other);
         assert!(!can_pvp(&state, &room, "test-player", "other", now));
         room.players.get_mut("other").unwrap().do_sat = true;

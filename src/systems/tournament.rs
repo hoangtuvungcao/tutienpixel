@@ -6,7 +6,6 @@ use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -29,24 +28,18 @@ pub struct TournamentRegistry {
 }
 
 impl TournamentRegistry {
-    pub fn load(data_dir: &Path) -> anyhow::Result<Self> {
-        let path = data_dir.join("tournaments.json");
-        match std::fs::read(&path) {
-            Ok(raw) => serde_json::from_slice(&raw)
-                .map_err(|e| anyhow::anyhow!("Invalid tournaments.json: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
-        }
+    #[cfg(test)]
+    pub fn load(state: &AppState) -> anyhow::Result<Self> {
+        Ok(state
+            .runtime_document("tournaments")
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default())
     }
 
     fn persist(&self, state: &AppState) -> anyhow::Result<()> {
-        crate::state::atomic_write_json(
-            &state.data_dir.join("tournaments.json"),
-            &serde_json::to_string_pretty(self)?,
-        )?;
-        Ok(())
+        state.save_runtime_document("tournaments", &serde_json::to_value(self)?)
     }
-
     fn ensure(&mut self, now: i64) {
         let next = schedule(now);
         if self
@@ -1552,46 +1545,35 @@ async fn settle_rewards(state: &Arc<AppState>) {
             let mut room = room.write().await;
             if let Some(p) = room.players.get_mut(&reward.player) {
                 online = true;
-                let previous = p.save.clone();
-                let changed = apply_reward(&mut p.save, &reward);
-                if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-                    let old = account.save.clone();
-                    account.save = p.persisted_save();
-                    drop(account);
-                    match state.try_save_accounts() {
-                        Ok(()) => {
-                            settled.push(reward.receipt.clone());
-                            if changed {
-                                push_player_state(p, "daihoi", None);
-                            }
-                        }
-                        Err(error) => {
-                            p.save = previous;
-                            if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-                                account.save = old;
-                            }
-                            tracing::error!(%error,"Cannot persist tournament reward");
+                let mut changed = false;
+                match state.transact_player_state(p, |p| {
+                    changed = apply_reward(&mut p.save, &reward);
+                    (json!({"ok":true}), changed)
+                }) {
+                    Ok(_) => {
+                        settled.push(reward.receipt.clone());
+                        if changed {
+                            push_player_state(p, "daihoi", None);
                         }
                     }
-                } else {
-                    p.save = previous;
+                    Err(error) => {
+                        if error.published && changed {
+                            push_player_state(p, "daihoi", None);
+                        }
+                        tracing::error!(%error,"Cannot persist tournament reward");
+                    }
                 }
                 break;
             }
         }
         if !online {
-            if let Some(mut account) = state.accounts.get_mut(&reward.player) {
-                let previous = account.save.clone();
+            match state.update_account_durable(&reward.player, |account| {
                 apply_reward(&mut account.save, &reward);
-                drop(account);
-                match state.try_save_accounts() {
-                    Ok(()) => settled.push(reward.receipt.clone()),
-                    Err(error) => {
-                        if let Some(mut account) = state.accounts.get_mut(&reward.player) {
-                            account.save = previous;
-                        }
-                        tracing::error!(%error,"Cannot persist offline tournament reward");
-                    }
+                Ok(())
+            }) {
+                Ok(()) => settled.push(reward.receipt.clone()),
+                Err(error) => {
+                    tracing::error!(?error, "Cannot persist offline tournament reward");
                 }
             }
         }
@@ -1720,6 +1702,68 @@ mod tests {
             ..Default::default()
         }
     }
+
+    #[tokio::test]
+    async fn reward_settlement_is_atomic_for_online_and_offline_accounts_and_replays_once() {
+        let state = test_support::state();
+        let online = state.create_or_get_guest("reward-online", &Default::default());
+        let offline = state.create_or_get_guest("reward-offline", &Default::default());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut p = player(&state, &online.user_id);
+        p.tx = tx;
+        for id in [&online.user_id, &offline.user_id] {
+            let candidate = player(&state, id);
+            state.accounts.get_mut(id).unwrap().save = candidate.persisted_save();
+        }
+        state.try_save_accounts().unwrap();
+        let room = state.get_or_create_room("tan_vien",1);
+        room.write().await.players.insert(p.id.clone(),p);
+        let rewards: Vec<_> = [&online.user_id,&offline.user_id].into_iter().enumerate().map(|(i,id)| Reward {
+            receipt:format!("atomic-tournament-{i}"), player:id.clone(), bracket:"luyen_khi".into(),
+            wins:2, champion:true, rank:1, participated:true, day:20_000, team_mode:false,
+        }).collect();
+        state.tournament.lock().await.rewards = rewards.clone();
+        test_support::fail_writes(&state,true);
+        settle_rewards(&state).await;
+        assert_eq!(room.read().await.players[&online.user_id].save["stones"],0);
+        assert_eq!(state.accounts.get(&offline.user_id).unwrap().save["stones"],0);
+        assert_eq!(state.tournament.lock().await.rewards.len(),2);
+        assert!(rx.try_recv().is_err());
+        test_support::fail_writes(&state,false);
+        test_support::fail_document(&state,"tournaments",true);
+        settle_rewards(&state).await;
+        let balances: Vec<_> = [&online.user_id,&offline.user_id].into_iter().map(|id| {
+            state.accounts.get(id).unwrap().save["stones"].as_i64().unwrap()
+        }).collect();
+        assert!(balances.iter().all(|balance| *balance>0));
+        assert_eq!(state.tournament.lock().await.rewards.len(),2);
+        test_support::fail_document(&state,"tournaments",false);
+        settle_rewards(&state).await;
+        assert!(state.tournament.lock().await.rewards.is_empty());
+        let after:Vec<_> = [&online.user_id,&offline.user_id].into_iter().map(|id| {
+            state.accounts.get(id).unwrap().save["stones"].as_i64().unwrap()
+        }).collect();
+        assert_eq!(after,balances);
+        let restarted=test_support::restart(&state);
+        for reward in rewards {
+            assert_eq!(restarted.accounts.get(&reward.player).unwrap().save["flags"]["svDaiHoiRewards"][reward.receipt],true);
+        }
+    }
+
+    #[tokio::test]
+    async fn postgres_persistence_does_not_fall_back_to_legacy_json() {
+        let mut state = test_support::state();
+        std::sync::Arc::get_mut(&mut state).unwrap().db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://test:test@127.0.0.1:1/test")
+                .unwrap(),
+        );
+
+        let error = TournamentRegistry::default().persist(&state).unwrap_err();
+        assert!(error.to_string().contains("document writer is unavailable"));
+        assert!(state.runtime_document("tournaments").is_none());
+    }
+
     fn apply_warps(
         players: &mut HashMap<String, OnlinePlayer>,
         warps: &mut HashMap<String, Value>,
@@ -1743,27 +1787,20 @@ mod tests {
             reg.warps.insert("a".into(), queued.clone());
             reg.persist(&state).unwrap();
         }
-        let restarted = TournamentRegistry::load(&state.data_dir).unwrap();
+        let restarted = TournamentRegistry::load(&state).unwrap();
         assert_eq!(restarted.warps.get("a"), Some(&queued));
         *state.tournament.lock().await = restarted;
         assert_eq!(pending_warp(&state, "a").await, Some(queued.clone()));
         assert_eq!(pending_warp(&state, "a").await, Some(queued.clone()));
         assert!(!ack_warp(&state, "a", &warp("dai_hoi_cho", 1, 18.0, 18.0)).await);
         assert_eq!(
-            TournamentRegistry::load(&state.data_dir)
-                .unwrap()
-                .warps
-                .get("a"),
+            TournamentRegistry::load(&state).unwrap().warps.get("a"),
             Some(&queued)
         );
-        let path = state.data_dir.join("tournaments.json");
-        let backup = state.data_dir.join("tournaments.warp-test-backup.json");
-        std::fs::rename(&path, &backup).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "tournaments", true);
         assert!(!ack_warp(&state, "a", &queued).await);
         assert_eq!(pending_warp(&state, "a").await, Some(queued.clone()));
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::rename(&backup, &path).unwrap();
+        crate::state::test_support::fail_document(&state, "tournaments", false);
         let newer = warp("dai_hoi_dau", 107, 15.0, 12.0);
         {
             let mut reg = state.tournament.lock().await;
@@ -1774,10 +1811,7 @@ mod tests {
         assert_eq!(pending_warp(&state, "a").await, Some(newer.clone()));
         assert!(ack_warp(&state, "a", &newer).await);
         assert!(pending_warp(&state, "a").await.is_none());
-        assert!(TournamentRegistry::load(&state.data_dir)
-            .unwrap()
-            .warps
-            .is_empty());
+        assert!(TournamentRegistry::load(&state).unwrap().warps.is_empty());
         let legacy: TournamentRegistry = serde_json::from_value(
             json!({"current":null,"previous":null,"rewards":[],"spectators":{}}),
         )
@@ -1816,7 +1850,7 @@ mod tests {
         assert_eq!(reg.warps["a"]["khu"], 101);
         assert_eq!(reg.warps["viewer"]["khu"], 101);
         reg.persist(&state).unwrap();
-        let mut restored = TournamentRegistry::load(&state.data_dir).unwrap();
+        let mut restored = TournamentRegistry::load(&state).unwrap();
         assert_eq!(restored.warps, reg.warps);
         restored.warps.clear(); // legacy/missing delivery intents also reconstruct.
         recover_warps(&mut restored, &players, s.begins + 2);
@@ -1933,7 +1967,7 @@ mod tests {
         .await;
         assert_eq!(duplicate["soNguoi"], 1);
         assert!(!duplicate["why"].as_str().unwrap().is_empty());
-        let restarted = TournamentRegistry::load(&state.data_dir).unwrap();
+        let restarted = TournamentRegistry::load(&state).unwrap();
         assert_eq!(
             restarted.current.unwrap().brackets["luyen_khi"]
                 .entrants
@@ -1979,7 +2013,7 @@ mod tests {
         assert_eq!(full["daGhiDanh"], false);
         assert!(full["why"].as_str().unwrap().contains("256"));
         let failed = test_support::state();
-        std::fs::create_dir(failed.data_dir.join("tournaments.json")).unwrap();
+        crate::state::test_support::fail_document(&failed, "tournaments", true);
         let r = failed.get_or_create_room("tan_vien", 1);
         r.write()
             .await
@@ -2348,7 +2382,7 @@ mod tests {
         assert!(stale.duel_target_id.is_none());
         assert!(stale.save.get("svTournament").is_none());
         assert!(!stale.downed);
-        let restarted = TournamentRegistry::load(&state.data_dir).unwrap();
+        let restarted = TournamentRegistry::load(&state).unwrap();
         assert_eq!(restarted.spectators.get("viewer"), Some(&match_id));
     }
 

@@ -64,7 +64,8 @@ fn proof(challenge: &Challenge, code: &str, now: i64) -> bool {
 }
 
 /// HTTP mail providers (including Resend) receive requests only after a user
-/// invokes an account flow. Development outbox is local and never public.
+/// invokes an account flow. The file-backed outbox exists only in unit tests;
+/// a running server never persists mail to JSON.
 async fn deliver(state: &AppState, address: &str, code: &str, purpose: &str) -> anyhow::Result<()> {
     let message = json!({"from":std::env::var("ACCOUNT_MAIL_FROM").unwrap_or_else(|_|"Tu Tien Pixel <noreply@localhost>".into()),
         "to":[address],"subject":"Mã xác minh Tu Tiên Pixel",
@@ -92,22 +93,26 @@ async fn deliver(state: &AppState, address: &str, code: &str, purpose: &str) -> 
         }
         request.send().await?.error_for_status()?;
     } else {
-        let outbox = state.data_dir.join("mail-outbox");
-        std::fs::create_dir_all(&outbox)?;
-        let path = outbox.join(format!("{}.json", uuid::Uuid::new_v4()));
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
+        #[cfg(test)]
+        write_test_mail_outbox(state, &message)?;
+        #[cfg(not(test))]
         {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+            let _ = (state, message);
+            anyhow::bail!(
+                "ACCOUNT_MAIL_URL must be configured; file-backed mail storage is disabled"
+            );
         }
-        use std::io::Write;
-        let mut file = options.open(path)?;
-        file.write_all(serde_json::to_string_pretty(&message)?.as_bytes())?;
-        file.sync_all()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+fn write_test_mail_outbox(state: &AppState, message: &Value) -> anyhow::Result<()> {
+    let mut outbox = state
+        .runtime_document("__test_mail_outbox")
+        .unwrap_or_else(|| json!([]));
+    outbox.as_array_mut().unwrap().push(message.clone());
+    state.save_runtime_document("__test_mail_outbox", &outbox)
 }
 
 #[cfg(test)]
@@ -121,11 +126,13 @@ mod tests {
         h
     }
     fn code(state: &AppState, purpose: &str) -> String {
-        std::fs::read_dir(state.data_dir.join("mail-outbox"))
+        state
+            .runtime_document("__test_mail_outbox")
             .unwrap()
-            .filter_map(|entry| {
-                let value: Value =
-                    serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|value| {
                 let text = value["text"].as_str()?;
                 text.contains(&format!("{purpose}:"))
                     .then(|| text.split(": ").nth(1).unwrap()[..6].to_owned())
@@ -133,6 +140,7 @@ mod tests {
             .last()
             .unwrap()
     }
+
     async fn register(state: &Arc<AppState>, name: &str) -> (String, String) {
         let response = crate::supabase_signup(
             State(state.clone()),
@@ -164,7 +172,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(!state.accounts.get(&uid).unwrap().linked_email_verified);
         assert!(
-            !std::fs::read_to_string(state.data_dir.join("accounts.json"))
+            !serde_json::to_string(&crate::state::test_support::saved_accounts(&state))
                 .unwrap()
                 .contains(&code(&state, "link"))
         );
@@ -255,9 +263,7 @@ mod tests {
         );
         assert!(!state.accounts.contains_key(&uid));
         assert!(!state.username_index.contains_key("emailowner"));
-        let saved: Vec<AccountRecord> =
-            serde_json::from_slice(&std::fs::read(state.data_dir.join("accounts.json")).unwrap())
-                .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert!(saved.is_empty());
     }
 

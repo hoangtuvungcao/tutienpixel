@@ -544,31 +544,30 @@ mod tests {
         let state = test_support::state();
         let mut p = player(&state);
         let before = p.save.clone();
-        let journal = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&journal).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         let result = buy(&state, &mut p, "tu_khi_dan", "retry");
         assert_eq!(result["ok"], false);
         assert_eq!(result["applied"], false);
         assert_eq!(p.save, before);
-        std::fs::remove_dir(journal).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(buy(&state, &mut p, "tu_khi_dan", "retry")["ok"], true);
         assert_eq!(p.save["bag"]["tu_khi_dan"], 1);
     }
 
     #[test]
-    fn pending_recovery_with_existing_receipt_never_reports_currency_unspent() {
+    fn committed_receipt_replays_without_spending_when_new_sql_writes_fail() {
         let state = test_support::state();
         let mut p = player(&state);
         assert_eq!(buy(&state, &mut p, "tu_khi_dan", "same")["ok"], true);
         let before = p.save.clone();
-        let journal = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&journal).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         let result = buy(&state, &mut p, "tu_khi_dan", "same");
-        assert_eq!(result["ok"], false);
-        assert_eq!(result["applied"], true);
-        assert_eq!(result["pending"], true);
+        // A confirmed SQL transaction has no pending file journal to recover.
+        // Replaying its receipt needs no write and must not debit again.
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["chienHuan"], before["bag"]["chien_huan"]);
         assert_eq!(p.save, before);
-        std::fs::remove_dir(journal).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(buy(&state, &mut p, "tu_khi_dan", "same")["ok"], true);
         assert_eq!(p.save, before);
     }

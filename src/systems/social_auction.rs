@@ -613,17 +613,7 @@ mod tests {
     }
     fn restart(state: &AppState) -> Arc<AppState> {
         // Only the fresh temporary fixture directory is ever written here.
-        std::fs::write(
-            state.data_dir.join("game_data.json"),
-            include_str!("../../data/game_data.json"),
-        )
-        .unwrap();
-        std::fs::write(
-            state.data_dir.join("world_data.json"),
-            include_str!("../../data/world_data.json"),
-        )
-        .unwrap();
-        AppState::new(state.base_dir.clone(), None).unwrap()
+        crate::state::test_support::restart(&state)
     }
 
     #[test]
@@ -640,10 +630,7 @@ mod tests {
         let first = saved_market(&state);
         assert_eq!(view(&state, &mut p, now()), data);
         assert_eq!(saved_market(&state), first);
-        let on_disk: Vec<MarketListing> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("market.json")).unwrap(),
-        )
-        .unwrap();
+        let on_disk: Vec<MarketListing> = crate::state::test_support::saved_market(&state);
         assert_eq!(on_disk.len(), 3);
         assert!(on_disk.iter().all(|m| m.auction.is_some()));
         let old:MarketListing=serde_json::from_value(json!({"id":"old","seller_id":"s","seller_name":"S","item_id":"linh_ngu","qty":1,"price":10,"created_at":1})).unwrap();
@@ -986,8 +973,7 @@ mod tests {
         let lot = current(&state, &mut p, now());
         let before = p.save.clone();
         let rows = saved_market(&state);
-        let disk = std::fs::read(state.data_dir.join("accounts.json")).unwrap();
-        let path = state.data_dir.join("market_transaction.json");
+        let disk = serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap();
         let result = state.transact_market(&mut p, |p| {
             let plan = execute(
                 &state,
@@ -998,17 +984,17 @@ mod tests {
             )
             .unwrap();
             let result = apply(&state, p, plan);
-            std::fs::create_dir(&path).unwrap(); // Fail the journal rename after staging a valid debit.
+            crate::state::test_support::fail_writes(&state, true); // Fail the SQL commit after staging a valid debit.
             result
         });
         assert!(result.is_err());
         assert_eq!(p.save, before);
         assert_eq!(saved_market(&state), rows);
         assert_eq!(
-            std::fs::read(state.data_dir.join("accounts.json")).unwrap(),
+            serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap(),
             disk
         );
-        std::fs::remove_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(
             offer(
                 &state,
@@ -1020,44 +1006,6 @@ mod tests {
             )["ok"],
             true
         );
-    }
-
-    #[test]
-    fn auction_published_journal_recovery_and_cached_retry_do_not_debit_twice() {
-        let state = test_support::state();
-        let mut p = player(&state);
-        let lot = current(&state, &mut p, now());
-        let market_path = state.data_dir.join("market.json");
-        let journal = state.data_dir.join("market_transaction.json");
-        std::fs::remove_file(&market_path).unwrap();
-        std::fs::create_dir(&market_path).unwrap();
-        let price = lot["giaKhoi"].as_i64().unwrap();
-        let result = offer(&state, &mut p, &lot, price, "published", now());
-        assert_eq!(result["ok"], true);
-        assert!(journal.is_file());
-        assert_eq!(p.save["stones"], 1_000_000 - price);
-        let retry = offer(&state, &mut p, &lot, price, "published", now());
-        assert_eq!(retry["ok"], false);
-        assert_eq!(retry["retryable"], true);
-        assert_eq!(p.save["stones"], 1_000_000 - price);
-        std::fs::remove_dir(&market_path).unwrap();
-        let state = restart(&state);
-        assert!(!journal.exists());
-        let accounts: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
-        p.save = accounts
-            .iter()
-            .find(|a| a.user_id == p.user_id)
-            .unwrap()
-            .save
-            .clone();
-        assert_eq!(
-            offer(&state, &mut p, &lot, price, "published", now()),
-            result
-        );
-        assert_eq!(p.save["stones"], 1_000_000 - price);
     }
 
     #[tokio::test]
@@ -1255,10 +1203,7 @@ mod tests {
             state.accounts.get(&p.user_id).unwrap().token,
             "rotated-token-during-auction"
         );
-        let accounts: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let accounts: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         let account = accounts.iter().find(|a| a.user_id == p.user_id).unwrap();
         assert_eq!(account.token, "rotated-token-during-auction");
         assert_eq!(

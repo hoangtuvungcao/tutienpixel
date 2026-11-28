@@ -43,7 +43,6 @@ fn extract_json_object_keys(text: &str, marker: &str, targets: &mut HashSet<Stri
 async fn main() -> Result<()> {
     let base_dir = PathBuf::from("/home/vantrong/Downloads/game2/tutienpixel");
     let web_dir = base_dir.join("web");
-    let data_dir = base_dir.join("data");
 
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36")
@@ -144,17 +143,17 @@ async fn main() -> Result<()> {
         }
     }
 
-    let net_assets_file = data_dir.join("network_and_assets.json");
-    if let Ok(raw) = tokio::fs::read_to_string(&net_assets_file).await {
-        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
-            if let Some(paths) = val.get("PATHS").and_then(|v| v.as_object()) {
-                for (_, pval) in paths {
-                    if let Some(s) = pval.as_str() {
-                        let clean = s.split('?').next().unwrap_or(s).trim_start_matches('/');
-                        if clean.starts_with("assets/") && clean.contains('.') {
-                            targets.insert(clean.to_string());
-                        }
-                    }
+    let database_url = std::env::var("DATABASE_URL")?;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect(&database_url)
+        .await?;
+    let val: Value = sqlx::query_scalar("SELECT document_value FROM pixel.runtime_documents WHERE document_key='network_and_assets'").fetch_one(&pool).await?;
+    if let Some(paths) = val.get("PATHS").and_then(Value::as_object) {
+        for pval in paths.values() {
+            if let Some(s) = pval.as_str() {
+                let clean = s.split('?').next().unwrap_or(s).trim_start_matches('/');
+                if clean.starts_with("assets/") && clean.contains('.') {
+                    targets.insert(clean.to_string());
                 }
             }
         }

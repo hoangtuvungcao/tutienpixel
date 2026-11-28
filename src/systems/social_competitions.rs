@@ -32,6 +32,7 @@ pub use chien_bang::{
 
 const CONVOY_SAVE: &str = "svVanTieu";
 const CONVOY_PREFIX: &str = "van-tieu:";
+const COMBAT_OFFLINE_SAVES: &str = "__combat_offline_saves";
 
 fn number(value: &Value, key: &str) -> f64 {
     value[key].as_f64().filter(|n| n.is_finite()).unwrap_or(0.0)
@@ -206,15 +207,123 @@ fn cart_instance(state: &AppState, convoy: &Value, x: f64, y: f64) -> Option<Ene
     })
 }
 
-fn save_convoy(state: &AppState, room: &mut MapRoom, convoy: &Value) {
-    let owner = convoy["ownerId"].as_str().unwrap_or("");
-    if let Some(p) = room.players.get_mut(owner) {
-        p.save[CONVOY_SAVE] = convoy.clone();
-    } else if let Some(mut account) = state.accounts.get_mut(owner) {
-        if account.save[CONVOY_SAVE]["id"] == convoy["id"] {
-            account.save[CONVOY_SAVE] = convoy.clone();
+fn convoy_account_save(state: &AppState, room: &MapRoom, owner: &str) -> Option<Value> {
+    let mut save = state.accounts.get(owner)?.save.clone();
+    if let Some(patch) = room
+        .social_runtime
+        .get(COMBAT_OFFLINE_SAVES)
+        .and_then(|saves| saves.get(owner))
+    {
+        apply_convoy_offline_patch(&mut save, patch);
+    }
+    Some(save)
+}
+
+/// Merge convoy-owned fields after taking the account lock. Unrelated offline
+/// rewards must not be overwritten by an earlier whole-save projection.
+pub(crate) fn apply_convoy_offline_patch(save: &mut Value, patch: &Value) {
+    let Some(expected) = patch["convoyExpectedId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+    else {
+        return;
+    };
+    if save[CONVOY_SAVE]["id"].as_str() != Some(expected) {
+        return;
+    }
+    if patch[CONVOY_SAVE].is_object() {
+        save[CONVOY_SAVE] = patch[CONVOY_SAVE].clone();
+    } else {
+        save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
+    }
+    if patch["coChien"].is_string() {
+        save["coChien"] = patch["coChien"].clone();
+    }
+}
+
+/// Online and offline ownership projections must reach storage together.
+/// An outer combat draft owns the transaction when its marker is present.
+fn commit_convoy_players(
+    state: &AppState,
+    room: &mut MapRoom,
+    mut players: Vec<OnlinePlayer>,
+    offline: HashMap<String, Value>,
+) -> bool {
+    players.retain(|p| {
+        room.players.get(&p.id).is_some_and(|old| {
+            p.persisted_save() != old.persisted_save()
+                || p.co_chien != old.co_chien
+                || p.fly != old.fly
+        })
+    });
+    if players.is_empty() && offline.is_empty() {
+        return true;
+    }
+    if room
+        .social_runtime
+        .contains_key(crate::systems::combat::COMBAT_STAGED)
+    {
+        for p in players {
+            room.players.insert(p.id.clone(), p);
+        }
+        if !offline.is_empty() {
+            let staged = room
+                .social_runtime
+                .entry(COMBAT_OFFLINE_SAVES.into())
+                .or_insert_with(|| json!({}));
+            for (owner, patch) in offline {
+                if !staged[&owner].is_object() {
+                    staged[&owner] = json!({});
+                }
+                if let Some(fields) = patch.as_object() {
+                    for (key, value) in fields {
+                        staged[&owner][key] = value.clone();
+                    }
+                }
+            }
+        }
+        return true;
+    }
+    let committed = state.transact_players_accounts_state(&mut players, |_, saves| {
+        for (owner, patch) in offline {
+            if let Some(current) = saves.get_mut(&owner) {
+                apply_convoy_offline_patch(current, &patch);
+            }
+        }
+        (json!({"ok":true}), true)
+    });
+    let published = match committed {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::error!(%error, "Cannot commit convoy ownership checkpoint");
+            error.published
+        }
+    };
+    if published {
+        for p in players {
+            room.players.insert(p.id.clone(), p);
         }
     }
+    published
+}
+
+fn save_convoy(state: &AppState, room: &mut MapRoom, convoy: &Value) -> bool {
+    let owner = convoy["ownerId"].as_str().unwrap_or("");
+    let mut players = Vec::new();
+    let mut offline = HashMap::new();
+    if let Some(p) = room.players.get(owner) {
+        let mut p = p.clone();
+        p.save[CONVOY_SAVE] = convoy.clone();
+        players.push(p);
+    } else if let Some(save) = convoy_account_save(state, room, owner) {
+        if save[CONVOY_SAVE]["id"] == convoy["id"] {
+            offline.insert(
+                owner.to_string(),
+                json!({"convoyExpectedId":convoy["id"],"svVanTieu":convoy}),
+            );
+        }
+    }
+    commit_convoy_players(state, room, players, offline)
 }
 
 fn finish_convoy(
@@ -224,34 +333,41 @@ fn finish_convoy(
     reason: &str,
     payment: i64,
 ) -> Option<String> {
-    let convoy = room.social_runtime.remove(id)?;
+    let mut convoy = room.social_runtime.get(id)?.clone();
+    let owner = convoy["ownerId"].as_str()?.to_string();
+    let mut players = Vec::new();
+    let mut offline = HashMap::new();
+    if let Some(p) = room.players.get(&owner) {
+        if p.save[CONVOY_SAVE]["id"].as_str() == Some(id) {
+            let mut p = p.clone();
+            p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
+            p.co_chien = convoy["oldFlag"].as_str().unwrap_or("").into();
+            p.save["coChien"] = json!(p.co_chien);
+            players.push(p);
+        }
+    } else if let Some(save) = convoy_account_save(state, room, &owner) {
+        if save[CONVOY_SAVE]["id"].as_str() == Some(id) {
+            offline.insert(
+                owner.clone(),
+                json!({"convoyExpectedId":id,"svVanTieu":null,"coChien":convoy["oldFlag"]}),
+            );
+        }
+    }
+    if !commit_convoy_players(state, room, players, offline) {
+        convoy["finishPending"] = json!(reason);
+        convoy["paymentPending"] = json!(payment);
+        room.social_runtime.insert(id.into(), convoy);
+        return None;
+    }
+    room.social_runtime.remove(id);
     room.enemies.remove(id);
     broadcast_room(room, &json!({"op":"kill","id":id,"by":"","exp":0}));
-    let owner = convoy["ownerId"].as_str()?.to_string();
     if let Some(p) = room.players.get_mut(&owner) {
-        p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
-        p.co_chien = convoy["oldFlag"].as_str().unwrap_or("").into();
-        p.save["coChien"] = json!(p.co_chien);
         send_to_player(
             p,
             &json!({"op":"vantieu","act":"het","ly":reason,"co":p.co_chien,"thuong":payment}),
         );
         push_player_state(p, "vantieu.het", None);
-    } else {
-        let mut changed = false;
-        if let Some(mut account) = state.accounts.get_mut(&owner) {
-            if account.save[CONVOY_SAVE]["id"].as_str() == Some(id) {
-                account
-                    .save
-                    .as_object_mut()
-                    .map(|save| save.remove(CONVOY_SAVE));
-                account.save["coChien"] = convoy["oldFlag"].clone();
-                changed = true;
-            }
-        }
-        if changed {
-            state.save_accounts();
-        }
     }
     Some(owner)
 }
@@ -427,6 +543,7 @@ fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -
         return json!({"ok":false,"why":"Chưa có bảng thưởng Vận Tiêu để quyết toán chuyến hàng."});
     };
     let original = convoy["creatorId"] == owner && convoy["robbed"] != true;
+    let old_flag = convoy["oldFlag"].as_str().unwrap_or("").to_string();
     let drop_rate = state.world_data["VanTieu"]["TY_LE_DO_ROI"][rank]
         .as_f64()
         .unwrap_or(0.0)
@@ -467,6 +584,8 @@ fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -
         }
         let seed = record_activity_win(p, "convoy", now);
         p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
+        p.co_chien = old_flag;
+        p.save["coChien"] = json!(p.co_chien);
         (
             json!({"ok":true,"thuong":reward,"seed":seed,"roi":drop}),
             true,
@@ -522,8 +641,11 @@ pub async fn handle(
                     .get(id)
                     .is_some_and(|v| v["ownerId"] == player)
             }) {
-                finish_convoy(state, &mut room, &id, "bo", 0);
-                json!({"ok":true})
+                if finish_convoy(state, &mut room, &id, "bo", 0).is_some() {
+                    json!({"ok":true})
+                } else {
+                    json!({"ok":false,"why":"Chưa lưu được kết thúc chuyến tiêu, hãy thử lại."})
+                }
             } else {
                 fail(state, "khong_co_tieu")
             }
@@ -571,40 +693,37 @@ fn rob_error(
     Some(fail(state, key))
 }
 
-fn take_convoy(state: &AppState, room: &mut MapRoom, mut convoy: Value, winner: &str, now: i64) {
+fn take_convoy(
+    state: &AppState,
+    room: &mut MapRoom,
+    mut convoy: Value,
+    winner: &str,
+    now: i64,
+) -> bool {
     let id = convoy["id"].as_str().unwrap_or("").to_string();
-    if let Some(p) = convoy["ownerId"]
-        .as_str()
-        .and_then(|owner| room.players.get_mut(owner))
-    {
-        p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
-        p.co_chien = convoy["oldFlag"].as_str().unwrap_or("").into();
-        p.save["coChien"] = json!(p.co_chien);
-        send_to_player(
-            p,
-            &json!({"op":"vantieu","act":"het","ly":"cuop","co":p.co_chien}),
-        );
-        push_player_state(p, "vantieu.cuop", None);
-    } else {
-        let old_owner = convoy["ownerId"].as_str().unwrap_or("");
-        let mut changed = false;
-        if let Some(mut account) = state.accounts.get_mut(old_owner) {
-            if account.save[CONVOY_SAVE]["id"] == convoy["id"] {
-                account
-                    .save
-                    .as_object_mut()
-                    .map(|save| save.remove(CONVOY_SAVE));
-                account.save["coChien"] = convoy["oldFlag"].clone();
-                changed = true;
-            }
+    let old_owner = convoy["ownerId"].as_str().unwrap_or("").to_string();
+    let Some(mut p) = room.players.get(winner).cloned() else {
+        return false;
+    };
+    if old_owner == winner {
+        return false;
+    }
+    let mut players = Vec::new();
+    let mut offline = HashMap::new();
+    if let Some(mut old) = room.players.get(&old_owner).cloned() {
+        if old.save[CONVOY_SAVE]["id"] == convoy["id"] {
+            old.save
+                .as_object_mut()
+                .map(|save| save.remove(CONVOY_SAVE));
+            old.co_chien = convoy["oldFlag"].as_str().unwrap_or("").into();
+            old.save["coChien"] = json!(old.co_chien);
+            players.push(old);
         }
-        if changed {
-            state.save_accounts();
+    } else if let Some(save) = convoy_account_save(state, room, &old_owner) {
+        if save[CONVOY_SAVE]["id"] == convoy["id"] {
+            offline.insert(old_owner.clone(), json!({"convoyExpectedId":convoy["id"],"svVanTieu":null,"coChien":convoy["oldFlag"]}));
         }
     }
-    let Some(p) = room.players.get_mut(winner) else {
-        return;
-    };
     convoy["ownerId"] = json!(winner);
     convoy["ownerParty"] = json!(p.party_id);
     convoy["oldFlag"] = json!(p.co_chien);
@@ -623,14 +742,32 @@ fn take_convoy(state: &AppState, room: &mut MapRoom, mut convoy: Value, winner: 
     p.co_chien = "do".into();
     p.save["coChien"] = json!("do");
     p.fly = 0;
-    if let Some(cart) = room.enemies.get_mut(&id) {
-        cart.hp = cart.hp_max;
-        convoy["hp"] = json!(cart.hp);
-        send_to_player(p, &convoy_packet(state, &convoy, cart, "bat", now));
+    if let Some(cart) = room.enemies.get(&id) {
+        convoy["hp"] = json!(cart.hp_max);
     }
     p.save[CONVOY_SAVE] = convoy.clone();
-    push_player_state(p, "vantieu.cuop", None);
+    players.push(p);
+    if !commit_convoy_players(state, room, players, offline) {
+        return false;
+    }
+    if let Some(p) = room.players.get_mut(&old_owner) {
+        send_to_player(
+            p,
+            &json!({"op":"vantieu","act":"het","ly":"cuop","co":p.co_chien}),
+        );
+        push_player_state(p, "vantieu.cuop", None);
+    }
+    if let Some(cart) = room.enemies.get_mut(&id) {
+        cart.hp = cart.hp_max;
+        if let Some(p) = room.players.get(winner) {
+            send_to_player(p, &convoy_packet(state, &convoy, cart, "bat", now));
+        }
+    }
+    if let Some(p) = room.players.get_mut(winner) {
+        push_player_state(p, "vantieu.cuop", None);
+    }
     room.social_runtime.insert(id, convoy);
+    true
 }
 
 /// Returns true for every convoy target, including rejected hits. Such targets
@@ -668,6 +805,8 @@ pub fn hit_convoy(
         room.social_runtime.insert(id.into(), convoy);
         return true;
     }
+    let before = convoy.clone();
+    let cart_before = room.enemies.get(id).cloned();
     let dps = rule(state, "KEP_DPS");
     let capacity = dps * rule(state, "KEP_BURST_S");
     let old = &convoy["buckets"][attacker];
@@ -695,11 +834,7 @@ pub fn hit_convoy(
     } else {
         false
     };
-    broadcast_room(
-        room,
-        &json!({"op":"hit","id":id,"dmg":actual.round() as i64,"by":attacker}),
-    );
-    if defeated {
+    let committed = if defeated {
         let mut scores = HashMap::<String, (f64, i64)>::new();
         for hit in ledger {
             let Some(by) = hit["by"].as_str() else {
@@ -722,15 +857,29 @@ pub fn hit_convoy(
             })
             .map(|(id, _)| id);
         if let Some(winner) = winner {
-            take_convoy(state, room, convoy, &winner, now);
+            take_convoy(state, room, convoy, &winner, now)
         } else {
             room.social_runtime.insert(id.into(), convoy);
-            finish_convoy(state, room, id, "vo", 0);
+            finish_convoy(state, room, id, "vo", 0).is_some()
         }
     } else {
-        save_convoy(state, room, &convoy);
-        room.social_runtime.insert(id.into(), convoy);
+        let committed = save_convoy(state, room, &convoy);
+        if committed {
+            room.social_runtime.insert(id.into(), convoy);
+        }
+        committed
+    };
+    if !committed {
+        room.social_runtime.insert(id.into(), before);
+        if let Some(cart) = cart_before {
+            room.enemies.insert(id.into(), cart);
+        }
+        return true;
     }
+    broadcast_room(
+        room,
+        &json!({"op":"hit","id":id,"dmg":actual.round() as i64,"by":attacker}),
+    );
     true
 }
 
@@ -854,8 +1003,17 @@ pub fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
         let Some(mut convoy) = room.social_runtime.remove(&id) else {
             continue;
         };
+        if let Some(reason) = convoy["finishPending"].as_str().map(str::to_string) {
+            let payment = convoy["paymentPending"].as_i64().unwrap_or(0);
+            room.social_runtime.insert(id.clone(), convoy);
+            finish_convoy(state, room, &id, &reason, payment);
+            continue;
+        }
+        let before = convoy.clone();
+        let cart_before = room.enemies.get(&id).cloned();
         let owner = convoy["ownerId"].as_str().unwrap_or("").to_string();
         let mut reason = None;
+        let mut packet = None;
         if now >= convoy["until"].as_i64().unwrap_or(0)
             || now >= convoy["hardUntil"].as_i64().unwrap_or(0)
         {
@@ -925,18 +1083,25 @@ pub fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
             }
             convoy["hp"] = json!(cart.hp);
             if now - convoy["lastSend"].as_i64().unwrap_or(0) >= 1000 {
-                if let Some(p) = room.players.get(&owner) {
-                    send_to_player(p, &convoy_packet(state, &convoy, cart, "st", now));
-                }
+                packet = Some(convoy_packet(state, &convoy, cart, "st", now));
                 convoy["lastSend"] = json!(now);
             }
         } else {
             reason = Some("vo");
         }
-        save_convoy(state, room, &convoy);
-        room.social_runtime.insert(id.clone(), convoy);
         if let Some(reason) = reason {
+            room.social_runtime.insert(id.clone(), convoy);
             finish_convoy(state, room, &id, reason, 0);
+        } else if save_convoy(state, room, &convoy) {
+            room.social_runtime.insert(id.clone(), convoy);
+            if let (Some(p), Some(packet)) = (room.players.get(&owner), packet) {
+                send_to_player(p, &packet);
+            }
+        } else {
+            room.social_runtime.insert(id.clone(), before);
+            if let Some(cart) = cart_before {
+                room.enemies.insert(id, cart);
+            }
         }
     }
 }
@@ -1017,6 +1182,7 @@ mod tests {
         p.user_id = id.into();
         p.save["realm"] = json!("truc_co_1");
         p.co_chien = "luc".into();
+        account(state, &p);
         p
     }
 
@@ -1160,6 +1326,10 @@ mod tests {
         assert_eq!(r.players["test-player"].save["stones"], 10_113);
         assert_eq!(r.players["test-player"].save["duocCong"], 3);
         assert_eq!(r.players["test-player"].save["seedQuest"]["active"], false);
+        assert_eq!(
+            state.accounts.get("test-player").unwrap().save["coChien"],
+            "lam"
+        );
         assert_eq!(
             r.players["test-player"].save["flags"]["vanTieuTuNhanLt"],
             503
@@ -1371,8 +1541,7 @@ mod tests {
         assert!(state.accounts.get(&p.id).unwrap().save[CONVOY_SAVE].is_null());
         assert_eq!(state.accounts.get(&p.id).unwrap().save["coChien"], "lam");
         let saved: Vec<crate::state::AccountRecord> =
-            serde_json::from_slice(&std::fs::read(state.data_dir.join("accounts.json")).unwrap())
-                .unwrap();
+            crate::state::test_support::saved_accounts(&state);
         assert!(saved[0].save[CONVOY_SAVE].is_null());
         assert_eq!(saved[0].save["coChien"], "lam");
         // An in-flight old login snapshot must still fail its expired deadline.
@@ -1434,5 +1603,126 @@ mod tests {
         assert_eq!(r.players["robber"].save[CONVOY_SAVE]["hp"], 777.0);
         assert_eq!(r.enemies[&id].hp, 777.0);
         assert!(r.loot.is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_robbery_commit_keeps_both_owners_and_damage_unchanged_until_retry() {
+        let state = configured_state();
+        let origin = ready(&state).await;
+        let now = daytime();
+        begin_convoy(
+            &state,
+            &mut *origin.write().await,
+            "test-player",
+            "trang",
+            now,
+        );
+        let room = transfer(&state, &origin, "mo_linh_thach", now + 1_000).await;
+        let mut r = room.write().await;
+        let former = r.players.remove("test-player").unwrap();
+        let id = former.save[CONVOY_SAVE]["id"].as_str().unwrap().to_string();
+        account(&state, &former);
+        r.players.insert("robber".into(), robber(&state, "robber"));
+        r.enemies.get_mut(&id).unwrap().hp = 20.0;
+        let before = r.social_runtime[&id].clone();
+        crate::state::test_support::fail_writes(&state, true);
+        hit_convoy(&state, &mut r, "robber", &id, 20.0, now + 2_000);
+        assert_eq!(r.social_runtime[&id], before);
+        assert_eq!(r.enemies[&id].hp, 20.0);
+        assert!(!has_convoy(&r.players["robber"]));
+        assert_eq!(uses(&r.players["robber"].save, "vanTieuCuop", now), 0);
+        assert_eq!(
+            state.accounts.get("test-player").unwrap().save[CONVOY_SAVE]["id"],
+            id
+        );
+        crate::state::test_support::fail_writes(&state, false);
+        hit_convoy(&state, &mut r, "robber", &id, 20.0, now + 2_001);
+        let saved = crate::state::test_support::saved_accounts(&state);
+        let old = saved.iter().find(|a| a.user_id == "test-player").unwrap();
+        let winner = saved.iter().find(|a| a.user_id == "robber").unwrap();
+        assert!(old.save[CONVOY_SAVE].is_null());
+        assert_eq!(old.save["coChien"], "lam");
+        assert_eq!(winner.save[CONVOY_SAVE]["id"], id);
+        assert_eq!(uses(&winner.save, "vanTieuCuop", now), 1);
+        hit_convoy(&state, &mut r, "robber", &id, 20.0, now + 2_002);
+        assert_eq!(uses(&r.players["robber"].save, "vanTieuCuop", now), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_end_keeps_cart_and_flag_then_retries_without_resurrection() {
+        let state = configured_state();
+        let room = ready(&state).await;
+        let now = daytime();
+        let mut r = room.write().await;
+        begin_convoy(&state, &mut r, "test-player", "trang", now);
+        let id = r.players["test-player"].save[CONVOY_SAVE]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        crate::state::test_support::fail_writes(&state, true);
+        assert!(finish_convoy(&state, &mut r, &id, "bo", 0).is_none());
+        assert!(has_convoy(&r.players["test-player"]));
+        assert_eq!(r.players["test-player"].co_chien, "do");
+        assert!(r.enemies.contains_key(&id));
+        assert_eq!(r.social_runtime[&id]["finishPending"], "bo");
+        crate::state::test_support::fail_writes(&state, false);
+        tick(&state, &mut r, now + 1_000);
+        assert!(!has_convoy(&r.players["test-player"]));
+        assert_eq!(r.players["test-player"].co_chien, "lam");
+        assert!(!r.enemies.contains_key(&id));
+        let saved = crate::state::test_support::saved_accounts(&state);
+        let account = saved.iter().find(|a| a.user_id == "test-player").unwrap();
+        assert!(account.save[CONVOY_SAVE].is_null());
+        assert_eq!(account.save["coChien"], "lam");
+    }
+
+    #[tokio::test]
+    async fn staged_robbery_defers_offline_projection_to_outer_account_commit() {
+        let state = configured_state();
+        let origin = ready(&state).await;
+        let now = daytime();
+        begin_convoy(
+            &state,
+            &mut *origin.write().await,
+            "test-player",
+            "trang",
+            now,
+        );
+        let room = transfer(&state, &origin, "mo_linh_thach", now + 1_000).await;
+        let mut r = room.write().await;
+        let former = r.players.remove("test-player").unwrap();
+        let id = former.save[CONVOY_SAVE]["id"].as_str().unwrap().to_string();
+        account(&state, &former);
+        r.players.insert("robber".into(), robber(&state, "robber"));
+        r.enemies.get_mut(&id).unwrap().hp = 20.0;
+        r.social_runtime
+            .insert(crate::systems::combat::COMBAT_STAGED.into(), json!(true));
+        crate::state::test_support::fail_writes(&state, true);
+        hit_convoy(&state, &mut r, "robber", &id, 20.0, now + 2_000);
+        assert_eq!(r.social_runtime[&id]["ownerId"], "robber");
+        assert!(r.social_runtime[COMBAT_OFFLINE_SAVES]["test-player"][CONVOY_SAVE].is_null());
+        assert_eq!(
+            state.accounts.get("test-player").unwrap().save[CONVOY_SAVE]["id"],
+            id
+        );
+        assert!(state.accounts.get("robber").unwrap().save[CONVOY_SAVE].is_null());
+        crate::state::test_support::fail_writes(&state, false);
+    }
+
+    #[test]
+    fn offline_convoy_patches_preserve_concurrent_rewards_and_ignore_later_chambers() {
+        let mut save =
+            json!({"stones":4567,"bag":{"phu_hoa":3},"svVanTieu":{"id":"old"},"coChien":"do"});
+        let patch = json!({"convoyExpectedId":"old","svVanTieu":null,"coChien":"lam"});
+        apply_convoy_offline_patch(&mut save, &patch);
+        assert_eq!(save["stones"], 4567);
+        assert_eq!(save["bag"]["phu_hoa"], 3);
+        assert!(save[CONVOY_SAVE].is_null());
+        assert_eq!(save["coChien"], "lam");
+        save[CONVOY_SAVE] = json!({"id":"later"});
+        save["coChien"] = json!("do");
+        let before = save.clone();
+        apply_convoy_offline_patch(&mut save, &patch);
+        assert_eq!(save, before);
     }
 }

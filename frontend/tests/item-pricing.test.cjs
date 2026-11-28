@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const sqlSeed = require('./sql-seed.cjs');
 
 function legacyModule(file, number) {
   const source = fs.readFileSync(path.join(__dirname, '../src/engine', file), 'utf8');
@@ -202,7 +203,7 @@ for (const [id, expected] of [['linh_ngu', '4 Linh Thạch/món'], ['ca_song', '
 }
 
 function pricingData() {
-  return JSON.parse(fs.readFileSync(path.join(__dirname, '../../data/game_data.json'), 'utf8'));
+  return sqlSeed('game_data');
 }
 
 test('all 578 catalog prices match the real offline inventory resale rules', () => {
@@ -228,7 +229,7 @@ test('all 578 catalog prices match the real offline inventory resale rules', () 
 
 test('pricing provenance identifies the complete sorted catalog price map', () => {
   const data = pricingData();
-  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '../../data/item_pricing_source.json'), 'utf8'));
+  const source = sqlSeed('item_pricing_source');
   const ids = Object.keys(data.ITEMS).sort();
   const prices = Object.fromEntries(ids.map((id) => [id, data.ITEMS[id].sellPrice]));
   const digest = createHash('sha256').update(JSON.stringify(prices)).digest('hex');

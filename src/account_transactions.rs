@@ -1,8 +1,5 @@
-//! Publish credentials and account creation only after the local snapshot has
-//! been committed. This uses the same lock and recovery order as player rewards.
-use super::{
-    atomic_write_json_outcome, market_persistence, sync_json_directory, AccountRecord, AppState,
-};
+//! Publish credentials and account creation after the SQL transaction commits.
+use super::{market_persistence, AccountRecord, AppState};
 
 #[derive(Debug)]
 pub(crate) enum AccountCommitError {
@@ -32,25 +29,11 @@ impl AccountCommitError {
 
 impl AppState {
     fn write_account_snapshot(&self, accounts: &[AccountRecord]) -> Result<(), AccountCommitError> {
-        if self.postgres_storage.is_some() {
-            return self
-                .commit_database_snapshot(accounts.to_vec(), None, None)
-                .map_err(|failure| AccountCommitError::Storage {
-                    published: failure.published,
-                    error: failure.error.to_string(),
-                });
-        }
-        let raw = serde_json::to_string_pretty(accounts).map_err(AccountCommitError::storage)?;
-        match atomic_write_json_outcome(&self.data_dir.join("accounts.json"), &raw) {
-            Ok(()) => Ok(()),
-            Err(failure) if failure.published && sync_json_directory(&self.data_dir).is_ok() => {
-                Ok(())
-            }
-            Err(failure) => Err(AccountCommitError::Storage {
+        self.commit_database_snapshot(accounts.to_vec(), None, None)
+            .map_err(|failure| AccountCommitError::Storage {
                 published: failure.published,
                 error: failure.error.to_string(),
-            }),
-        }
+            })
     }
 
     fn mirror_account_snapshot(&self, accounts: Vec<AccountRecord>) {
@@ -67,8 +50,9 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        market_persistence::recover(&self.data_dir).map_err(AccountCommitError::storage)?;
-        if self.username_index.contains_key(&account.username)
+        market_persistence::recover_for_state(self).map_err(AccountCommitError::storage)?;
+        let username_key = account.username.to_lowercase();
+        if self.username_index.contains_key(&username_key)
             || self.accounts.contains_key(&account.user_id)
         {
             return Err(AccountCommitError::Conflict);
@@ -78,10 +62,9 @@ impl AppState {
             .iter()
             .map(|entry| entry.value().clone())
             .collect();
-        if snapshot
-            .iter()
-            .any(|saved| saved.username == account.username || saved.token == account.token)
-        {
+        if snapshot.iter().any(|saved| {
+            saved.username.to_lowercase() == username_key || saved.token == account.token
+        }) {
             return Err(AccountCommitError::Conflict);
         }
         snapshot.push(account.clone());
@@ -90,7 +73,7 @@ impl AppState {
             return write;
         }
         self.username_index
-            .insert(account.username.clone(), account.user_id.clone());
+            .insert(username_key, account.user_id.clone());
         self.token_index
             .insert(account.token.clone(), account.user_id.clone());
         self.accounts.insert(account.user_id.clone(), account);
@@ -107,7 +90,7 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        market_persistence::recover(&self.data_dir).map_err(AccountCommitError::storage)?;
+        market_persistence::recover_for_state(self).map_err(AccountCommitError::storage)?;
         // Collect before locking the target shard: iterating DashMap while
         // holding one of its write guards would deadlock on that shard.
         let mut snapshot: Vec<_> = self
@@ -121,6 +104,12 @@ impl AppState {
             .ok_or(AccountCommitError::Stale)?;
         let mut candidate = current.clone();
         let result = mutate(&mut candidate)?;
+        if snapshot
+            .iter()
+            .any(|saved| saved.user_id != user_id && saved.token == candidate.token)
+        {
+            return Err(AccountCommitError::Conflict);
+        }
         if candidate.linked_email_verified
             && snapshot.iter().any(|saved| {
                 saved.user_id != user_id
@@ -164,7 +153,7 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        market_persistence::recover(&self.data_dir).map_err(AccountCommitError::storage)?;
+        market_persistence::recover_for_state(self).map_err(AccountCommitError::storage)?;
         let current = self
             .accounts
             .get(user_id)
@@ -195,25 +184,17 @@ impl AppState {
                 sect
             })
             .collect();
-        let write = if self.postgres_storage.is_some() {
-            self.commit_database_snapshot(
-                accounts.clone(),
-                Some(market.clone()),
-                Some(sects.clone()),
-            )
-            .map_err(|e| AccountCommitError::Storage {
-                published: e.published,
-                error: e.error.to_string(),
-            })
-        } else {
-            market_persistence::commit_removal(self, accounts, market.clone(), sects.clone())
-                .map_err(|(published, error)| AccountCommitError::Storage { published, error })
-        };
+        let write = self
+            .commit_database_snapshot(accounts, Some(market.clone()), Some(sects.clone()))
+            .map_err(|failure| AccountCommitError::Storage {
+                published: failure.published,
+                error: failure.error.to_string(),
+            });
         if write.as_ref().is_err_and(|e| !e.published()) {
             return write;
         }
         self.accounts.remove(user_id);
-        self.username_index.remove(&current.username);
+        self.username_index.remove(&current.username.to_lowercase());
         self.token_index.remove(token);
         self.market.clear();
         for listing in market {
@@ -224,44 +205,5 @@ impl AppState {
             self.sects.insert(sect.id.clone(), sect);
         }
         write
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn credential_publication_keeps_disk_memory_and_indexes_consistent_when_directory_sync_fails() {
-        let state = crate::state::test_support::state();
-        let account = state.create_or_get_guest("auth-sync", &Default::default());
-        super::super::JSON_DIRECTORY_SYNC_FAILURES.with(|faults| *faults.borrow_mut() = vec![2, 3]);
-        let error = state
-            .update_account_durable(&account.user_id, |candidate| {
-                candidate.token = "new-committed-token".into();
-                Ok(())
-            })
-            .unwrap_err();
-        super::super::JSON_DIRECTORY_SYNC_FAILURES.with(|faults| faults.borrow_mut().clear());
-        assert!(error.published());
-        assert_eq!(
-            state.accounts.get(&account.user_id).unwrap().token,
-            "new-committed-token"
-        );
-        assert!(!state.token_index.contains_key(&account.token));
-        assert_eq!(
-            state
-                .token_index
-                .get("new-committed-token")
-                .unwrap()
-                .value(),
-            &account.user_id
-        );
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(saved[0].token, "new-committed-token");
-        state.try_save_accounts().unwrap();
     }
 }

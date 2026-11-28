@@ -203,7 +203,7 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
             result
         }
         Err(error) => {
-            tracing::error!(%error, "Cannot durably confirm market request");
+            tracing::error!(error = %format!("{error:#}"), "Cannot durably confirm market request");
             json!({"ok":false,"retryable":true,"why":"Chưa xác nhận được giao dịch. Vui lòng thử lại cùng mã yêu cầu."})
         }
     }
@@ -399,8 +399,7 @@ mod tests {
         seller.save["bag"] = json!({"linh_ngu":2});
         let posted = post(&state, &mut seller, "reload");
         let id = posted["listingId"].as_str().unwrap();
-        let saved = std::fs::read_to_string(state.data_dir.join("market.json")).unwrap();
-        let listings: Vec<MarketListing> = serde_json::from_str(&saved).unwrap();
+        let listings = crate::state::test_support::saved_market(&state);
         assert_eq!(listings.len(), 1);
         assert!(!listings[0].claimed);
         let restored = test_support::state();
@@ -418,8 +417,7 @@ mod tests {
             )["ok"],
             true
         );
-        let saved = std::fs::read_to_string(restored.data_dir.join("market.json")).unwrap();
-        let listings: Vec<MarketListing> = serde_json::from_str(&saved).unwrap();
+        let listings = crate::state::test_support::saved_market(&restored);
         assert!(listings[0].claimed);
         assert_eq!(
             handle(
@@ -430,50 +428,6 @@ mod tests {
             )["ok"],
             false
         );
-    }
-
-    #[test]
-    fn cached_market_retry_waits_for_blocked_materialization_without_double_debit() {
-        let state = test_support::state();
-        let mut seller = player(&state);
-        seller.save["bag"] = json!({"linh_ngu":4});
-        let market_path = state.data_dir.join("market.json");
-        let journal_path = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&market_path).unwrap();
-
-        let posted = post(&state, &mut seller, "blocked-materialization");
-        assert_eq!(posted["ok"], true);
-        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
-        assert_eq!(state.market.len(), 1);
-        assert!(journal_path.is_file());
-
-        let blocked = post(&state, &mut seller, "blocked-materialization");
-        assert_eq!(blocked["ok"], false);
-        assert_eq!(blocked["retryable"], true);
-        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
-        assert_eq!(state.market.len(), 1);
-        assert!(journal_path.is_file());
-
-        std::fs::remove_dir(&market_path).unwrap();
-        assert_eq!(post(&state, &mut seller, "blocked-materialization"), posted);
-        assert!(!journal_path.exists());
-        assert_eq!(bag_item_count(&seller.save, "linh_ngu"), 2);
-        assert_eq!(state.market.len(), 1);
-
-        let accounts: Vec<crate::state::AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
-        let account = accounts
-            .iter()
-            .find(|account| account.user_id == seller.user_id)
-            .unwrap();
-        assert_eq!(bag_item_count(&account.save, "linh_ngu"), 2);
-        let listings: Vec<MarketListing> =
-            serde_json::from_str(&std::fs::read_to_string(&market_path).unwrap()).unwrap();
-        assert_eq!(listings.len(), 1);
-        assert_eq!(listings[0].id, posted["listingId"].as_str().unwrap());
-        assert_eq!(listings[0].qty, 2);
     }
 
     #[tokio::test]

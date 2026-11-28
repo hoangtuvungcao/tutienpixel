@@ -1,0 +1,15 @@
+# Build from this repository only; no sibling game or private workspace SQL.
+**/.git
+**/target
+**/node_modules
+**/.env
+**/.env.*
+**/.secrets
+**/*.log
+**/*.tmp
+dist
+data
+migrations
+frontend
+mobile
+desktop

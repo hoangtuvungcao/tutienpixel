@@ -121,6 +121,212 @@ pub fn push_player_state(p: &mut OnlinePlayer, reason: &str, act: Option<&str>) 
     send_to_player(p, &pkt);
 }
 
+const COMBAT_PENDING: &str = "__combat_commit_pending";
+pub(crate) const COMBAT_STAGED: &str = "__combat_staged";
+
+fn is_ladder_copy(room: &MapRoom, player: &OnlinePlayer) -> bool {
+    let encounter = &player.save["svChienBang"];
+    room.map_id == "chien_bang_dai"
+        && encounter["match"].as_str().is_some_and(|id| player.id == format!("cb-copy-{id}"))
+        && player.user_id == player.id
+        && encounter["opponent"].as_str().and_then(|id| room.players.get(id)).is_some_and(|opponent| {
+            opponent.save["svChienBang"]["match"] == encounter["match"]
+                && opponent.save["svChienBang"]["opponent"] == player.id
+        })
+}
+
+fn apply_offline_combat_patch(save: &mut Value, patch: &Value) {
+    if patch.get("convoyExpectedId").is_some() {
+        crate::systems::social_competitions::apply_convoy_offline_patch(save, patch);
+    }
+    if let Some(id) = patch["formationExpectedId"].as_str() {
+        if save.pointer("/flags/active_formation/formation/formationId").and_then(Value::as_str) != Some(id) {
+            return;
+        }
+        if let Some(flags) = save["flags"].as_object_mut() {
+            flags.remove("active_formation");
+            if let Some(upkeep) = flags.get_mut("formation_upkeep").and_then(Value::as_object_mut) {
+                upkeep.remove(id);
+            }
+        }
+        if let (Some(key), Some(until)) = (patch["formationCooldownKey"].as_str(), patch["formationCooldownUntil"].as_i64()) {
+            if !save["_serverRuntime"].is_object() { save["_serverRuntime"] = json!({}); }
+            if !save["_serverRuntime"]["skillReadyAt"].is_object() { save["_serverRuntime"]["skillReadyAt"] = json!({}); }
+            let old = save["_serverRuntime"]["skillReadyAt"][key].as_i64().unwrap_or(0);
+            save["_serverRuntime"]["skillReadyAt"][key] = json!(old.max(until));
+        }
+    }
+}
+
+/// Keep room entities and outgoing packets private until every changed player
+/// has been saved. Room locks remain owned by the caller throughout the event.
+pub(crate) struct CombatDraft {
+    pub(crate) room: MapRoom,
+    packets: Vec<(
+        String,
+        tokio::sync::mpsc::UnboundedSender<String>,
+        tokio::sync::mpsc::UnboundedReceiver<String>,
+    )>,
+}
+
+impl CombatDraft {
+    pub(crate) fn new(room: &MapRoom) -> Self {
+        let mut draft = Self {
+            room: room.clone(),
+            packets: Vec::with_capacity(room.players.len()),
+        };
+        draft
+            .room
+            .social_runtime
+            .insert(COMBAT_STAGED.into(), json!(true));
+        for (id, player) in &mut draft.room.players {
+            let (buffer, receiver) = tokio::sync::mpsc::unbounded_channel();
+            let destination = std::mem::replace(&mut player.tx, buffer);
+            draft.packets.push((id.clone(), destination, receiver));
+        }
+        draft
+    }
+
+    pub(crate) fn publish(mut self, state: &AppState, room: &mut MapRoom, reason: &str) -> bool {
+        self.room.social_runtime.remove(COMBAT_STAGED);
+        let offline = self
+            .room
+            .social_runtime
+            .remove("__combat_offline_saves")
+            .and_then(|saves| saves.as_object().cloned())
+            .unwrap_or_default();
+        if offline.keys().any(|id| !state.accounts.contains_key(id)) {
+            tracing::error!(reason, "Combat event contains an unknown offline account");
+            return false;
+        }
+        let mut changed: Vec<_> = self
+            .room
+            .players
+            .iter()
+            .filter(|(_, candidate)| !is_ladder_copy(&self.room, candidate))
+            .filter(|(id, candidate)| {
+                room.players.get(*id).is_some_and(|old| {
+                    old.persisted_save() != candidate.persisted_save()
+                        || old.appearance != candidate.appearance
+                        || old.map_id != candidate.map_id
+                        || old.khu != candidate.khu
+                        || old.x != candidate.x
+                        || old.y != candidate.y
+                        || old.dir != candidate.dir
+                })
+            })
+            .map(|(_, player)| player.clone())
+            .collect();
+        let committed = if changed.is_empty() && offline.is_empty() {
+            Ok(json!({"ok":true}))
+        } else {
+            state.transact_players_accounts_state(&mut changed, |_, saves| {
+                for (id, patch) in offline {
+                    if let Some(save) = saves.get_mut(&id) {
+                        apply_offline_combat_patch(save, &patch);
+                    }
+                }
+                (json!({"ok":true}), true)
+            })
+        };
+        let pending = match committed {
+            Ok(_) => false,
+            Err(error) if error.published => {
+                tracing::error!(%error, reason, "Combat commit awaits confirmation");
+                true
+            }
+            Err(error) => {
+                tracing::error!(%error, reason, "Combat event was not committed");
+                return false;
+            }
+        };
+        let mut waiting = serde_json::Map::new();
+        for (id, destination, mut receiver) in self.packets {
+            if let Some(player) = self.room.players.get_mut(&id) {
+                player.tx = destination.clone();
+            }
+            let mut packets = Vec::new();
+            while let Ok(packet) = receiver.try_recv() {
+                packets.push(packet);
+            }
+            if pending {
+                waiting.insert(id, json!(packets));
+            } else {
+                for packet in packets {
+                    let _ = destination.send(packet);
+                }
+            }
+        }
+        if pending {
+            self.room
+                .social_runtime
+                .insert(COMBAT_PENDING.into(), Value::Object(waiting));
+        }
+        *room = self.room;
+        !pending
+    }
+}
+
+/// An ambiguous SQL acknowledgement keeps canonical state, but its packets
+/// remain queued until a subsequent transaction confirms recovery. Retrying
+/// writes the current player copies without applying the reward a second time.
+pub(crate) fn flush_pending_combat(state: &AppState, room: &mut MapRoom) -> bool {
+    if !room.social_runtime.contains_key(COMBAT_PENDING) {
+        return true;
+    }
+    let mut players: Vec<_> = room
+        .players
+        .values()
+        .filter(|player| state.accounts.contains_key(&player.user_id))
+        .cloned()
+        .collect();
+    if let Err(error) = state.transact_players_accounts_state(&mut players, |_, _| (json!({"ok":true}), true)) {
+        tracing::error!(%error, "Combat packet recovery awaits storage");
+        return false;
+    }
+    if let Some(Value::Object(waiting)) = room.social_runtime.remove(COMBAT_PENDING) {
+        for (id, packets) in waiting {
+            if let Some(player) = room.players.get(&id) {
+                for packet in packets
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    let _ = player.tx.send(packet.to_owned());
+                }
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+fn enroll_combat_player(state: &AppState, player: &OnlinePlayer) {
+    state.accounts.insert(
+        player.user_id.clone(),
+        crate::state::AccountRecord {
+            user_id: player.user_id.clone(),
+            username: player.name.clone(),
+            email: String::new(),
+            linked_email: None,
+            linked_email_verified: false,
+            recovery_code: None,
+            password_hash: String::new(),
+            token: format!("combat-test-{}", player.id),
+            guest: true,
+            has_char: true,
+            appearance: player.appearance.clone(),
+            save: player.persisted_save(),
+            map_id: player.map_id.clone(),
+            khu: player.khu,
+            x: player.x,
+            y: player.y,
+            dir: player.dir,
+        },
+    );
+}
+
 pub async fn handle_attack(
     state: &Arc<AppState>,
     room_arc: &Arc<tokio::sync::RwLock<MapRoom>>,
@@ -128,6 +334,20 @@ pub async fn handle_attack(
     msg: &Value,
 ) {
     let mut room = room_arc.write().await;
+    if !flush_pending_combat(state, &mut room) {
+        return;
+    }
+    let mut draft = CombatDraft::new(&room);
+    attack_uncommitted(state, &mut draft.room, player_id, msg).await;
+    draft.publish(state, &mut room, "combat.attack");
+}
+
+async fn attack_uncommitted(
+    state: &Arc<AppState>,
+    mut room: &mut MapRoom,
+    player_id: &str,
+    msg: &Value,
+) {
     let target_id = msg
         .get("targetId")
         .or_else(|| msg.get("tid"))
@@ -361,6 +581,20 @@ pub async fn handle_skill(
     msg: &Value,
 ) {
     let mut room = room_arc.write().await;
+    if !flush_pending_combat(state, &mut room) {
+        return;
+    }
+    let mut draft = CombatDraft::new(&room);
+    skill_uncommitted(state, &mut draft.room, player_id, msg).await;
+    draft.publish(state, &mut room, "combat.skill");
+}
+
+async fn skill_uncommitted(
+    state: &Arc<AppState>,
+    mut room: &mut MapRoom,
+    player_id: &str,
+    msg: &Value,
+) {
     let skill_id = msg
         .get("skillId")
         .or_else(|| msg.get("id"))
@@ -836,10 +1070,172 @@ mod audit_tests {
             player.x = x;
             player.y = y;
             player.map_id = "thanh_truc_lam".into();
+            enroll_combat_player(&state, &player);
             locked.players.insert(player.id.clone(), player);
             enemy_id
         };
         (state, room, enemy_id)
+    }
+
+    fn received(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+        let mut packets = Vec::new();
+        while let Ok(packet) = rx.try_recv() {
+            packets.push(serde_json::from_str(&packet).unwrap());
+        }
+        packets
+    }
+
+    #[tokio::test]
+    async fn lethal_monster_hit_rolls_back_room_rewards_and_packets_then_retries_once() {
+        let (state, arc, enemy_id) = fixture().await;
+        let mut room = arc.write().await;
+        let (tx, mut own) = tokio::sync::mpsc::unbounded_channel();
+        let (tx_observer, mut observer) = tokio::sync::mpsc::unbounded_channel();
+        let mut watching = test_support::player(&state);
+        watching.id = "observer".into();
+        watching.user_id = "observer".into();
+        watching.tx = tx_observer;
+        enroll_combat_player(&state, &watching);
+        room.players.insert(watching.id.clone(), watching);
+        let killer = room.players.get_mut("test-player").unwrap();
+        killer.tx = tx;
+        killer.hp = 50.0;
+        killer.mp = 50.0;
+        killer.save["realm"] = json!("truc_co_1");
+        killer.save["stage"] = json!(5);
+        killer.save["flags"]["bi_dong_chon"] = json!(["moc_sinh"]);
+        killer.save["flags"]["linhNgo"]["bi_tich_moc_sinh"] = json!(1);
+        state.transact_player_state(killer, |_| (json!({"ok":true}), true)).unwrap();
+        let original = killer.persisted_save();
+        let sequence = killer.state_q;
+        let enemy_before = room.enemies[&enemy_id].clone();
+        test_support::fail_writes(&state, true);
+        assert!(!apply_damage_to_enemy(&state, &mut room, "test-player", &enemy_id, 200_000.0, None).await);
+        assert_eq!(room.enemies[&enemy_id].hp, enemy_before.hp);
+        assert_eq!(room.enemies[&enemy_id].dead, enemy_before.dead);
+        assert_eq!(room.enemies[&enemy_id].respawn_at_ms, enemy_before.respawn_at_ms);
+        assert!(room.loot.is_empty());
+        assert_eq!(room.players["test-player"].persisted_save(), original);
+        assert_eq!(room.players["test-player"].state_q, sequence);
+        assert!(received(&mut own).is_empty());
+        assert!(received(&mut observer).is_empty());
+        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, original);
+
+        test_support::fail_writes(&state, false);
+        assert!(apply_damage_to_enemy(&state, &mut room, "test-player", &enemy_id, 200_000.0, None).await);
+        assert!(room.enemies[&enemy_id].dead);
+        assert_eq!(room.loot.len(), 1);
+        assert_eq!(room.players["test-player"].save["totalKills"].as_i64().unwrap_or(0), original["totalKills"].as_i64().unwrap_or(0)+1);
+        assert_eq!(room.players["test-player"].state_q, sequence+1);
+        let committed = room.players["test-player"].persisted_save();
+        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
+        for packets in [received(&mut own), received(&mut observer)] {
+            assert_eq!(packets.iter().filter(|p| p["op"] == "kill").count(), 1);
+            assert_eq!(packets.iter().filter(|p| p["op"] == "loot").count(), 1);
+        }
+        assert!(!apply_damage_to_enemy(&state, &mut room, "test-player", &enemy_id, 200_000.0, None).await);
+        assert_eq!(room.players["test-player"].persisted_save(), committed);
+        assert!(received(&mut own).is_empty());
+        assert!(received(&mut observer).is_empty());
+        assert!(!room.social_runtime.contains_key(COMBAT_STAGED));
+    }
+
+    #[tokio::test]
+    async fn attack_and_skill_costs_cooldowns_and_success_wait_for_the_reward_commit() {
+        for skill in [false, true] {
+            let (state, room, enemy) = fixture().await;
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let before = {
+                let mut r = room.write().await;
+                r.enemies.get_mut(&enemy).unwrap().hp = 1.0;
+                let p = r.players.get_mut("test-player").unwrap();
+                p.tx = tx;
+                p.save["learnedSkills"] = json!(["loi_chuong"]);
+                state.transact_player_state(p, |_| (json!({"ok":true}), true)).unwrap();
+                p.persisted_save()
+            };
+            let request = json!({"skillId":"loi_chuong","targetId":enemy});
+            test_support::fail_writes(&state, true);
+            if skill { handle_skill(&state, &room, "test-player", &request).await; }
+            else { handle_attack(&state, &room, "test-player", &request).await; }
+            {
+                let r = room.read().await;
+                assert_eq!(r.players["test-player"].persisted_save(), before);
+                assert!(!r.enemies[&enemy].dead);
+                assert_eq!(r.enemies[&enemy].hp, 1.0);
+                assert!(r.loot.is_empty());
+            }
+            assert!(received(&mut rx).is_empty());
+            test_support::fail_writes(&state, false);
+            if skill { handle_skill(&state, &room, "test-player", &request).await; }
+            else { handle_attack(&state, &room, "test-player", &request).await; }
+            let r = room.read().await;
+            assert!(r.enemies[&enemy].dead);
+            assert!(r.players["test-player"].skill_ready_at.contains_key(if skill {"loi_chuong"} else {"_attack"}));
+            assert_eq!(r.players["test-player"].mp, if skill {86.0} else {100.0});
+            assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, r.players["test-player"].persisted_save());
+            let packets = received(&mut rx);
+            assert_eq!(packets.iter().filter(|p| p["op"] == "kill").count(), 1);
+            assert!(packets.iter().any(|p| p["op"] == "act"));
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_world_tick_keeps_fractional_meditation_and_vitals_retryable() {
+        let state = test_support::state();
+        state.config.write().await.rates.exp_meditate_multiplier = 0.125;
+        let room = state.get_or_create_room("tan_vien", 1);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let before = {
+            let mut r = room.write().await;
+            r.enemies.clear();
+            r.snap_sq = 20;
+            let mut p = test_support::player(&state);
+            p.tx = tx;
+            p.save["realm"] = json!("luyen_khi_1");
+            p.save["exp"] = json!(10);
+            p.hp = 30.0;
+            p.mp = 30.0;
+            p.sp = 30.0;
+            p.bp = 10.0;
+            p.meditating = true;
+            enroll_combat_player(&state, &p);
+            state.transact_player_state(&mut p, |_| (json!({"ok":true}), true)).unwrap();
+            let before = p.persisted_save();
+            r.players.insert(p.id.clone(), p);
+            before
+        };
+        test_support::fail_writes(&state, true);
+        tick_world(&state).await;
+        {
+            let r = room.read().await;
+            assert_eq!(r.snap_sq, 20);
+            assert_eq!(r.players["test-player"].persisted_save(), before);
+        }
+        assert!(received(&mut rx).is_empty());
+        test_support::fail_writes(&state, false);
+        tick_world(&state).await;
+        let committed = {
+            let r = room.read().await;
+            assert_eq!(r.snap_sq, 21);
+            let p = &r.players["test-player"];
+            assert_eq!(p.save["exp"], 10);
+            assert_eq!(p.save["_meditateExpCarry"], 0.5);
+            assert!((p.hp-30.4).abs()<0.001);
+            assert!((p.mp-30.6).abs()<0.001);
+            assert!((p.sp-30.3).abs()<0.001);
+            assert!((p.bp-11.8).abs()<0.001);
+            p.persisted_save()
+        };
+        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, committed);
+        let packets = received(&mut rx);
+        assert_eq!(packets.iter().filter(|p| p["op"] == "snap2").count(), 1);
+        room.write().await.snap_sq = 40;
+        tick_world(&state).await;
+        let r = room.read().await;
+        assert_eq!(r.players["test-player"].save["exp"], 11);
+        assert!(r.players["test-player"].save.get("_meditateExpCarry").is_none());
+        assert_eq!(test_support::restart(&state).accounts.get("test-player").unwrap().save, r.players["test-player"].persisted_save());
     }
 
     #[test]
@@ -945,6 +1341,7 @@ mod audit_tests {
                 player.save["realm"] = json!("luyen_khi_1");
                 player.save["exp"] = json!(10);
                 player.meditating = true;
+                enroll_combat_player(&state, &player);
                 room.players.insert(player.id.clone(), player);
             }
             tick_world(&state).await;
@@ -964,6 +1361,7 @@ mod audit_tests {
             player.save["realm"] = json!("luyen_khi_1");
             player.save["exp"] = json!(0);
             player.meditating = true;
+            enroll_combat_player(&state, &player);
             room.players.insert(player.id.clone(), player);
         }
         tick_world(&state).await;
@@ -1085,6 +1483,7 @@ mod audit_tests {
                 player.save["realm"] = json!("luyen_khi_1");
                 player.save["exp"] = json!(10);
                 player.meditating = true;
+                enroll_combat_player(&state, &player);
                 room.players.insert(player.id.clone(), player);
             }
             tick_world(&state).await;
@@ -1107,6 +1506,7 @@ mod audit_tests {
             player.save["realm"] = json!("luyen_khi_1");
             player.save["exp"] = json!(0);
             player.meditating = true;
+            enroll_combat_player(&state, &player);
             room.players.insert(player.id.clone(), player);
         }
         tick_world(&state).await;
@@ -1275,12 +1675,14 @@ mod audit_tests {
             let mut r = room.write().await;
             let mut opponent = r.players["test-player"].clone();
             opponent.id = "opponent".into();
+            opponent.user_id = "opponent".into();
             opponent.bp = 0.0;
             opponent.hp = 1000.0;
             opponent.duel_target_id = Some("test-player".into());
             opponent
                 .skill_ready_at
                 .insert("_duel".into(), AppState::now_ms() + 60000);
+            enroll_combat_player(&state, &opponent);
             r.players.insert(opponent.id.clone(), opponent);
         }
         handle_skill(
@@ -1389,10 +1791,13 @@ pub(crate) async fn apply_damage_to_enemy(
     enemy_id: &str,
     dmg: f64,
     skill_id: Option<&str>,
-) {
+) -> bool {
     let now_ms = AppState::now_ms();
     if !dmg.is_finite() || dmg < 0.0 {
-        return;
+        return false;
+    }
+    if !room.social_runtime.contains_key(COMBAT_STAGED) && !flush_pending_combat(state, room) {
+        return false;
     }
     if crate::systems::social_activities::hit_activity_enemy(
         state,
@@ -1402,7 +1807,7 @@ pub(crate) async fn apply_damage_to_enemy(
         dmg,
         now_ms,
     ) {
-        return;
+        return true;
     }
     if crate::systems::social_competitions::hit_convoy(
         state,
@@ -1412,7 +1817,7 @@ pub(crate) async fn apply_damage_to_enemy(
         dmg,
         now_ms,
     ) {
-        return;
+        return true;
     }
     if crate::systems::social_competitions::hit_territory_beacon(
         state,
@@ -1422,11 +1827,40 @@ pub(crate) async fn apply_damage_to_enemy(
         dmg,
         now_ms,
     ) {
-        return;
+        return true;
     }
-    if !room.enemies.get(enemy_id).is_some_and(|e| !e.dead) {
-        return;
+    if !room.enemies.get(enemy_id).is_some_and(|e| !e.dead)
+        || !room.players.contains_key(attacker_id)
+    {
+        return false;
     }
+    if room.social_runtime.contains_key(COMBAT_STAGED) {
+        damage_enemy_uncommitted(state, room, attacker_id, enemy_id, dmg, skill_id, now_ms).await;
+        return true;
+    }
+    let mut draft = CombatDraft::new(room);
+    damage_enemy_uncommitted(
+        state,
+        &mut draft.room,
+        attacker_id,
+        enemy_id,
+        dmg,
+        skill_id,
+        now_ms,
+    )
+    .await;
+    draft.publish(state, room, "monster.hit")
+}
+
+async fn damage_enemy_uncommitted(
+    state: &Arc<AppState>,
+    room: &mut MapRoom,
+    attacker_id: &str,
+    enemy_id: &str,
+    dmg: f64,
+    skill_id: Option<&str>,
+    now_ms: i64,
+) {
     let mut killed_info: Option<(String, String, f64, f64, i64, bool)> = None;
 
     if let Some(e) = room.enemies.get_mut(enemy_id) {
@@ -1563,11 +1997,6 @@ pub(crate) async fn apply_damage_to_enemy(
                 p.save["patrolKills"] = json!(pk);
             }
             push_player_state(p, "kill", None);
-
-            // Sync account record
-            if let Some(mut acc) = state.accounts.get_mut(&p.user_id) {
-                acc.save = p.persisted_save();
-            }
         }
         passives::fanout(room, observer_fx);
     }
@@ -1662,12 +2091,20 @@ pub fn knock_down_player(p: &mut OnlinePlayer, now_ms: i64) {
 
 /// Hồi sinh người chơi với tỉ lệ khí huyết `frac` và gửi "revived" (client đóng bảng Trọng Thương).
 pub fn revive_player(p: &mut OnlinePlayer, frac: f64) {
+    apply_revive(p, frac);
+    send_revived(p);
+}
+
+pub(crate) fn apply_revive(p: &mut OnlinePlayer, frac: f64) {
     p.downed = false;
     p.downed_until_ms = 0;
     p.invuln_until_ms = AppState::now_ms() + DOWNED_REVIVE_INVULN_MS;
     p.hp = (p.hp_max * frac).max(1.0);
     p.bp = (p.bp_max * frac).max(0.0);
     p.state = "idle".to_string();
+}
+
+pub(crate) fn send_revived(p: &OnlinePlayer) {
     send_to_player(
         p,
         &json!({
@@ -1695,340 +2132,358 @@ pub async fn tick_world(state: &Arc<AppState>) {
 
     for room_arc in room_arcs {
         let mut room = room_arc.write().await;
+        if !flush_pending_combat(state, &mut room) {
+            continue;
+        }
         crate::systems::social_competitions::tick(state, &mut room, now_ms);
         crate::systems::social_activities::tick_encounters(state, &mut room, now_ms);
         crate::systems::social_activities::tick_companions(state, &mut room, now_ms).await;
         crate::systems::formation::tick(state, &mut room, now_ms);
         crate::systems::formation::tick_effects(state, &mut room, now_ms).await;
         tick_effects(state, &mut room, now_ms).await;
+        if !flush_pending_combat(state, &mut room) {
+            continue;
+        }
         if room.players.is_empty() {
             continue;
         }
-        let cur_sq = room.snap_sq;
-        crate::systems::multiplayer::tick_duels(&mut room, now_ms);
+        let mut simulation = CombatDraft::new(&room);
+        {
+            let mut room = &mut simulation.room;
+            let cur_sq = room.snap_sq;
+            crate::systems::multiplayer::tick_duels(&mut room, now_ms);
 
-        // 1. Update players (meditation, passive regen, downed revive timer)
-        let mut state_updates: Vec<String> = Vec::new();
-        let mut observer_fx = Vec::new();
-        // Use the authoritative room, not a client's save or a stale player map.
-        let room_territory_multiplier =
-            crate::systems::social_competitions::territory_exp_multiplier(&room.map_id, room.khu);
-        for (pid, p) in room.players.iter_mut() {
-            tick_player_status(p, now_ms);
-            if crate::systems::social_activities::tick_player(state, p, now_ms) {
-                state_updates.push(pid.clone());
-            }
-            if p.downed {
-                if !crate::systems::tournament::active(p)
-                    && !crate::systems::social_competitions::ladder_active(p)
-                    && now_ms >= p.downed_until_ms
-                {
-                    revive_player(p, DOWNED_HOME_HP);
-                }
-                continue;
-            }
-
-            passives::tick_player(state, p, now_ms, &mut observer_fx);
-
-            if p.do_sat && now_ms >= p.do_sat_until_ms {
-                p.do_sat = false;
-                send_to_player(
-                    p,
-                    &json!({
-                        "op": "dosat",
-                        "act": "end",
-                        "why": "timeout"
-                    }),
+            // 1. Update players (meditation, passive regen, downed revive timer)
+            let mut state_updates: Vec<String> = Vec::new();
+            let mut observer_fx = Vec::new();
+            // Use the authoritative room, not a client's save or a stale player map.
+            let room_territory_multiplier =
+                crate::systems::social_competitions::territory_exp_multiplier(
+                    &room.map_id,
+                    room.khu,
                 );
-            }
-
-            // Food buffs are authoritative, timed save data. Tick their regen
-            // alongside meditation/passive recovery, not just on use.
-            let mut vitals_changed = crate::systems::inventory::tick_food(p, state, dt, now_ms);
-            vitals_changed |= crate::systems::inventory::tick_talisman_status(p, dt, now_ms);
-            if p.meditating || p.state == "sit" {
-                let old_hp = p.hp;
-                let old_mp = p.mp;
-                let old_sp = p.sp;
-                let old_bp = p.bp;
-                p.hp = (p.hp + 4.0 * dt * healing_multiplier(p, now_ms)).min(p.hp_max);
-                p.mp = (p.mp + 6.0 * dt).min(p.mp_max);
-                p.sp = (p.sp + 3.0 * dt).min(p.sp_max);
-                p.bp = (p.bp + 18.0 * dt).min(p.bp_max);
-                if (p.hp - old_hp).abs() > 0.01
-                    || (p.mp - old_mp).abs() > 0.01
-                    || (p.sp - old_sp).abs() > 0.01
-                    || (p.bp - old_bp).abs() > 0.01
-                {
-                    vitals_changed = true;
+            for (pid, p) in room.players.iter_mut() {
+                tick_player_status(p, now_ms);
+                if crate::systems::social_activities::tick_player(state, p, now_ms) {
+                    state_updates.push(pid.clone());
                 }
-                // Award meditation EXP every 2 seconds (20 ticks)
-                if cur_sq % 20 == 0 {
-                    let realm_id = p
-                        .save
-                        .get("realm")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("pham_nhan");
-                    if realm_id != "pham_nhan"
-                        && award_meditation_exp(
-                            &mut p.save,
-                            meditation_multiplier,
-                            room_territory_multiplier,
-                        ) > 0
+                if p.downed {
+                    if !crate::systems::tournament::active(p)
+                        && !crate::systems::social_competitions::ladder_active(p)
+                        && now_ms >= p.downed_until_ms
                     {
-                        state_updates.push(pid.clone());
+                        revive_player(p, DOWNED_HOME_HP);
+                    }
+                    continue;
+                }
+
+                passives::tick_player(state, p, now_ms, &mut observer_fx);
+
+                if p.do_sat && now_ms >= p.do_sat_until_ms {
+                    p.do_sat = false;
+                    send_to_player(
+                        p,
+                        &json!({
+                            "op": "dosat",
+                            "act": "end",
+                            "why": "timeout"
+                        }),
+                    );
+                }
+
+                // Food buffs are authoritative, timed save data. Tick their regen
+                // alongside meditation/passive recovery, not just on use.
+                let mut vitals_changed = crate::systems::inventory::tick_food(p, state, dt, now_ms);
+                vitals_changed |= crate::systems::inventory::tick_talisman_status(p, dt, now_ms);
+                if p.meditating || p.state == "sit" {
+                    let old_hp = p.hp;
+                    let old_mp = p.mp;
+                    let old_sp = p.sp;
+                    let old_bp = p.bp;
+                    p.hp = (p.hp + 4.0 * dt * healing_multiplier(p, now_ms)).min(p.hp_max);
+                    p.mp = (p.mp + 6.0 * dt).min(p.mp_max);
+                    p.sp = (p.sp + 3.0 * dt).min(p.sp_max);
+                    p.bp = (p.bp + 18.0 * dt).min(p.bp_max);
+                    if (p.hp - old_hp).abs() > 0.01
+                        || (p.mp - old_mp).abs() > 0.01
+                        || (p.sp - old_sp).abs() > 0.01
+                        || (p.bp - old_bp).abs() > 0.01
+                    {
+                        vitals_changed = true;
+                    }
+                    // Award meditation EXP every 2 seconds (20 ticks)
+                    if cur_sq % 20 == 0 {
+                        let realm_id = p
+                            .save
+                            .get("realm")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("pham_nhan");
+                        if realm_id != "pham_nhan"
+                            && award_meditation_exp(
+                                &mut p.save,
+                                meditation_multiplier,
+                                room_territory_multiplier,
+                            ) > 0
+                        {
+                            state_updates.push(pid.clone());
+                        }
+                    }
+                } else {
+                    // Out of combat passive SP & BP shield regen
+                    if p.sp < p.sp_max {
+                        p.sp = (p.sp + 0.75 * dt).min(p.sp_max);
+                        vitals_changed = true;
+                    }
+                    if now_ms - p.last_combat_ms > 3000 && p.bp < p.bp_max {
+                        p.bp = (p.bp + 10.0 * dt).min(p.bp_max);
+                        vitals_changed = true;
                     }
                 }
-            } else {
-                // Out of combat passive SP & BP shield regen
-                if p.sp < p.sp_max {
-                    p.sp = (p.sp + 0.75 * dt).min(p.sp_max);
-                    vitals_changed = true;
+
+                if vitals_changed && cur_sq % 5 == 0 {
+                    send_to_player(
+                        p,
+                        &json!({
+                            "op": "you",
+                            "hp": p.hp.round() as i32,
+                            "mp": p.mp.round() as i32,
+                            "sp": p.sp.round() as i32,
+                            "bp": p.bp.round() as i32
+                        }),
+                    );
                 }
-                if now_ms - p.last_combat_ms > 3000 && p.bp < p.bp_max {
-                    p.bp = (p.bp + 10.0 * dt).min(p.bp_max);
-                    vitals_changed = true;
-                }
             }
+            passives::fanout(&room, observer_fx);
 
-            if vitals_changed && cur_sq % 5 == 0 {
-                send_to_player(
-                    p,
-                    &json!({
-                        "op": "you",
-                        "hp": p.hp.round() as i32,
-                        "mp": p.mp.round() as i32,
-                        "sp": p.sp.round() as i32,
-                        "bp": p.bp.round() as i32
-                    }),
-                );
-            }
-        }
-        passives::fanout(&room, observer_fx);
-
-        for pid in state_updates {
-            if let Some(p) = room.players.get_mut(&pid) {
-                push_player_state(p, "meditate", None);
-            }
-        }
-
-        // 2. Update enemies (respawn, DoTs, chase, attack)
-        let mut newly_spawned: Vec<Value> = Vec::new();
-        let mut player_hurts: Vec<(String, String, f64)> = Vec::new();
-        let walls = crate::systems::formation::wall_segments(&room);
-        let enemy_slow: HashMap<String, f64> = room
-            .combat_effects
-            .values()
-            .filter(|fx| {
-                fx["kind"] == "enemy_status"
-                    && fx["status"] == "slow"
-                    && fx["until"].as_i64().unwrap_or(0) > now_ms
-            })
-            .filter_map(|fx| {
-                Some((
-                    fx["targetId"].as_str()?.to_string(),
-                    number(fx, "mult").clamp(0.0, 1.0),
-                ))
-            })
-            .collect();
-
-        let player_positions: HashMap<String, (f64, f64, bool)> = room
-            .players
-            .iter()
-            .map(|(id, p)| (id.clone(), (p.x, p.y, p.downed)))
-            .collect();
-
-        for (_eid, e) in room.enemies.iter_mut() {
-            if e.enemy_type.starts_with("tieu_xa_") || e.enemy_type == "pd_bia" {
-                continue;
-            }
-            if e.dead {
-                if now_ms >= e.respawn_at_ms {
-                    e.dead = false;
-                    e.hp = e.hp_max;
-                    e.x = e.spawn_x;
-                    e.y = e.spawn_y;
-                    e.state = "idle".to_string();
-                    e.aggro_target = None;
-                    e.burn_t = 0.0;
-                    e.poison_t = 0.0;
-                    e.slow_t = 0.0;
-                    e.stun_t = 0.0;
-                    e.wander_x = e.spawn_x;
-                    e.wander_y = e.spawn_y;
-                    e.next_wander_ms = now_ms + (e.wander_pause * 1000.0) as i64;
-                    newly_spawned.push(e.to_snap_json());
-                }
-                continue;
-            }
-
-            // Status timers & DoTs
-            if e.burn_t > 0.0 {
-                e.burn_t = (e.burn_t - dt).max(0.0);
-            }
-            if e.poison_t > 0.0 {
-                e.poison_t = (e.poison_t - dt).max(0.0);
-            }
-            if e.slow_t > 0.0 {
-                e.slow_t = (e.slow_t - dt).max(0.0);
-            }
-            if e.stun_t > 0.0 {
-                e.stun_t = (e.stun_t - dt).max(0.0);
-                continue;
-            }
-
-            // Aggro / AI
-            if e.aggro_target.is_none() && e.aggressive && e.aggro_range > 0.0 {
-                for (pid, (px, py, downed)) in &player_positions {
-                    if *downed {
-                        continue;
-                    }
-                    if (e.x - px).powi(2) + (e.y - py).powi(2) <= e.aggro_range.powi(2) {
-                        e.aggro_target = Some(pid.clone());
-                        break;
-                    }
+            for pid in state_updates {
+                if let Some(p) = room.players.get_mut(&pid) {
+                    push_player_state(p, "meditate", None);
                 }
             }
 
-            if let Some(tid) = e.aggro_target.clone() {
-                if let Some((tx, ty, downed)) = player_positions.get(&tid) {
-                    let leash_d2 = (e.x - e.spawn_x).powi(2) + (e.y - e.spawn_y).powi(2);
-                    if *downed || leash_d2 > e.leash_range.powi(2) {
+            // 2. Update enemies (respawn, DoTs, chase, attack)
+            let mut newly_spawned: Vec<Value> = Vec::new();
+            let mut player_hurts: Vec<(String, String, f64)> = Vec::new();
+            let walls = crate::systems::formation::wall_segments(&room);
+            let enemy_slow: HashMap<String, f64> = room
+                .combat_effects
+                .values()
+                .filter(|fx| {
+                    fx["kind"] == "enemy_status"
+                        && fx["status"] == "slow"
+                        && fx["until"].as_i64().unwrap_or(0) > now_ms
+                })
+                .filter_map(|fx| {
+                    Some((
+                        fx["targetId"].as_str()?.to_string(),
+                        number(fx, "mult").clamp(0.0, 1.0),
+                    ))
+                })
+                .collect();
+
+            let player_positions: HashMap<String, (f64, f64, bool)> = room
+                .players
+                .iter()
+                .map(|(id, p)| (id.clone(), (p.x, p.y, p.downed)))
+                .collect();
+
+            for (_eid, e) in room.enemies.iter_mut() {
+                if e.enemy_type.starts_with("tieu_xa_") || e.enemy_type == "pd_bia" {
+                    continue;
+                }
+                if e.dead {
+                    if now_ms >= e.respawn_at_ms {
+                        e.dead = false;
+                        e.hp = e.hp_max;
+                        e.x = e.spawn_x;
+                        e.y = e.spawn_y;
+                        e.state = "idle".to_string();
                         e.aggro_target = None;
-                        e.state = "walk".to_string();
-                        // quay về điểm sinh rồi mới tiếp tục lang thang
+                        e.burn_t = 0.0;
+                        e.poison_t = 0.0;
+                        e.slow_t = 0.0;
+                        e.stun_t = 0.0;
                         e.wander_x = e.spawn_x;
                         e.wander_y = e.spawn_y;
-                    } else {
-                        let dx = tx - e.x;
-                        let dy = ty - e.y;
-                        let dist = (dx * dx + dy * dy).sqrt();
-                        if dist > e.range + 8.0 && e.speed > 0.0 {
-                            let spd = e.speed
-                                * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
-                                    0.5
-                                } else {
-                                    1.0
-                                });
-                            let step = (spd * dt).min(dist);
-                            let nx = e.x + (dx / dist) * step;
-                            let ny = e.y + (dy / dist) * step;
-                            if !crate::systems::formation::blocks_walls(&walls, e.x, e.y, nx, ny) {
-                                e.x = nx;
-                                e.y = ny;
-                            }
-                            e.state = "walk".to_string();
-                            e.dir = if dx.abs() > dy.abs() {
-                                if dx < 0.0 {
-                                    1
-                                } else {
-                                    2
-                                }
-                            } else if dy < 0.0 {
-                                3
-                            } else {
-                                0
-                            };
-                        } else {
-                            e.state = "idle".to_string();
-                            if dist <= e.range + 8.0
-                                && e.atk > 0.0
-                                && now_ms - e.last_attack_ms >= e.hit_cooldown_ms
-                                && !crate::systems::formation::blocks_walls(
-                                    &walls, e.x, e.y, *tx, *ty,
-                                )
-                            {
-                                e.last_attack_ms = now_ms;
-                                player_hurts.push((tid, e.id.clone(), e.atk));
-                            }
-                        }
-                    }
-                } else {
-                    e.aggro_target = None;
-                }
-            } else {
-                // Không có mục tiêu: đi lang thang quanh điểm sinh (wanderRadius / wanderPause)
-                let dx = e.wander_x - e.x;
-                let dy = e.wander_y - e.y;
-                let dist = (dx * dx + dy * dy).sqrt();
-                if dist > 2.0 && e.speed > 0.0 {
-                    let spd = e.speed
-                        * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
-                            0.5
-                        } else {
-                            1.0
-                        });
-                    let step = (spd * dt).min(dist);
-                    let nx = e.x + (dx / dist) * step;
-                    let ny = e.y + (dy / dist) * step;
-                    if !crate::systems::formation::blocks_walls(&walls, e.x, e.y, nx, ny) {
-                        e.x = nx;
-                        e.y = ny;
-                    }
-                    e.state = "walk".to_string();
-                    e.dir = if dx.abs() > dy.abs() {
-                        if dx < 0.0 {
-                            1
-                        } else {
-                            2
-                        }
-                    } else if dy < 0.0 {
-                        3
-                    } else {
-                        0
-                    };
-                    if dist - step <= 2.0 {
                         e.next_wander_ms = now_ms + (e.wander_pause * 1000.0) as i64;
+                        newly_spawned.push(e.to_snap_json());
+                    }
+                    continue;
+                }
+
+                // Status timers & DoTs
+                if e.burn_t > 0.0 {
+                    e.burn_t = (e.burn_t - dt).max(0.0);
+                }
+                if e.poison_t > 0.0 {
+                    e.poison_t = (e.poison_t - dt).max(0.0);
+                }
+                if e.slow_t > 0.0 {
+                    e.slow_t = (e.slow_t - dt).max(0.0);
+                }
+                if e.stun_t > 0.0 {
+                    e.stun_t = (e.stun_t - dt).max(0.0);
+                    continue;
+                }
+
+                // Aggro / AI
+                if e.aggro_target.is_none() && e.aggressive && e.aggro_range > 0.0 {
+                    for (pid, (px, py, downed)) in &player_positions {
+                        if *downed {
+                            continue;
+                        }
+                        if (e.x - px).powi(2) + (e.y - py).powi(2) <= e.aggro_range.powi(2) {
+                            e.aggro_target = Some(pid.clone());
+                            break;
+                        }
+                    }
+                }
+
+                if let Some(tid) = e.aggro_target.clone() {
+                    if let Some((tx, ty, downed)) = player_positions.get(&tid) {
+                        let leash_d2 = (e.x - e.spawn_x).powi(2) + (e.y - e.spawn_y).powi(2);
+                        if *downed || leash_d2 > e.leash_range.powi(2) {
+                            e.aggro_target = None;
+                            e.state = "walk".to_string();
+                            // quay về điểm sinh rồi mới tiếp tục lang thang
+                            e.wander_x = e.spawn_x;
+                            e.wander_y = e.spawn_y;
+                        } else {
+                            let dx = tx - e.x;
+                            let dy = ty - e.y;
+                            let dist = (dx * dx + dy * dy).sqrt();
+                            if dist > e.range + 8.0 && e.speed > 0.0 {
+                                let spd = e.speed
+                                    * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
+                                        0.5
+                                    } else {
+                                        1.0
+                                    });
+                                let step = (spd * dt).min(dist);
+                                let nx = e.x + (dx / dist) * step;
+                                let ny = e.y + (dy / dist) * step;
+                                if !crate::systems::formation::blocks_walls(
+                                    &walls, e.x, e.y, nx, ny,
+                                ) {
+                                    e.x = nx;
+                                    e.y = ny;
+                                }
+                                e.state = "walk".to_string();
+                                e.dir = if dx.abs() > dy.abs() {
+                                    if dx < 0.0 {
+                                        1
+                                    } else {
+                                        2
+                                    }
+                                } else if dy < 0.0 {
+                                    3
+                                } else {
+                                    0
+                                };
+                            } else {
+                                e.state = "idle".to_string();
+                                if dist <= e.range + 8.0
+                                    && e.atk > 0.0
+                                    && now_ms - e.last_attack_ms >= e.hit_cooldown_ms
+                                    && !crate::systems::formation::blocks_walls(
+                                        &walls, e.x, e.y, *tx, *ty,
+                                    )
+                                {
+                                    e.last_attack_ms = now_ms;
+                                    player_hurts.push((tid, e.id.clone(), e.atk));
+                                }
+                            }
+                        }
+                    } else {
+                        e.aggro_target = None;
                     }
                 } else {
-                    e.state = "idle".to_string();
-                    if e.wander_radius > 0.0 && e.speed > 0.0 && now_ms >= e.next_wander_ms {
-                        let mut rng = rand::thread_rng();
-                        let ang = rng.gen_range(0.0..std::f64::consts::TAU);
-                        let r = e.wander_radius * rng.gen_range(0.2..1.0_f64).sqrt();
-                        e.wander_x = e.spawn_x + ang.cos() * r;
-                        e.wander_y = e.spawn_y + ang.sin() * r;
-                        e.next_wander_ms =
-                            now_ms + (e.wander_pause * 1000.0 * rng.gen_range(0.7..1.3)) as i64;
+                    // Không có mục tiêu: đi lang thang quanh điểm sinh (wanderRadius / wanderPause)
+                    let dx = e.wander_x - e.x;
+                    let dy = e.wander_y - e.y;
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    if dist > 2.0 && e.speed > 0.0 {
+                        let spd = e.speed
+                            * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
+                                0.5
+                            } else {
+                                1.0
+                            });
+                        let step = (spd * dt).min(dist);
+                        let nx = e.x + (dx / dist) * step;
+                        let ny = e.y + (dy / dist) * step;
+                        if !crate::systems::formation::blocks_walls(&walls, e.x, e.y, nx, ny) {
+                            e.x = nx;
+                            e.y = ny;
+                        }
+                        e.state = "walk".to_string();
+                        e.dir = if dx.abs() > dy.abs() {
+                            if dx < 0.0 {
+                                1
+                            } else {
+                                2
+                            }
+                        } else if dy < 0.0 {
+                            3
+                        } else {
+                            0
+                        };
+                        if dist - step <= 2.0 {
+                            e.next_wander_ms = now_ms + (e.wander_pause * 1000.0) as i64;
+                        }
+                    } else {
+                        e.state = "idle".to_string();
+                        if e.wander_radius > 0.0 && e.speed > 0.0 && now_ms >= e.next_wander_ms {
+                            let mut rng = rand::thread_rng();
+                            let ang = rng.gen_range(0.0..std::f64::consts::TAU);
+                            let r = e.wander_radius * rng.gen_range(0.2..1.0_f64).sqrt();
+                            e.wander_x = e.spawn_x + ang.cos() * r;
+                            e.wander_y = e.spawn_y + ang.sin() * r;
+                            e.next_wander_ms =
+                                now_ms + (e.wander_pause * 1000.0 * rng.gen_range(0.7..1.3)) as i64;
+                        }
                     }
                 }
             }
-        }
 
-        for sp in newly_spawned {
-            broadcast_room(&room, &json!({ "op": "spawn", "e": sp }));
-        }
+            for sp in newly_spawned {
+                broadcast_room(&room, &json!({ "op": "spawn", "e": sp }));
+            }
 
-        for (target_pid, by_eid, raw_atk) in player_hurts {
-            let hp_before = room.players.get(&target_pid).map(|p| p.hp).unwrap_or(0.0);
-            damage_player_with_passives(
-                state,
-                &mut room,
-                &by_eid,
-                &target_pid,
-                raw_atk.round().max(1.0),
-                now_ms,
-                false,
-            );
-            if let Some(p) = room.players.get_mut(&target_pid) {
-                crate::systems::social_activities::companion_owner_hurt(
-                    p,
-                    (hp_before - p.hp).max(0.0),
+            for (target_pid, by_eid, raw_atk) in player_hurts {
+                let hp_before = room.players.get(&target_pid).map(|p| p.hp).unwrap_or(0.0);
+                damage_player_with_passives(
+                    state,
+                    &mut room,
+                    &by_eid,
+                    &target_pid,
+                    raw_atk.round().max(1.0),
                     now_ms,
+                    false,
                 );
+                if let Some(p) = room.players.get_mut(&target_pid) {
+                    crate::systems::social_activities::companion_owner_hurt(
+                        p,
+                        (hp_before - p.hp).max(0.0),
+                        now_ms,
+                    );
+                }
+            }
+
+            // 3. Clean up expired ground loot
+            let expired_loot: Vec<String> = room
+                .loot
+                .iter()
+                .filter(|(_, l)| now_ms >= l.expires_at_ms)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for lid in expired_loot {
+                room.loot.remove(&lid);
+                broadcast_room(&room, &json!({ "op": "loot_gone", "id": lid }));
             }
         }
-
-        // 3. Clean up expired ground loot
-        let expired_loot: Vec<String> = room
-            .loot
-            .iter()
-            .filter(|(_, l)| now_ms >= l.expires_at_ms)
-            .map(|(id, _)| id.clone())
-            .collect();
-        for lid in expired_loot {
-            room.loot.remove(&lid);
-            broadcast_room(&room, &json!({ "op": "loot_gone", "id": lid }));
+        if !simulation.publish(state, &mut room, "world.tick") {
+            continue;
         }
 
         // 4. Broadcast 10Hz snapshot (snap2 full=true so SnapDelta never desyncs!)

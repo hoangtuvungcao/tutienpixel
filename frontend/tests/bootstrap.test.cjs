@@ -86,13 +86,14 @@ function legacyModule(file, number) {
 }
 
 function realEntryFixture({ failure, delayMap = false, gatewayConfigured = true, cloudError = false } = {}) {
-  const calls = { init: {}, core: 0, auth: 0, subscriptions: 0, gateway: 0, map: 0, terrain: 0, start: 0, raf: 0, cloud: 0, cloudStart: 0 };
+  const calls = { init: {}, core: 0, auth: 0, subscriptions: 0, gateway: 0, map: 0, mapIds: [], terrain: 0, start: 0, raf: 0, cloud: 0, cloudStart: 0 };
   const intervals = new Map();
   const timeouts = new Map();
   const nodes = new Map();
   let nextTimer = 1;
   let releaseMap;
   let failed = false;
+  let selectedMap = 'test-map';
   const pendingMap = delayMap ? new Promise((resolve) => { releaseMap = resolve; }) : null;
   const user = { id: 'bootstrap-user', email: 'bootstrap@example.test' };
   const fail = (stage) => {
@@ -138,10 +139,10 @@ function realEntryFixture({ failure, delayMap = false, gatewayConfigured = true,
     n.AuthUI.show = () => { n.Auth.user = user; return Promise.resolve(true); };
     n.Assets = {
       loadCore() { calls.core++; return fail('assets') || Promise.resolve(); },
-      ensureMap() { calls.map++; return fail('map') || pendingMap || Promise.resolve(); },
+      ensureMap(map) { calls.map++; calls.mapIds.push(map.id); return fail('map') || pendingMap || Promise.resolve(); },
       idle() {},
     };
-    n.SceneWorld = { startMapData: () => ({ id: 'test-map', name: 'Test map' }), nuongNenDau() { calls.terrain++; return fail('terrain') || Promise.resolve(); } };
+    n.SceneWorld = { startMapData: () => ({ id: selectedMap, name: 'Test map' }), nuongNenDau() { calls.terrain++; return fail('terrain') || Promise.resolve(); } };
     n.SceneCharCreate = {};
     n.Gateway = {
       connected: false, daChao: false, hasChar: true, configured: () => gatewayConfigured,
@@ -171,7 +172,8 @@ function realEntryFixture({ failure, delayMap = false, gatewayConfigured = true,
     n.Game.start = () => { calls.start++; return startGame(); };
     vm.runInContext(legacyModule('10_scenes_and_game_bootstrap.js', 550), context);
   } });
-  return { ...fixture, calls, intervals, timeouts, nodes, releaseMap, node };
+  return { ...fixture, calls, intervals, timeouts, nodes, releaseMap, node,
+    selectMap: (map) => { selectedMap = map; } };
 }
 
 test('the real entry rejects asset failure and retries without repeating setup', async () => {
@@ -219,6 +221,20 @@ test('the real entry remains pending until the initial map and terrain are ready
   await startup;
   assert.equal(fixture.calls.terrain, 1);
   assert.equal(fixture.window.__ns_.Game.scene, fixture.window.__ns_.SceneWorld);
+});
+
+test('a server destination changed during startup is fully loaded before entering the world', async () => {
+  const fixture = realEntryFixture({ delayMap: true });
+  const startup = fixture.api.initializeTuTienGameEngine();
+  for (let step = 0; step < 30 && fixture.calls.map === 0; step++) await Promise.resolve();
+  assert.deepEqual(fixture.calls.mapIds, ['test-map']);
+  fixture.selectMap('new-server-map');
+  fixture.releaseMap();
+  await startup;
+  assert.deepEqual(fixture.calls.mapIds, ['test-map', 'new-server-map']);
+  assert.equal(fixture.calls.terrain, 2);
+  assert.equal(fixture.window.__ns_.Game.scene, fixture.window.__ns_.SceneWorld);
+  assert.equal(fixture.calls.start, 1, 'map changes must not start another animation loop');
 });
 
 test('cloud character failures reach retry before starting background saves', async () => {

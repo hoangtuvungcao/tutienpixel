@@ -1,25 +1,140 @@
+use crate::config::ServerConfig;
 use crate::state::{AccountRecord, AppState, MarketListing, SectRecord};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use sqlx::{postgres::PgPoolOptions, PgPool, Row};
-use std::path::Path;
+use std::collections::HashMap;
 use std::time::Duration;
 
-pub async fn init_postgres_pool(database_url: &str, migrations_dir: &Path) -> Result<PgPool> {
+/// This repository's SQL file contains the Pixel schema and clean initialization data.
+pub(crate) const DATABASE_SQL: &str = include_str!("../database.sql");
+
+pub(crate) fn pixel_sql() -> Result<&'static str> {
+    DATABASE_SQL
+        .split_once("-- BEGIN PIXEL")
+        .and_then(|(_, tail)| tail.split_once("-- END PIXEL").map(|(sql, _)| sql))
+        .context("database.sql is missing the Pixel section")
+}
+
+/// Read an immutable seed value from the SQL bundle (fixtures/tools only).
+/// Runtime gameplay reads PostgreSQL runtime_documents instead.
+pub(crate) fn seed_document_text(key: &str) -> Result<&'static str> {
+    let tag = format!("$pixel_seed_{key}$");
+    pixel_sql()?
+        .split_once(&tag)
+        .and_then(|(_, tail)| tail.split_once(&tag).map(|(value, _)| value))
+        .with_context(|| format!("database.sql has no Pixel seed {key}"))
+}
+
+pub async fn init_postgres_pool(database_url: &str) -> Result<PgPool> {
     let pool = PgPoolOptions::new()
         .max_connections(16)
         .acquire_timeout(Duration::from_secs(5))
+        .after_connect(|connection, _| {
+            Box::pin(async move {
+                sqlx::query("SET search_path = pixel, public")
+                    .execute(connection)
+                    .await?;
+                Ok(())
+            })
+        })
         .connect(database_url)
         .await?;
-
-    // Migration files are versioned and recorded by SQLx, so booting a new
-    // binary does not replay ad-hoc schema changes on every startup.
-    sqlx::migrate::Migrator::new(migrations_dir)
-        .await?
-        .run(&pool)
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(826438219777)")
+        .execute(&mut *transaction)
         .await?;
-
+    sqlx::raw_sql(pixel_sql()?)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
     Ok(pool)
+}
+
+pub async fn load_runtime_document(pool: &PgPool, key: &str) -> Result<Option<Value>> {
+    Ok(
+        sqlx::query_scalar("SELECT document_value FROM runtime_documents WHERE document_key = $1")
+            .bind(key)
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
+pub async fn load_runtime_documents(pool: &PgPool) -> Result<HashMap<String, Value>> {
+    let rows = sqlx::query("SELECT document_key, document_value FROM runtime_documents")
+        .fetch_all(pool)
+        .await?;
+    let mut documents = HashMap::with_capacity(rows.len());
+    for row in rows {
+        let key: String = row.try_get("document_key")?;
+        let value: Value = row.try_get("document_value")?;
+        validate_runtime_document(&key, &value)
+            .map_err(|error| anyhow::anyhow!("Invalid runtime document {key}: {error}"))?;
+        documents.insert(key, value);
+    }
+    Ok(documents)
+}
+
+fn validate_runtime_document(key: &str, value: &Value) -> Result<()> {
+    if !matches!(
+        key,
+        "server_config"
+            | "admin_state"
+            | "tournaments"
+            | "ladder"
+            | "territory"
+            | "giftcodes"
+            | "game_data"
+            | "world_data"
+    ) {
+        return Ok(());
+    }
+    anyhow::ensure!(value.is_object(), "expected a JSON object");
+    match key {
+        "server_config" => {
+            let config: ServerConfig = serde_json::from_value(value.clone())?;
+            config.validate()?;
+        }
+        "admin_state" => {
+            let _: crate::admin::AdminStore = serde_json::from_value(value.clone())?;
+        }
+        "tournaments" => {
+            let _: crate::systems::tournament::TournamentRegistry =
+                serde_json::from_value(value.clone())?;
+        }
+        "ladder" => {
+            let _: crate::systems::social_competitions::LadderRegistry =
+                serde_json::from_value(value.clone())?;
+        }
+        "territory" => {
+            let _: crate::systems::social_competitions::TerritoryRegistry =
+                serde_json::from_value(value.clone())?;
+        }
+        // Gift-code details are validated by the redemption flow; the outer
+        // object shape is the stable contract for its runtime document.
+        "giftcodes" => {}
+        "game_data" => {
+            anyhow::ensure!(
+                value.get("ITEMS").and_then(Value::as_object).is_some(),
+                "missing ITEMS catalog"
+            );
+            anyhow::ensure!(
+                value
+                    .get("Skills_DEFS")
+                    .and_then(Value::as_object)
+                    .is_some(),
+                "missing Skills_DEFS catalog"
+            );
+        }
+        "world_data" => {
+            anyhow::ensure!(
+                value.get("MapData").and_then(Value::as_object).is_some(),
+                "missing MapData catalog"
+            );
+        }
+        _ => unreachable!("known runtime document keys handled above"),
+    }
+    Ok(())
 }
 
 pub async fn seed_catalogs_to_postgres(
@@ -29,7 +144,7 @@ pub async fn seed_catalogs_to_postgres(
 ) -> Result<()> {
     let mut transaction = pool.begin().await?;
 
-    // Catalog JSON is the checked-in source of static game content. Seed it
+    // The SQL bundle is the checked-in source of static game content. Seed it
     // transactionally on an empty catalog; any database error must abort boot
     // rather than leave an undetected partial seed behind.
     let item_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items_catalog")
@@ -39,7 +154,7 @@ pub async fn seed_catalogs_to_postgres(
         let items = game_data
             .get("ITEMS")
             .and_then(|v| v.as_object())
-            .ok_or_else(|| anyhow::anyhow!("game_data.json has no ITEMS catalog"))?;
+            .ok_or_else(|| anyhow::anyhow!("game_data SQL document has no ITEMS catalog"))?;
         for (id, def) in items {
             let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
             let item_type = def
@@ -72,7 +187,7 @@ pub async fn seed_catalogs_to_postgres(
         let skills = game_data
             .get("Skills_DEFS")
             .and_then(|v| v.as_object())
-            .ok_or_else(|| anyhow::anyhow!("game_data.json has no Skills_DEFS catalog"))?;
+            .ok_or_else(|| anyhow::anyhow!("game_data SQL document has no Skills_DEFS catalog"))?;
         for (id, def) in skills {
             let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
             let element = def.get("element").and_then(|v| v.as_str());
@@ -100,7 +215,7 @@ pub async fn seed_catalogs_to_postgres(
         let maps = world_data
             .get("MapData")
             .and_then(|v| v.as_object())
-            .ok_or_else(|| anyhow::anyhow!("world_data.json has no MapData catalog"))?;
+            .ok_or_else(|| anyhow::anyhow!("world_data SQL document has no MapData catalog"))?;
         for (key, def) in maps {
             let map_id = def.get("id").and_then(|v| v.as_str()).unwrap_or(key);
             let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(map_id);
@@ -164,29 +279,6 @@ pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<(
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
-
-    let postgres_empty = rows.is_empty() && sect_rows.is_empty() && market_rows.is_empty();
-    let local_state_exists =
-        !state.accounts.is_empty() || !state.sects.is_empty() || !state.market.is_empty();
-    if rows.is_empty() && (!sect_rows.is_empty() || !market_rows.is_empty()) {
-        anyhow::bail!("PostgreSQL contains market or sect rows without accounts. Refusing to replace or mix persisted state; reconcile the database from a backup first.");
-    }
-    // A non-empty account table makes PostgreSQL authoritative, but older or
-    // manually repaired databases may have only partially migrated domains.
-    // Do not clear valid local legacy rows merely because one SQL table happens
-    // to be empty; require an operator to reconcile or explicitly import them.
-    if !rows.is_empty() {
-        if sect_rows.is_empty() && !state.sects.is_empty() {
-            anyhow::bail!("PostgreSQL has accounts but no sect rows while the legacy store still has sects. Refusing to discard sect data; reconcile from a backup first.");
-        }
-        if market_rows.is_empty() && !state.market.is_empty() {
-            anyhow::bail!("PostgreSQL has accounts but no market rows while the legacy store still has listings. Refusing to discard market data; reconcile from a backup first.");
-        }
-    }
-    let importing = postgres_empty && local_state_exists;
-    if importing && std::env::var("IMPORT_JSON_TO_POSTGRES").as_deref() != Ok("1") {
-        anyhow::bail!("PostgreSQL is empty but local account, market or sect data exists. Back up both stores, then set IMPORT_JSON_TO_POSTGRES=1 once to import intentionally.");
-    }
 
     let mut accounts = Vec::with_capacity(rows.len());
     for row in rows {
@@ -276,11 +368,9 @@ pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<(
         });
     }
 
-    if !importing {
-        state.accounts.clear();
-        state.username_index.clear();
-        state.token_index.clear();
-    }
+    state.accounts.clear();
+    state.username_index.clear();
+    state.token_index.clear();
 
     for account in accounts {
         let user_id = account.user_id.clone();
@@ -293,16 +383,12 @@ pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<(
         state.accounts.insert(user_id, account);
     }
 
-    if !importing {
-        state.sects.clear();
-    }
+    state.sects.clear();
     for sect in sects {
         state.sects.insert(sect.id.clone(), sect);
     }
 
-    if !importing {
-        state.market.clear();
-    }
+    state.market.clear();
     for listing in market {
         state.market.insert(listing.id.clone(), listing);
     }

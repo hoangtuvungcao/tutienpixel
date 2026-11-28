@@ -464,6 +464,11 @@ try {
     "use strict";
     var i = t.KhaoSatUI = {}, e = Object.create(null), a = Object.create(null), n = Object.create(null);
     function o() { return !!(t.Gateway && t.Gateway.connected && t.Gateway.ready && t.Gateway.cmd); }
+    function fitsSurveyTransport(id, answers) {
+        // Gateway.cmd adds these fields; reserve all 16 digits of its increasing rid counter.
+        var wire = JSON.stringify({ id: id, tl: answers, op: "cmd", cmd: "khaosat.gui", rid: Number.MAX_SAFE_INTEGER });
+        return new TextEncoder().encode(wire).length <= 32768;
+    }
     function r(t, i) { try {
         window.localStorage.setItem("pntt.khao-sat." + t, i);
     }
@@ -482,7 +487,7 @@ try {
         if (a[n] || u.daLam && !c)
             return a[n] && c && r(n, u.tt), void (t.Chat && t.Chat.veLai && t.Chat.veLai());
         a[n] = !0, c && r(n, u.tt), t.Chat && t.Chat.line && t.Chat.line(u.tieuDe, "khao-sat", { muc: "sys", khaoSat: n }), !u.daLam && t.HUD && t.HUD.setCaption && t.HUD.setCaption("Có phiếu khảo sát mới ở Tin Đến.");
-    } }, i.chuTrangThai = function (t) { return t && t.daLam ? "duyet" === t.tt ? "Đã duyệt · Quà đã vào túi" : "bo" === t.tt ? "Phiếu không được duyệt" : "Đã gửi · Chờ ban quản trị duyệt" : ""; }, i.mo = function (e) { var a = i.phieu(e), r = t.HUD; if (a && r && r.openDialog)
+    } }, i.chuTrangThai = function (t) { return t && t.daLam ? "duyet" === t.tt ? "Đã duyệt" : "bo" === t.tt ? "Phiếu không được duyệt" : "Đã gửi · Chờ ban quản trị duyệt" : ""; }, i.mo = function (e) { var a = i.phieu(e), r = t.HUD; if (a && r && r.openDialog)
         if (a.daLam)
             r.openDialog(a.tieuDe, i.chuTrangThai(a) + ".", { onTop: !0 });
         else if (a.den && Date.now() >= a.den)
@@ -528,8 +533,9 @@ try {
                         return e;
                 } return -1; }(a, c); if (i >= 0)
                     return l[i].classList.add("ks-thieu"), l[i].scrollIntoView && l[i].scrollIntoView({ block: "center", behavior: "smooth" }), e.textContent = "Còn câu " + (i + 1) + " chưa trả lời.", void e.classList.remove("hidden"); if (!o())
-                    return e.textContent = "Mất nối máy chủ. Bài làm vẫn giữ, lát nữa gửi lại.", void e.classList.remove("hidden"); var u = {}; a.cau.forEach(function (t) { var i = c[t.id]; "chu" === t.loai ? "string" == typeof i && i.trim() && (u[t.id] = i.trim()) : null != i && (u[t.id] = i); var e = c[t.id + ".khac"]; "mot" === t.loai && i === t.khac && "string" == typeof e && e.trim() && (u[t.id + ".khac"] = e.trim()); }), n.disabled = !0, n.textContent = "Đang gửi…", t.Gateway.cmd("khaosat.gui", { id: a.id, tl: JSON.stringify(u) }, function (t) { if (t && t.ok)
-                    return d(a), void r.openDialog(a.tieuDe, "Đã gửi phiếu. Ban quản trị duyệt xong, quà sẽ tự vào túi. Đa tạ đạo hữu!", { onTop: !0 }); if (t && t.daLam)
+                    return e.textContent = "Mất nối máy chủ. Bài làm vẫn giữ, lát nữa gửi lại.", void e.classList.remove("hidden"); var u = {}; a.cau.forEach(function (t) { var i = c[t.id]; "chu" === t.loai ? "string" == typeof i && i.trim() && (u[t.id] = i.trim()) : null != i && (u[t.id] = i); var e = c[t.id + ".khac"]; "mot" === t.loai && i === t.khac && "string" == typeof e && e.trim() && (u[t.id + ".khac"] = e.trim()); }); var answers = JSON.stringify(u); if (!fitsSurveyTransport(a.id, answers))
+                    return e.textContent = "Bài làm quá dài để gửi. Hãy rút ngắn câu trả lời rồi gửi lại; bài làm vẫn được giữ.", void e.classList.remove("hidden"); n.disabled = !0, n.textContent = "Đang gửi…", t.Gateway.cmd("khaosat.gui", { id: a.id, tl: answers }, function (t) { if (t && t.ok)
+                    return d(a), void r.openDialog(a.tieuDe, "Đã gửi phiếu. Ban quản trị sẽ xem xét câu trả lời. Đa tạ đạo hữu!", { onTop: !0 }); if (t && t.daLam)
                     return d(a), void r.openDialog(a.tieuDe, t.why || "Đạo hữu đã gửi phiếu này rồi.", { onTop: !0 }); n.disabled = !1, n.textContent = "Gửi phiếu", e.textContent = t && t.why || "Chưa gửi được, thử lại sau.", e.classList.remove("hidden"); for (var i = -1, o = 0; t && t.cau && o < a.cau.length; o++)
                     a.cau[o].id === t.cau && (i = o); i >= 0 && (l[i].classList.add("ks-thieu"), l[i].scrollIntoView && l[i].scrollIntoView({ block: "center" })); }); }), p.appendChild(n), i.appendChild(p), s(); } });
         }

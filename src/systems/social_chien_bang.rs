@@ -1,5 +1,5 @@
 //! Chiến Bảng rules and deterministic bots from public client module #46.
-//! Bot profiles in chien_bang_bots_public.json are a mechanical evaluation of
+//! Bot profiles in the SQL chien_bang_bots_public document are a mechanical evaluation of
 //! ChienBang.bot(0..49, public ITEMS), including its realm-aware weapon fallback.
 use crate::state::{AppState, MapRoom, OnlinePlayer};
 use crate::systems::combat::{
@@ -8,7 +8,6 @@ use crate::systems::combat::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
 
@@ -86,22 +85,19 @@ pub struct LadderRegistry {
 }
 
 impl LadderRegistry {
-    pub fn load(dir: &Path) -> anyhow::Result<Self> {
-        match std::fs::read(dir.join("chien_bang.json")) {
-            Ok(raw) => serde_json::from_slice(&raw)
-                .map_err(|e| anyhow::anyhow!("Invalid chien_bang.json: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
-        }
+    #[cfg(test)]
+    pub fn load(state: &AppState) -> anyhow::Result<Self> {
+        Ok(state
+            .runtime_document("ladder")
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default())
     }
+
     fn persist(&self, state: &AppState) -> anyhow::Result<()> {
-        crate::state::atomic_write_json(
-            &state.data_dir.join("chien_bang.json"),
-            &serde_json::to_string(self)?,
-        )?;
-        Ok(())
+        state.save_runtime_document("ladder", &serde_json::to_value(self)?)
     }
-    fn ensure(&mut self, now: i64) {
+    fn ensure(&mut self, state: &AppState, now: i64) {
         self.day.get_or_insert(day(now));
         if BRANCHES
             .iter()
@@ -109,9 +105,10 @@ impl LadderRegistry {
         {
             return;
         }
-        let bots: Vec<Value> =
-            serde_json::from_str(include_str!("../../data/chien_bang_bots_public.json"))
-                .expect("public bot catalogue");
+        let bots = state
+            .runtime_document("chien_bang_bots_public")
+            .and_then(|value| value.as_array().cloned())
+            .expect("SQL public bot catalogue");
         for branch in BRANCHES {
             self.boards.entry(branch.into()).or_insert_with(||Board{seats:bots.iter().map(|b|{
                 let mut save=json!({"realm":b["realm"],"equipment":b["equipment"],"bag":b["bag"],"flags":{}});
@@ -366,7 +363,7 @@ pub async fn handle(
     let Some(p) = room.read().await.players.get(id).cloned() else {
         return fail("Nhân vật không còn trong phòng.");
     };
-    reg.ensure(now);
+    reg.ensure(&state, now);
     let prior = reg.clone();
     refresh_player(&mut reg, &p);
     if serde_json::to_string(&*reg).ok() != serde_json::to_string(&prior).ok() {
@@ -394,31 +391,32 @@ pub async fn handle(
             }
         }
         "chienbang.mua" => {
-            let (used, bought) = turns(&p, now);
-            let Some(price) = state.world_data["ChienBang"]["GIA_MUA"]
-                .as_array()
-                .and_then(|a| a.get(bought as usize))
-                .and_then(Value::as_i64)
-                .filter(|n| *n > 0)
-            else {
-                return fail("Chưa có giá mua lượt do máy chủ công bố.");
-            };
-            if p.save["stones"].as_i64().unwrap_or(0) < price {
-                return fail("Không đủ Linh Thạch.");
-            }
             let mut r = room.write().await;
             let Some(p) = r.players.get_mut(id) else {
                 return fail("Nhân vật đã rời phòng.");
             };
-            if p.downed || active(p) {
-                return fail("Không thể mua lượt lúc này.");
-            }
-            add_stones(&mut p.save, -price);
-            flag(&mut p.save, "chienBangDay", json!(day(now)));
-            flag(&mut p.save, "chienBangUsed", json!(used));
-            flag(&mut p.save, "chienBangBought", json!(bought + 1));
-            push_player_state(p, cmd, None);
-            json!({"ok":true,"gia":price})
+            crate::systems::social_activities::commit_gameplay(state, p, cmd, payload, |p| {
+                let (used, bought) = turns(p, now);
+                let Some(price) = state.world_data["ChienBang"]["GIA_MUA"]
+                    .as_array()
+                    .and_then(|a| a.get(bought as usize))
+                    .and_then(Value::as_i64)
+                    .filter(|n| *n > 0)
+                else {
+                    return fail("Chưa có giá mua lượt do máy chủ công bố.");
+                };
+                if p.save["stones"].as_i64().unwrap_or(0) < price {
+                    return fail("Không đủ Linh Thạch.");
+                }
+                if p.downed || active(p) {
+                    return fail("Không thể mua lượt lúc này.");
+                }
+                add_stones(&mut p.save, -price);
+                flag(&mut p.save, "chienBangDay", json!(day(now)));
+                flag(&mut p.save, "chienBangUsed", json!(used));
+                flag(&mut p.save, "chienBangBought", json!(bought + 1));
+                json!({"ok":true,"gia":price})
+            })
         }
         "chienbang.danh" => {
             if reg.completions.iter().any(|c| c.encounter.player == id) {
@@ -478,20 +476,50 @@ pub async fn handle(
                 seen: false,
             };
             reg.matches.insert(match_id.clone(), m.clone());
-            if let Err(error) = reg.persist(state) {
-                *reg = before;
-                return fail(&format!("Không lưu được trận Chiến Bảng: {error}"));
-            }
             let mut r = room.write().await;
             let Some(p) = r.players.get_mut(id) else {
-                reg.matches.remove(&match_id);
-                let _ = reg.persist(state);
+                *reg = before;
                 return fail("Nhân vật đã rời phòng.");
             };
-            flag(&mut p.save, "chienBangDay", json!(day(now)));
-            flag(&mut p.save, "chienBangUsed", json!(used + 1));
-            flag(&mut p.save, "chienBangBought", json!(bought));
-            p.save[SAVE] = json!({"match":match_id,"opponent":m.copy,"starts":i64::MAX,"ends":i64::MAX,"khu":khu});
+            let document = match serde_json::to_value(&*reg) {
+                Ok(document) => document,
+                Err(error) => {
+                    *reg = before;
+                    return fail(&format!("Không chuẩn bị được trận Chiến Bảng: {error}"));
+                }
+            };
+            let admitted = state.transact_player_document_state(p, "ladder", &document, |p| {
+                // Other room commands may have changed the player while the
+                // durable encounter intent was being recorded.
+                let (current_used, current_bought) = turns(p, now);
+                if p.downed || p.hp <= 0.0 || active(p)
+                    || crate::systems::tournament::active(p)
+                    || super::has_convoy(p)
+                    || crate::systems::social_activities::activity_active(p)
+                    || branch(&p.save) != own
+                    || current_used >= 10 + current_bought
+                {
+                    return (fail("Nhân vật không còn đủ điều kiện khiêu chiến."), false);
+                }
+                flag(&mut p.save, "chienBangDay", json!(day(now)));
+                flag(&mut p.save, "chienBangUsed", json!(current_used + 1));
+                flag(&mut p.save, "chienBangBought", json!(current_bought));
+                p.save[SAVE] = json!({"match":match_id,"opponent":m.copy,"starts":i64::MAX,"ends":i64::MAX,"khu":khu});
+                (json!({"ok":true}), true)
+            });
+            let applied = admitted.as_ref().is_err_and(|error| error.published);
+            if !admitted.as_ref().is_ok_and(|reply| reply["ok"] == true) {
+                if !applied {
+                    *reg = before;
+                }
+                return match admitted {
+                    Ok(reply) => reply,
+                    Err(error) => {
+                        json!({"ok":false,"applied":error.published,"pending":error.published,
+                        "why":"Chưa đồng bộ được lượt Chiến Bảng. Hãy đồng bộ lại trạng thái."})
+                    }
+                };
+            }
             push_player_state(p, cmd, None);
             let (x, y) = arena_spawn(state);
             json!({"ok":true,"_serverWarp":{"map":"chien_bang_dai","khu":khu,"tx":(x-96.0-16.0)/32.0,"ty":(y-16.0)/32.0}})
@@ -510,6 +538,21 @@ mod tests {
             .unwrap()
             .timestamp_millis()
     }
+
+    #[tokio::test]
+    async fn postgres_persistence_does_not_fall_back_to_legacy_json() {
+        let mut state = test_support::state();
+        std::sync::Arc::get_mut(&mut state).unwrap().db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://test:test@127.0.0.1:1/test")
+                .unwrap(),
+        );
+
+        let error = LadderRegistry::default().persist(&state).unwrap_err();
+        assert!(error.to_string().contains("document writer is unavailable"));
+        assert!(state.runtime_document("ladder").is_none());
+    }
+
     async fn ready(state: &Arc<AppState>) -> Arc<RwLock<MapRoom>> {
         let room = state.get_or_create_room("tan_vien", 1);
         let mut p = test_support::player(state);
@@ -521,6 +564,7 @@ mod tests {
         p.save["stage"] = json!(19);
         p.save["seedQuest"] =
             json!({"active":true,"task":"chien_bang","round":0,"daily":{},"collected":{}});
+        save_account(state, &p);
         let mut r = room.write().await;
         r.enemies.clear();
         r.players.insert(p.id.clone(), p);
@@ -677,7 +721,7 @@ mod tests {
         let at = now();
         {
             let mut reg = state.ladder.lock().await;
-            reg.ensure(at);
+            reg.ensure(&state, at);
             reg.boards.get_mut("tan").unwrap().seats.truncate(20);
         }
         let (arena, m) = start(&state, &home, 16, at).await;
@@ -751,7 +795,7 @@ mod tests {
             arena.read().await.players["test-player"].save["stones"],
             1060
         );
-        let restored = LadderRegistry::load(&state.data_dir).unwrap();
+        let restored = LadderRegistry::load(&state).unwrap();
         assert!(restored.matches.is_empty());
         assert!(restored.rewards.is_empty());
     }
@@ -917,6 +961,149 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn purchase_is_durable_rolls_back_failed_writes_and_replays_once_after_restart() {
+        let mut state = test_support::state();
+        Arc::get_mut(&mut state).unwrap().world_data["ChienBang"]["GIA_MUA"] = json!([23, 37]);
+        let room = ready(&state).await;
+        let at = now();
+        assert_eq!(
+            handle(
+                &state,
+                &room,
+                "test-player",
+                "chienbang.xem",
+                &json!({}),
+                at
+            )
+            .await["ok"],
+            true
+        );
+        state
+            .active_sessions
+            .insert("test-player".into(), "purchase-session".into());
+        let payload = json!({"rid":1,"gia":0});
+        let before = room.read().await.players["test-player"].save.clone();
+        test_support::fail_writes(&state, true);
+        let failed = handle(&state, &room, "test-player", "chienbang.mua", &payload, at).await;
+        assert_eq!(failed["ok"], false);
+        assert_eq!(room.read().await.players["test-player"].save, before);
+        test_support::fail_writes(&state, false);
+
+        let first = handle(&state, &room, "test-player", "chienbang.mua", &payload, at).await;
+        assert_eq!(first["ok"], true, "{first}");
+        let stored = state.accounts.get("test-player").unwrap().save.clone();
+        assert_eq!(stored["stones"], 977);
+        assert_eq!(stored["flags"]["chienBangBought"], 1);
+        let mut player = room.read().await.players["test-player"].clone();
+        let restarted = test_support::restart(&state);
+        restarted
+            .active_sessions
+            .insert("test-player".into(), "purchase-session".into());
+        player.save = restarted.accounts.get("test-player").unwrap().save.clone();
+        let new_room = restarted.get_or_create_room(&player.map_id, player.khu);
+        new_room
+            .write()
+            .await
+            .players
+            .insert(player.id.clone(), player);
+        assert_eq!(
+            handle(
+                &restarted,
+                &new_room,
+                "test-player",
+                "chienbang.mua",
+                &payload,
+                at
+            )
+            .await,
+            first
+        );
+        assert_eq!(
+            new_room.read().await.players["test-player"].save["stones"],
+            977
+        );
+        assert_eq!(
+            new_room.read().await.players["test-player"].save["flags"]["chienBangBought"],
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_player_commit_preserves_challenge_turn_and_pending_rewards() {
+        let state = test_support::state();
+        let home = ready(&state).await;
+        let at = now();
+        assert_eq!(
+            handle(
+                &state,
+                &home,
+                "test-player",
+                "chienbang.xem",
+                &json!({}),
+                at
+            )
+            .await["ok"],
+            true
+        );
+        let before = home.read().await.players["test-player"].save.clone();
+        test_support::fail_writes(&state, true);
+        let rejected = handle(
+            &state,
+            &home,
+            "test-player",
+            "chienbang.danh",
+            &json!({"hang":50}),
+            at,
+        )
+        .await;
+        assert_eq!(rejected["ok"], false);
+        assert_eq!(rejected["applied"], false);
+        assert_eq!(home.read().await.players["test-player"].save, before);
+        assert!(state.ladder.lock().await.matches.is_empty());
+        assert!(LadderRegistry::load(&state).unwrap().matches.is_empty());
+
+        {
+            let mut reg = state.ladder.lock().await;
+            reg.rewards.push(Reward {
+                receipt: "durable-reward-check".into(),
+                player: "test-player".into(),
+                items: vec![
+                    json!({"id":"linh_thach","n":77}),
+                    json!({"id":"phu_hoa","n":1}),
+                ],
+                title: None,
+                until: 0,
+                win: false,
+                rank: 1,
+            });
+            reg.persist(&state).unwrap();
+        }
+        tick(&state, at).await;
+        assert_eq!(home.read().await.players["test-player"].save, before);
+        assert_eq!(
+            state.accounts.get("test-player").unwrap().save["stones"],
+            1000
+        );
+        assert_eq!(LadderRegistry::load(&state).unwrap().rewards.len(), 1);
+        test_support::fail_writes(&state, false);
+        tick(&state, at + 1).await;
+        assert_eq!(
+            home.read().await.players["test-player"].save["stones"],
+            1077
+        );
+        assert_eq!(
+            state.accounts.get("test-player").unwrap().save["bag"]["phu_hoa"],
+            1
+        );
+        assert!(LadderRegistry::load(&state).unwrap().rewards.is_empty());
+        tick(&state, at + 2).await;
+        assert_eq!(
+            home.read().await.players["test-player"].save["stones"],
+            1077
+        );
+    }
+
+    #[tokio::test]
     async fn daily_settlement_is_once_human_only_durable_and_titles_expire() {
         let state = test_support::state();
         let home = ready(&state).await;
@@ -924,7 +1111,7 @@ mod tests {
         let p = home.read().await.players["test-player"].clone();
         {
             let mut reg = state.ladder.lock().await;
-            reg.ensure(at);
+            reg.ensure(&state, at);
             reg.boards.get_mut("tan").unwrap().seats[0] = seat(&p);
         }
         let close = next_close(at);
@@ -946,7 +1133,7 @@ mod tests {
             1
         );
         drop(room);
-        let reg = LadderRegistry::load(&state.data_dir).unwrap();
+        let reg = LadderRegistry::load(&state).unwrap();
         assert_eq!(reg.day, Some(day(close)));
         assert!(reg.rewards.is_empty());
         assert_eq!(reg.boards["tan"].history.len(), 1);
@@ -985,7 +1172,7 @@ mod tests {
                 p.save["bag"][key] = json!(1);
             }
             let mut reg = state.ladder.lock().await;
-            reg.ensure(at);
+            reg.ensure(&state, at);
             reg.boards.get_mut("tan").unwrap().seats[0] = seat(p);
             reg.rewards.push(Reward {
                 receipt: "bag-capacity".into(),
@@ -1021,7 +1208,7 @@ mod tests {
         .await;
         assert_eq!(
             seats_rank(
-                &LadderRegistry::load(&state.data_dir).unwrap().boards["tan"],
+                &LadderRegistry::load(&state).unwrap().boards["tan"],
                 "test-player"
             ),
             0
@@ -1041,7 +1228,7 @@ mod tests {
         let state = test_support::state();
         let home = ready(&state).await;
         let at = now();
-        std::fs::create_dir(state.data_dir.join("chien_bang.json")).unwrap();
+        crate::state::test_support::fail_document(&state, "ladder", true);
         assert_eq!(
             handle(
                 &state,
@@ -1056,20 +1243,15 @@ mod tests {
         );
         assert!(state.ladder.lock().await.matches.is_empty());
         assert!(home.read().await.players["test-player"].save["flags"]["chienBangUsed"].is_null());
-        std::fs::remove_dir(state.data_dir.join("chien_bang.json")).unwrap();
+        crate::state::test_support::fail_document(&state, "ladder", false);
         let (arena, m) = start(&state, &home, 50, at).await;
         arena.write().await.players.get_mut(&m.copy).unwrap().hp = 0.0;
-        // Move the valid registry aside recoverably and make the destination unwritable as a file.
-        std::fs::rename(
-            state.data_dir.join("chien_bang.json"),
-            state.data_dir.join("chien_bang.test-backup.json"),
-        )
-        .unwrap();
-        std::fs::create_dir(state.data_dir.join("chien_bang.json")).unwrap();
+        // Keep the committed registry intact while simulating the next SQL write failing.
+        crate::state::test_support::fail_document(&state, "ladder", true);
         tick(&state, m.starts).await;
         assert!(state.ladder.lock().await.matches.contains_key(&m.id));
         assert!(active(&arena.read().await.players["test-player"]));
-        std::fs::remove_dir(state.data_dir.join("chien_bang.json")).unwrap();
+        crate::state::test_support::fail_document(&state, "ladder", false);
         tick(&state, m.starts + 1).await;
         assert!(!active(&arena.read().await.players["test-player"]));
         assert_eq!(
@@ -1087,12 +1269,12 @@ mod tests {
         let at = now();
         {
             let mut reg = state.ladder.lock().await;
-            reg.ensure(at);
+            reg.ensure(&state, at);
             reg.boards.get_mut("tan").unwrap().seats[0] = seat(&p);
         }
         let close = next_close(at);
         tick(&state, close).await;
-        let pending = LadderRegistry::load(&state.data_dir).unwrap();
+        let pending = LadderRegistry::load(&state).unwrap();
         assert_eq!(pending.rewards.len(), 1);
         assert_eq!(state.accounts.get(&p.id).unwrap().save["stones"], 1000);
         *state.ladder.lock().await = pending.clone();
@@ -1125,10 +1307,7 @@ mod tests {
                 .len(),
             1
         );
-        assert!(LadderRegistry::load(&state.data_dir)
-            .unwrap()
-            .rewards
-            .is_empty());
+        assert!(LadderRegistry::load(&state).unwrap().rewards.is_empty());
     }
 
     #[tokio::test]
@@ -1145,7 +1324,7 @@ mod tests {
         assert_eq!(a.save["flags"]["tan_tu_chien_bang_xong"], true);
         assert_eq!(a.save["flags"]["chienBangKetQua"]["thang"], false);
         assert_eq!(a.map_id, "tan_vien");
-        let reg = LadderRegistry::load(&state.data_dir).unwrap();
+        let reg = LadderRegistry::load(&state).unwrap();
         assert!(reg.matches.is_empty());
         assert!(reg.completions.is_empty());
         assert!(reg.rewards.is_empty());
@@ -1154,10 +1333,7 @@ mod tests {
         assert_eq!(warp["map"], "tan_vien");
         assert!(ack_warp(&state, "test-player", &warp).await);
         assert!(pending_warp(&state, "test-player").await.is_none());
-        assert!(LadderRegistry::load(&state.data_dir)
-            .unwrap()
-            .warps
-            .is_empty());
+        assert!(LadderRegistry::load(&state).unwrap().warps.is_empty());
     }
 
     #[tokio::test]
@@ -1178,24 +1354,24 @@ mod tests {
             rank: 1,
         });
         arena.write().await.players.get_mut(&m.copy).unwrap().hp = 0.0;
-        let path = state.data_dir.join("accounts.json");
-        let backup = state.data_dir.join("accounts.test-backup.json");
-        std::fs::rename(&path, &backup).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         tick(&state, m.starts).await;
-        let pending = LadderRegistry::load(&state.data_dir).unwrap();
+        let pending = LadderRegistry::load(&state).unwrap();
         assert_eq!(pending.completions.len(), 1);
         assert_eq!(pending.rewards.len(), 2);
         assert_eq!(
             arena.read().await.players["test-player"].save["stones"],
-            1087 // 77 fixture entitlement + 10 public seed-quest completion.
+            1000
+        );
+        assert!(active(&arena.read().await.players["test-player"]));
+        assert!(
+            arena.read().await.players["test-player"].save["flags"]["chienBangKetQua"].is_null()
         );
         assert!(pending_warp(&state, "test-player").await.is_none());
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::rename(&backup, &path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         // Reload both durable stores, discarding the uncommitted account mutations.
         let saved: Vec<crate::state::AccountRecord> =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            crate::state::test_support::saved_accounts(&state);
         let saved = saved
             .into_iter()
             .find(|a| a.user_id == "test-player")
@@ -1223,7 +1399,7 @@ mod tests {
                 .len(),
             2
         );
-        let reg = LadderRegistry::load(&state.data_dir).unwrap();
+        let reg = LadderRegistry::load(&state).unwrap();
         assert!(reg.completions.is_empty());
         assert!(reg.rewards.is_empty());
         assert_eq!(
@@ -1250,29 +1426,22 @@ mod tests {
             pending_warp(&state, "test-player").await,
             Some(warp.clone())
         );
-        *state.ladder.lock().await = LadderRegistry::load(&state.data_dir).unwrap();
+        *state.ladder.lock().await = LadderRegistry::load(&state).unwrap();
         assert_eq!(
             pending_warp(&state, "test-player").await,
             Some(warp.clone())
         );
         assert!(!ack_warp(&state, "test-player", &json!({"map":"wrong"})).await);
-        let path = state.data_dir.join("chien_bang.json");
-        let backup = state.data_dir.join("chien_bang.warp-backup.json");
-        std::fs::rename(&path, &backup).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "ladder", true);
         assert!(!ack_warp(&state, "test-player", &warp).await);
         assert_eq!(
             pending_warp(&state, "test-player").await,
             Some(warp.clone())
         );
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::rename(&backup, &path).unwrap();
+        crate::state::test_support::fail_document(&state, "ladder", false);
         assert!(ack_warp(&state, "test-player", &warp).await);
         assert!(pending_warp(&state, "test-player").await.is_none());
-        assert!(LadderRegistry::load(&state.data_dir)
-            .unwrap()
-            .warps
-            .is_empty());
+        assert!(LadderRegistry::load(&state).unwrap().warps.is_empty());
     }
 }
 
@@ -1462,7 +1631,6 @@ fn apply_reward(state: &AppState, p: &mut OnlinePlayer, reward: &Reward, now: i6
     let mut receipts = receipt.as_array().cloned().unwrap_or_default();
     receipts.push(json!(reward.receipt));
     flag(&mut p.save, "chienBangReceipts", json!(receipts));
-    push_player_state(p, "chienbang.thuong", None);
     true
 }
 
@@ -1489,7 +1657,7 @@ fn can_add(state: &AppState, save: &Value, id: &str, n: u32) -> bool {
 
 pub async fn tick(state: &Arc<AppState>, now: i64) {
     let mut reg = state.ladder.lock().await;
-    reg.ensure(now);
+    reg.ensure(&state, now);
     let before = reg.clone();
     let rooms: Vec<_> = state.rooms.iter().map(|r| r.value().clone()).collect();
     for arc in &rooms {
@@ -1683,56 +1851,75 @@ pub async fn tick(state: &Arc<AppState>, now: i64) {
     for completion in &completions {
         let m = &completion.encounter;
         let won = completion.won;
+        let mut online = false;
+        let mut completed = false;
         for arc in &rooms {
             let mut room = arc.write().await;
-            if room.players.remove(&m.copy).is_some() {
+            if let Some(p) = room.players.get_mut(&m.player) {
+                online = true;
+                let committed = state.transact_player_state(p, |p| {
+                    if p.save[SAVE]["match"] != m.id {
+                        return (json!({"ok":true,"changed":false}), false);
+                    }
+                    if p.save["stage"].as_u64() == Some(19) {
+                        flag(&mut p.save, "tan_tu_chien_bang_xong", json!(true));
+                    }
+                    flag(&mut p.save, "chienBangKetQua", json!({"thang":won,"luc":completion.at,"hang":m.rank,"doiThu":m.defender.name}));
+                    p.save.as_object_mut().map(|s| s.remove(SAVE));
+                    p.downed = false;
+                    p.downed_until_ms = 0;
+                    p.hp = p.hp.max(p.hp_max * 0.35);
+                    (json!({"ok":true,"changed":true}), true)
+                });
+                match committed {
+                    Ok(reply) => {
+                        completed = true;
+                        if reply["changed"] == true {
+                            send_to_player(
+                                p,
+                                &json!({"op":"toast","text":format!("Chiến Bảng: {} trước {}",if won{"thắng"}else{"thua"},m.defender.name)}),
+                            );
+                            push_player_state(p, "chienbang.ket", None);
+                        }
+                    }
+                    Err(error) => tracing::error!(%error,"Cannot commit Chiến Bảng result receipt"),
+                }
+            }
+            if completed && room.players.remove(&m.copy).is_some() {
                 broadcast_room(&room, &json!({"op":"leave","id":m.copy}));
             }
-            if let Some(p) = room
-                .players
-                .get_mut(&m.player)
-                .filter(|p| p.save[SAVE]["match"] == m.id)
-            {
-                if p.save["stage"].as_u64() == Some(19) {
-                    flag(&mut p.save, "tan_tu_chien_bang_xong", json!(true));
-                }
-                flag(
-                    &mut p.save,
-                    "chienBangKetQua",
-                    json!({"thang":won,"luc":completion.at,"hang":m.rank,"doiThu":m.defender.name}),
-                );
-                p.save.as_object_mut().map(|s| s.remove(SAVE));
-                p.downed = false;
-                p.downed_until_ms = 0;
-                p.hp = p.hp.max(p.hp_max * 0.35);
-                send_to_player(
-                    p,
-                    &json!({"op":"toast","text":format!("Chiến Bảng: {} trước {}",if won{"thắng"}else{"thua"},m.defender.name)}),
-                );
-                push_player_state(p, "chienbang.ket", None);
-                if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-                    account.save = p.persisted_save();
+        }
+        if !online {
+            if !state.accounts.contains_key(&m.player) {
+                completed = true;
+            } else {
+                let result = state.update_account_durable(&m.player, |account| {
+                    // Replaying an old durable completion must never erase a
+                    // later match or move its account to an older return map.
+                    if account.save[SAVE]["match"] != m.id {
+                        return Ok(());
+                    }
+                    account.save.as_object_mut().map(|save| save.remove(SAVE));
+                    if account.save["stage"].as_u64() == Some(19) {
+                        flag(&mut account.save, "tan_tu_chien_bang_xong", json!(true));
+                    }
+                    flag(&mut account.save, "chienBangKetQua", json!({"thang":won,"luc":completion.at,"hang":m.rank,"doiThu":m.defender.name}));
+                    account.map_id = m.home["map"].as_str().unwrap_or("tan_vien").into();
+                    account.khu = m.home["khu"].as_u64().unwrap_or(1) as u32;
+                    account.x = number(&m.home, "tx") * 32.0 + 16.0;
+                    account.y = number(&m.home, "ty") * 32.0 + 16.0;
+                    Ok(())
+                });
+                match result {
+                    Ok(()) => completed = true,
+                    Err(error) => {
+                        tracing::error!(?error, "Cannot commit offline Chiến Bảng result")
+                    }
                 }
             }
         }
-        if let Some(mut account) = state.accounts.get_mut(&m.player) {
-            account.save.as_object_mut().map(|save| save.remove(SAVE));
-            if account.save["stage"].as_u64() == Some(19) {
-                flag(&mut account.save, "tan_tu_chien_bang_xong", json!(true));
-            }
-            flag(
-                &mut account.save,
-                "chienBangKetQua",
-                json!({"thang":won,"luc":completion.at,"hang":m.rank,"doiThu":m.defender.name}),
-            );
-            account.map_id = m.home["map"].as_str().unwrap_or("tan_vien").into();
-            account.khu = m.home["khu"].as_u64().unwrap_or(1) as u32;
-            account.x = number(&m.home, "tx") * 32.0 + 16.0;
-            account.y = number(&m.home, "ty") * 32.0 + 16.0;
-        }
-        match state.try_save_accounts() {
-            Ok(()) => reg.completions.retain(|c| c.encounter.id != m.id),
-            Err(error) => tracing::error!(%error,"Cannot persist Chiến Bảng result receipt"),
+        if completed {
+            reg.completions.retain(|c| c.encounter.id != m.id);
         }
     }
     let rewards = reg.rewards.clone();
@@ -1741,23 +1928,29 @@ pub async fn tick(state: &Arc<AppState>, now: i64) {
         for arc in &rooms {
             let mut r = arc.write().await;
             if let Some(p) = r.players.get_mut(&reward.player) {
-                let already = p.save["flags"]["chienBangReceipts"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(&reward.receipt)));
-                delivered = already || apply_reward(state, p, &reward, now);
-                if delivered {
-                    if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-                        account.save = p.persisted_save();
+                let applied = state.transact_player_state(p, |p| {
+                    let already = p.save["flags"]["chienBangReceipts"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(&reward.receipt)));
+                    if already {
+                        return (json!({"ok":true}), false);
                     }
+                    let changed = apply_reward(state, p, reward, now);
+                    (json!({"ok":changed}), changed)
+                });
+                match applied {
+                    Ok(reply) if reply["ok"] == true => {
+                        delivered = true;
+                        push_player_state(p, "chienbang.thuong", None);
+                    }
+                    Err(error) => tracing::error!(%error,"Cannot commit Chiến Bảng reward receipt"),
+                    _ => {}
                 }
                 break;
             }
         }
         if delivered {
-            match state.try_save_accounts() {
-                Ok(()) => reg.rewards.retain(|r| r.receipt != reward.receipt),
-                Err(error) => tracing::error!(%error,"Cannot persist Chiến Bảng reward receipt"),
-            }
+            reg.rewards.retain(|r| r.receipt != reward.receipt);
         }
     }
     if !rewards.is_empty() || !completions.is_empty() {

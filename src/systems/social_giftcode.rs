@@ -19,17 +19,12 @@ pub(super) fn redeem(state: &AppState, player: &mut OnlinePlayer, payload: &Valu
         .unwrap_or("")
         .trim()
         .to_ascii_uppercase();
-    let raw = match std::fs::read_to_string(state.data_dir.join("giftcodes.json")) {
-        Ok(raw) => raw,
-        Err(error) => {
-            tracing::error!(%error,"Cannot read giftcode catalogue");
-            return fail("Không thể đọc danh mục Gift Code. Vui lòng thử lại.");
-        }
-    };
-    let codes: Value = match serde_json::from_str(&raw) {
-        Ok(codes) => codes,
-        Err(_) => return fail("Danh mục Gift Code chưa hợp lệ."),
-    };
+    let codes = state
+        .runtime_document("giftcodes")
+        .unwrap_or_else(|| json!({}));
+    if !codes.is_object() {
+        return fail("Danh mục Gift Code chưa hợp lệ.");
+    }
     let Some(reward) = codes.get(&code).filter(|_| !code.starts_with('_')) else {
         return fail("Gift Code không tồn tại.");
     };
@@ -135,14 +130,14 @@ mod tests {
         player.save = account.save;
         let (tx, rx) = mpsc::unbounded_channel();
         player.tx = tx;
-        std::fs::write(
-            state.data_dir.join("giftcodes.json"),
-            json!({
-                "FIXTURE":{"stones":200,"exp":75,"items":{"tu_khi_dan":1_000_000}}
-            })
-            .to_string(),
-        )
-        .unwrap();
+        state
+            .save_runtime_document(
+                "giftcodes",
+                &json!({
+                    "FIXTURE":{"stones":200,"exp":75,"items":{"tu_khi_dan":1_000_000}}
+                }),
+            )
+            .unwrap();
         (state, player, rx)
     }
 
@@ -150,9 +145,7 @@ mod tests {
     fn giftcode_failure_rolls_back_then_retry_credits_exactly_once_and_survives_restart() {
         let (state, mut player, mut packets) = fixture();
         let before = player.save.clone();
-        let path = state.data_dir.join("accounts.json");
-        std::fs::remove_file(&path).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         let failed = redeem(&state, &mut player, &json!({"ma":"FIXTURE"}));
         assert_eq!(failed["ok"], false);
         assert_eq!(failed["applied"], false);
@@ -162,7 +155,7 @@ mod tests {
             packets.try_recv().is_err(),
             "No success state before commit"
         );
-        std::fs::remove_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(
             redeem(&state, &mut player, &json!({"ma":" fixture "}))["ok"],
             true
@@ -181,17 +174,7 @@ mod tests {
             false
         );
         assert_eq!(player.save, committed);
-        std::fs::write(
-            state.data_dir.join("game_data.json"),
-            include_str!("../../data/game_data.json"),
-        )
-        .unwrap();
-        std::fs::write(
-            state.data_dir.join("world_data.json"),
-            include_str!("../../data/world_data.json"),
-        )
-        .unwrap();
-        let restarted = AppState::new(state.base_dir.clone(), None).unwrap();
+        let restarted = crate::state::test_support::restart(&state);
         let saved = restarted
             .accounts
             .get(&player.user_id)
@@ -219,11 +202,9 @@ mod tests {
             json!({"items":{"missing_item":1}}),
             json!({"stones":"20"}),
         ] {
-            std::fs::write(
-                state.data_dir.join("giftcodes.json"),
-                json!({"FIXTURE":reward}).to_string(),
-            )
-            .unwrap();
+            state
+                .save_runtime_document("giftcodes", &json!({"FIXTURE":reward}))
+                .unwrap();
             let before = player.save.clone();
             assert_eq!(
                 redeem(&state, &mut player, &json!({"ma":"FIXTURE"}))["ok"],
@@ -231,11 +212,9 @@ mod tests {
             );
             assert_eq!(player.save, before);
         }
-        std::fs::write(
-            state.data_dir.join("giftcodes.json"),
-            json!({"FIXTURE":{"stones":1}}).to_string(),
-        )
-        .unwrap();
+        state
+            .save_runtime_document("giftcodes", &json!({"FIXTURE":{"stones":1}}))
+            .unwrap();
         player.save["stones"] = json!(i64::MAX);
         let before = player.save.clone();
         assert_eq!(

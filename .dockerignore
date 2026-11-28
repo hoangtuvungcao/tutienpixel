@@ -19,9 +19,5 @@ node_modules
 *.log
 *.tmp
 
-# The server image needs checked-in game catalogs and safe defaults only.
+# Data is embedded from this repository's database.sql.
 data/*
-!data/game_data.json
-!data/world_data.json
-!data/server_config.json
-!data/giftcodes.json

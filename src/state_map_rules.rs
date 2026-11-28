@@ -108,7 +108,9 @@ mod tests {
     use super::*;
     #[test]
     fn layouts_match_captured_public_function_and_vietnam_midnight() {
-        let data: Value = serde_json::from_str(include_str!("../data/world_data.json")).unwrap();
+        let data: Value =
+            serde_json::from_str(crate::database::seed_document_text("world_data").unwrap())
+                .unwrap();
         // Golden output evaluated from the SHA256-verified captured public function.
         let day = Utc
             .with_ymd_and_hms(2026, 11, 27, 12, 0, 0)

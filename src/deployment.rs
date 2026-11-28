@@ -2,8 +2,7 @@ use anyhow::{bail, ensure, Context, Result};
 use axum::http::HeaderValue;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
-/// Fail closed for deploys that explicitly identify as production. Local and
-/// test runs retain the existing JSON-backed development mode.
+/// Validate the credentials and explicit origins used for public deployments.
 pub fn validate(
     app_env: Option<&str>,
     database_url: Option<&str>,
@@ -13,13 +12,19 @@ pub fn validate(
     match app_env.unwrap_or("development") {
         "development" | "test" => Ok(()),
         "staging" | "production" => {
+            let database_url = database_url
+                .filter(|value| !value.trim().is_empty())
+                .context("APP_ENV=production requires DATABASE_URL pointing to PostgreSQL")?;
+            let database = reqwest::Url::parse(database_url)
+                .context("DATABASE_URL must be a valid PostgreSQL URL")?;
             ensure!(
-                database_url.is_some_and(|value| !value.trim().is_empty()),
-                "APP_ENV=production requires DATABASE_URL; JSON storage is development-only"
+                matches!(database.scheme(), "postgres" | "postgresql")
+                    && database.host_str().is_some(),
+                "DATABASE_URL must be a valid PostgreSQL URL"
             );
             ensure!(
-                admin_token.is_some_and(|value| value.len() >= 32),
-                "APP_ENV=production requires ADMIN_TOKEN of at least 32 bytes"
+                admin_token.is_some_and(|value| value.trim().len() >= 32),
+                "APP_ENV=production requires ADMIN_TOKEN of at least 32 non-whitespace bytes"
             );
             let origins = parse_production_origins(cors_allowed_origins)?;
             ensure!(
@@ -115,6 +120,30 @@ mod tests {
             Some("https://game.example")
         )
         .is_ok());
+        for database in [
+            "sqlite://local",
+            "https://db.example/game",
+            "postgres:",
+            "postgresql://",
+        ] {
+            assert!(
+                validate(
+                    Some("production"),
+                    Some(database),
+                    Some(&secret),
+                    Some("https://game.example")
+                )
+                .is_err(),
+                "{database}"
+            );
+        }
+        assert!(validate(
+            Some("production"),
+            Some("postgres://db"),
+            Some(&" ".repeat(32)),
+            Some("https://game.example")
+        )
+        .is_err());
     }
 
     #[test]

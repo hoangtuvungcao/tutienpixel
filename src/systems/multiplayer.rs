@@ -551,19 +551,35 @@ pub fn handle_dosat(state: &AppState, room: &mut MapRoom, id: &str) {
     }
     let p = room.players.get_mut(id).unwrap();
     let seconds = config["DURATION"].as_i64().unwrap_or(180).max(0);
-    add_stones(&mut p.save, -price);
-    p.do_sat = true;
-    p.do_sat_until_ms = now.saturating_add(seconds.saturating_mul(1000));
+    if let Err(error) = state.transact_player_state(p, |p| {
+        add_stones(&mut p.save, -price);
+        p.do_sat = true;
+        p.do_sat_until_ms = now.saturating_add(seconds.saturating_mul(1000));
+        (json!({"ok":true}), true)
+    }) {
+        tracing::error!(%error, player_id=id, published=error.published,
+            "Cannot commit Do Sat activation");
+        send_to_player(
+            p,
+            &json!({"op":"dosat","act":"deny",
+            "applied":error.published,"pending":error.published,
+            "why":if error.published {
+                "Đồ Sát đã ghi nhận; đang đồng bộ lưu trữ. Hãy đồng bộ lại trạng thái."
+            } else {
+                "Chưa lưu được thao tác Đồ Sát; Linh Thạch chưa bị trừ. Hãy thử lại."
+            }}),
+        );
+        if error.published {
+            push_player_state(p, "dosat.persistencePending", None);
+            broadcast_room(room, &json!({"op":"dosat","act":"flag","id":id,"on":true}));
+        }
+        return;
+    }
     send_to_player(
         p,
         &json!({"op":"dosat","act":"start","until":p.do_sat_until_ms,"remain":seconds,"gia":price}),
     );
     push_player_state(p, "dosat", None);
-    if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-        account.save = p.persisted_save();
-        drop(account);
-        state.save_accounts();
-    }
     broadcast_room(room, &json!({"op":"dosat","act":"flag","id":id,"on":true}));
 }
 
@@ -759,6 +775,96 @@ mod tests {
         state::{test_support, SectRecord},
     };
 
+    #[tokio::test]
+    async fn dosat_sql_failure_never_charges_or_broadcasts_and_success_survives_restart() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("durable-dosat", &ServerConfig::default());
+        let mut player = test_support::player(&state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id;
+        player.save["realm"] = json!("luyen_khi_1");
+        player.save["stones"] = json!(5000);
+        let id = player.id.clone();
+        let (tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
+        player.tx = tx;
+        let before = player.clone();
+        let account_before = state.accounts.get(&id).unwrap().save.clone();
+        let mut observer = test_support::player(&state);
+        observer.id = "dosat-observer".into();
+        let (tx, mut broadcasts) = tokio::sync::mpsc::unbounded_channel();
+        observer.tx = tx;
+        let room = state.get_or_create_room("tan_vien", 1);
+        let mut room = room.write().await;
+        room.players.insert(observer.id.clone(), observer);
+        room.players.insert(id.clone(), player);
+
+        test_support::fail_writes(&state, true);
+        handle_dosat(&state, &mut room, &id);
+        let player = &room.players[&id];
+        assert_eq!(player.persisted_save(), before.persisted_save());
+        assert_eq!(player.appearance, before.appearance);
+        assert_eq!(player.state_q, before.state_q);
+        assert_eq!(state.accounts.get(&id).unwrap().save, account_before);
+        let denied: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(denied["act"], "deny");
+        assert_eq!(denied["applied"], false);
+        assert!(packets.try_recv().is_err());
+        assert!(broadcasts.try_recv().is_err());
+
+        test_support::fail_writes(&state, false);
+        handle_dosat(&state, &mut room, &id);
+        let player = &room.players[&id];
+        let price = state.game_data["CONFIG"]["DO_SAT"]["LINH_THACH"]
+            .as_i64()
+            .unwrap();
+        assert_eq!(player.save["stones"], 5000 - price);
+        assert!(player.do_sat);
+        assert!(player.do_sat_until_ms > AppState::now_ms());
+        let start: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(start["act"], "start");
+        assert_eq!(start["gia"], price);
+        let saved: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(saved["op"], "state");
+        let flag: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(flag["act"], "flag");
+        assert_eq!(flag["on"], true);
+        let broadcast: Value = serde_json::from_str(&broadcasts.try_recv().unwrap()).unwrap();
+        assert_eq!(broadcast, flag);
+        assert!(packets.try_recv().is_err());
+        let restarted = test_support::restart(&state);
+        assert_eq!(
+            restarted.accounts.get(&id).unwrap().save,
+            player.persisted_save()
+        );
+
+        handle_dosat(&state, &mut room, &id);
+        assert_eq!(room.players[&id].save["stones"], 5000 - price);
+        let denied: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(denied["act"], "deny");
+        assert!(broadcasts.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn dosat_without_an_authenticated_account_never_activates_or_spends() {
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        player.save["realm"] = json!("luyen_khi_1");
+        player.save["stones"] = json!(5000);
+        let id = player.id.clone();
+        let (tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
+        player.tx = tx;
+        let before = player.persisted_save();
+        let room = state.get_or_create_room("tan_vien", 1);
+        let mut room = room.write().await;
+        room.players.insert(id.clone(), player);
+        handle_dosat(&state, &mut room, &id);
+        assert_eq!(room.players[&id].persisted_save(), before);
+        let denied: Value = serde_json::from_str(&packets.try_recv().unwrap()).unwrap();
+        assert_eq!(denied["act"], "deny");
+        assert_eq!(denied["applied"], false);
+        assert!(packets.try_recv().is_err());
+    }
+
     async fn setup() -> Arc<AppState> {
         let state = test_support::state();
         let room = state.get_or_create_room("tan_vien", 1);
@@ -933,10 +1039,8 @@ mod tests {
                 assert!(locked.players[id].save["flags"]["sect_nv"]["dang"]["co"].is_null());
             }
         }
-        let persisted: Vec<crate::state::AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let persisted: Vec<crate::state::AccountRecord> =
+            crate::state::test_support::saved_accounts(&state);
         let account = persisted.iter().find(|p| p.user_id == ids[0]).unwrap();
         assert_eq!(account.save["flags"]["sect_nv"]["dang"]["co"], 1);
         let mut player = room.write().await.players.remove(&ids[0]).unwrap();
@@ -985,12 +1089,11 @@ mod tests {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         room.write().await.players.get_mut(&ids[0]).unwrap().tx = tx;
         let before = room.read().await.players[&ids[0]].save.clone();
-        let path = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         assert_eq!(record_sect_huyet_entry(&state, &room, &ids[0]).await, 0);
         assert_eq!(room.read().await.players[&ids[0]].save, before);
         assert!(rx.try_recv().is_err());
-        std::fs::remove_dir(path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(record_sect_huyet_entry(&state, &room, &ids[0]).await, 3);
         let raw = rx.try_recv().unwrap();
         let packet: Value = serde_json::from_str(&raw).unwrap();

@@ -21,17 +21,17 @@ if [ -z "\${TUTIEN_SERVER_URL:-}" ] && [ -x "\$SERVER_BIN" ]; then
     echo "Local server startup requires curl. Install curl or set TUTIEN_SERVER_URL to an already running server." >&2
     exit 1
   fi
-  if ! curl -fsS --max-time 2 "http://127.0.0.1:3001/health" >/dev/null 2>&1; then
+  if ! curl -fsS --max-time 2 "http://127.0.0.1:3001/ready" >/dev/null 2>&1; then
     GAME_BASE_DIR="$(cd "\${SCRIPT_DIR}/.." && pwd)" "\$SERVER_BIN" &
     SERVER_PID=$!
     READY=0
     for ((ATTEMPT=0; ATTEMPT<30; ATTEMPT++)); do
-      if curl -fsS --max-time 2 "http://127.0.0.1:3001/health" >/dev/null 2>&1; then
+      if curl -fsS --max-time 2 "http://127.0.0.1:3001/ready" >/dev/null 2>&1; then
         READY=1
         break
       fi
       if ! kill -0 "\$SERVER_PID" 2>/dev/null; then
-        echo "Game server exited before becoming ready. Check GAME_BASE_DIR/data and the server log." >&2
+        echo "Game server exited before becoming ready. Check DATABASE_URL and the server log." >&2
         exit 1
       fi
       sleep 1

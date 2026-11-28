@@ -15,10 +15,22 @@ try {
 // ============================================================================
 !function (n) {
     "use strict";
-    var e = n.Game = { scene: null, running: !1, time: 0, paused: !1, crashed: !1, dem: { raf: 0, ve: 0, msCn: 0, msVe: 0 } }, t = 0, i = null, r = 0, o = !1, a = n.Probe || { on: !1, KIND: {}, now: function () { return 0; }, time: function () { }, sample: function () { }, count: function () { }, warn: function () { } };
+    var e = n.Game = { scene: null, running: !1, time: 0, paused: !1, crashed: !1, dem: { raf: 0, ve: 0, msCn: 0, msVe: 0 } }, t = 0, i = null, r = 0, o = !1, sceneChange = 0, sceneTimer = null, a = n.Probe || { on: !1, KIND: {}, now: function () { return 0; }, time: function () { }, sample: function () { }, count: function () { }, warn: function () { } };
     function c(t, i) { e.scene && e.scene.exit && e.scene.exit(), n.Input.resetAll(), e.scene = t, t && t.enter && t.enter(i || {}); }
     function u() { !o && e.running && (o = !0, requestAnimationFrame(p)); }
-    e.init = function () { return i = document.getElementById("fade"), e; }, e.changeScene = function (n, e, t) { t ? c(n, e) : (i.classList.add("on"), setTimeout(function () { c(n, e), requestAnimationFrame(function () { requestAnimationFrame(function () { i.classList.remove("on"); }); }); }, 420)); }, e.start = function () { e.running || (e.running = !0, e.crashed = !1, r = 0, t = performance.now(), u()); };
+    e.init = function () { return i = document.getElementById("fade"), e; }, e.changeScene = function (n, e, t) {
+        var change = ++sceneChange;
+        sceneTimer !== null && (clearTimeout(sceneTimer), sceneTimer = null);
+        if (t) return i && i.classList.remove("on"), c(n, e);
+        i.classList.add("on");
+        sceneTimer = setTimeout(function () {
+            if (change !== sceneChange) return;
+            sceneTimer = null, c(n, e);
+            requestAnimationFrame(function () { requestAnimationFrame(function () {
+                change === sceneChange && i.classList.remove("on");
+            }); });
+        }, 420);
+    }, e.start = function () { e.running || (e.running = !0, e.crashed = !1, r = 0, t = performance.now(), u()); };
     var s = 20, l = 12, m = 8, d = 0, f = 0;
     function h(n, i, r) { if (n > 0 && n < s && "function" == typeof setTimeout && !o && e.running) {
         r && (f *= .9);
@@ -208,7 +220,14 @@ try {
     function l() { return n.CloudSave.pull().then(function (e) { if (e.error) throw new Error(e.error); n.CloudSave.start(); return enterSelected(e.found, !1); }); }
     function h(e) { if (!n.__daXemTienTruyen && n.ScenePrologue && "undefined" != typeof location && /(?:^|[?&])tientruyen=1(?:&|$)/.test(location.search || ""))
         return n.__daXemTienTruyen = !0, n.LoadingScreen.hide(), void n.Game.changeScene(n.ScenePrologue, { cfg: n.Utils.store.get(n.CONFIG.STORAGE_KEY, null) || n.DEFAULT_CHARACTER, onDone: function () { h(e); } }, !0); if (!e)
-        return n.LoadingScreen.hide(), n.Game.changeScene(n.SceneCharCreate, null, !0), void n.Assets.idle(function () { n.Assets.ensureMap(n.SceneWorld.startMapData()); }); var t = n.SceneWorld.startMapData(); n.LoadingScreen.show(); var i = n.LoadingScreen.phase("Đang tới " + (t.name || "thế giới") + "…", .45, 1); return n.Assets.ensureMap(t, i).then(function () { return n.SceneWorld.nuongNenDau(t); }).then(function () { n.LoadingScreen.hide(); return n.Game.changeScene(n.SceneWorld, null, !0); }); }
+        return n.LoadingScreen.hide(), n.Game.changeScene(n.SceneCharCreate, null, !0), void n.Assets.idle(function () { n.Assets.ensureMap(n.SceneWorld.startMapData()); }); var t = n.SceneWorld.startMapData(); n.LoadingScreen.show(); var i = n.LoadingScreen.phase("Đang tới " + (t.name || "thế giới") + "…", .45, 1); return n.Assets.ensureMap(t, i, !0).then(function () { return n.SceneWorld.nuongNenDau(t); }).then(function () {
+            // A reconnect can replace the queued server map while its images
+            // are loading. SceneWorld.enter reads that newest destination too.
+            var latest = n.SceneWorld.startMapData();
+            if (latest && latest.id !== t.id) return h(e);
+            n.LoadingScreen.hide();
+            return n.Game.changeScene(n.SceneWorld, null, !0);
+        }); }
     window.__PNTT_BROWSER_GUARDS__ || (window.__PNTT_BROWSER_GUARDS__ = !0, document.addEventListener("contextmenu", function (n) { (function (n) { if (!n)
         return !1; var e = String(n.tagName || "").toUpperCase(); return "INPUT" === e || "TEXTAREA" === e || "SELECT" === e || !0 === n.isContentEditable; })(n.target) || (n.preventDefault(), n.stopPropagation()); }, !0), document.addEventListener("keydown", function (n) { var e = String(n.key || "").toLowerCase(), t = n.ctrlKey || n.metaKey; ("F12" === n.code || t && n.shiftKey && -1 !== ["i", "j", "c", "k"].indexOf(e) || t && n.altKey && -1 !== ["i", "j", "c"].indexOf(e) || t && "u" === e) && (n.preventDefault(), n.stopPropagation(), n.stopImmediatePropagation()); }, !0)), n.bootEngine = e;
 }(__ns_);

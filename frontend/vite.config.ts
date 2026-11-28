@@ -17,7 +17,10 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, '../web'),
     emptyOutDir: false,
-    minify: false,
+    // Production output should not ship the readable development bundle.
+    // Keep filenames and asset layout stable so server/mobile packaging stays unchanged.
+    minify: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 20000,
     rollupOptions: {
       input: {

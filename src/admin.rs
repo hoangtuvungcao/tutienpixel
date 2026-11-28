@@ -1,10 +1,7 @@
 //! Administrative operations use the authoritative account and room state.
 //! Credentials are deliberately never serialized into an administrative response.
-use crate::state::{
-    all_realm_stats, atomic_write_json, build_cs_packet, AccountRecord, AppState, OnlinePlayer,
-};
+use crate::state::{all_realm_stats, build_cs_packet, AccountRecord, AppState, OnlinePlayer};
 use crate::systems::combat::{add_bag_item, push_player_state, remove_bag_item};
-use anyhow::Context;
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -15,7 +12,6 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path as FilePath;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -29,21 +25,17 @@ pub struct AdminStore {
 }
 
 impl AdminStore {
-    pub fn load(directory: &FilePath) -> anyhow::Result<Self> {
-        let path = directory.join("admin_state.json");
-        match std::fs::read_to_string(path) {
-            Ok(raw) => serde_json::from_str(&raw).context("Invalid admin_state.json"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(error).context("Cannot read admin_state.json"),
-        }
+    #[cfg(test)]
+    pub fn load(state: &AppState) -> anyhow::Result<Self> {
+        Ok(state
+            .runtime_document("admin_state")
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default())
     }
 
     fn save(&self, state: &AppState) -> anyhow::Result<()> {
-        atomic_write_json(
-            &state.data_dir.join("admin_state.json"),
-            &serde_json::to_string_pretty(self)?,
-        )?;
-        Ok(())
+        state.save_runtime_document("admin_state", &serde_json::to_value(self)?)
     }
 
     fn record(&mut self, action: &str, target: &str, reason: &str, details: Value) {
@@ -520,32 +512,34 @@ async fn change_character(
                 .insert(id.clone(), json!({"map":map,"tx":tx,"ty":ty,"khu":1}));
             queued = true;
         } else {
-            let before = player.clone();
-            if let Err(response) = apply_save_action(&mut player.save, &action) {
+            let mut rejection = None;
+            let committed = state.transact_player_state(player, |player| {
+                if let Err(response) = apply_save_action(&mut player.save, &action) {
+                    rejection = Some(response);
+                    return (json!({"ok":false}), false);
+                }
+                player.recompute_vitals(&state.game_data["ITEMS"]);
+                if matches!(action, CharacterAction::Heal) {
+                    player.hp = player.hp_max;
+                    player.mp = player.mp_max;
+                    player.sp = player.sp_max;
+                    player.bp = player.bp_max;
+                    player.downed = false;
+                    player.downed_until_ms = 0;
+                    player.revives_used = 0;
+                    player.invuln_until_ms = 0;
+                    player.skill_ready_at.clear();
+                    player.last_combat_ms = 0;
+                }
+                (json!({"ok":true}), true)
+            });
+            if let Some(response) = rejection {
                 return response;
             }
-            player.recompute_vitals(&state.game_data["ITEMS"]);
-            if matches!(action, CharacterAction::Heal) {
-                player.hp = player.hp_max;
-                player.mp = player.mp_max;
-                player.sp = player.sp_max;
-                player.bp = player.bp_max;
-                player.downed = false;
-                player.downed_until_ms = 0;
-                player.revives_used = 0;
-                player.invuln_until_ms = 0;
-                player.skill_ready_at.clear();
-                player.last_combat_ms = 0;
-            }
-            if let Some(mut account) = state.accounts.get_mut(&id) {
-                sync_account(&mut account, player);
-            }
-            if let Err(error) = state.try_save_accounts() {
-                *player = before;
-                if let Some(mut account) = state.accounts.get_mut(&id) {
-                    sync_account(&mut account, player);
+            if let Err(error) = committed {
+                if error.published {
+                    push_player_state(player, "admin", None);
                 }
-                let _ = state.try_save_accounts();
                 return storage_error(error);
             }
             push_player_state(player, "admin", None);
@@ -561,12 +555,11 @@ async fn change_character(
             Ok(reservation) => reservation,
             Err(response) => return response,
         };
-        {
-            let Some(mut account) = state.accounts.get_mut(&id) else {
-                return error(StatusCode::NOT_FOUND, "Không tìm thấy tài khoản.");
-            };
+        let mut rejection = None;
+        let committed = state.update_account_durable(&id, |account| {
             if let Err(response) = apply_save_action(&mut account.save, &action) {
-                return response;
+                rejection = Some(response);
+                return Err(crate::state::AccountCommitError::Stale);
             }
             if let CharacterAction::Teleport { map, tx, ty } = &action {
                 account.map_id = map.clone();
@@ -574,17 +567,13 @@ async fn change_character(
                 account.x = tx * 32.0 + 16.0;
                 account.y = ty * 32.0 + 16.0;
             }
+            Ok(())
+        });
+        if let Some(response) = rejection {
+            return response;
         }
-        if let Err(error) = state.try_save_accounts() {
-            if let Some(mut current) = state.accounts.get_mut(&id) {
-                current.save = account.save;
-                current.map_id = account.map_id;
-                current.khu = account.khu;
-                current.x = account.x;
-                current.y = account.y;
-            }
-            let _ = state.try_save_accounts();
-            return storage_error(error);
+        if let Err(error) = committed {
+            return storage_error(format!("{error:?}"));
         }
     }
     let action_name = body["action"].as_str().unwrap_or("character");
@@ -660,33 +649,22 @@ async fn moderate(
         }
     }
     if action == "kick" {
-        let (old_token, new_token) = {
-            let Some(mut account) = state.accounts.get_mut(&id) else {
-                return error(StatusCode::NOT_FOUND, "Không tìm thấy tài khoản.");
-            };
-            let old = account.token.clone();
+        if let Err(error) = state.update_account_durable(&id, |account| {
             account.token = format!("tok_{}", Uuid::new_v4().simple());
-            (old, account.token.clone())
-        };
-        state.token_index.remove(&old_token);
-        state.token_index.insert(new_token, id.clone());
-        if let Err(error) = state.try_save_accounts() {
-            return storage_error(error);
+            Ok(())
+        }) {
+            return storage_error(format!("{error:?}"));
         }
     }
     Json(json!({"ok":true,"mutedUntil":until})).into_response()
 }
 
 fn read_giftcodes(state: &AppState) -> anyhow::Result<Value> {
-    match std::fs::read_to_string(state.data_dir.join("giftcodes.json")) {
-        Ok(raw) => {
-            let value: Value = serde_json::from_str(&raw)?;
-            anyhow::ensure!(value.is_object(), "Giftcodes must be an object");
-            Ok(value)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
-        Err(error) => Err(error.into()),
-    }
+    let value = state
+        .runtime_document("giftcodes")
+        .unwrap_or_else(|| json!({}));
+    anyhow::ensure!(value.is_object(), "Giftcodes must be an object");
+    Ok(value)
 }
 
 async fn giftcodes(State(state): State<Arc<AppState>>) -> Response {
@@ -788,9 +766,8 @@ async fn save_giftcode(State(state): State<Arc<AppState>>, Json(body): Json<Valu
     };
     codes[&code] =
         json!({"stones":stones,"exp":exp,"items":items,"active":active,"expiresAt":expires});
-    if let Err(error) =
-        atomic_write_json(&state.data_dir.join("giftcodes.json"), &codes.to_string())
-    {
+    let save_result = state.save_runtime_document("giftcodes", &codes);
+    if let Err(error) = save_result {
         return storage_error(error);
     }
     admin.record(
@@ -819,9 +796,8 @@ async fn delete_giftcode(Path(raw): Path<String>, State(state): State<Arc<AppSta
     {
         return error(StatusCode::NOT_FOUND, "Không tìm thấy giftcode.");
     }
-    if let Err(error) =
-        atomic_write_json(&state.data_dir.join("giftcodes.json"), &codes.to_string())
-    {
+    let save_result = state.save_runtime_document("giftcodes", &codes);
+    if let Err(error) = save_result {
         return storage_error(error);
     }
     admin.record("giftcode.delete", &code, "", json!({}));
@@ -885,7 +861,7 @@ pub(crate) fn store_player_feedback(
         text,
         now,
         cooldown_ms,
-        atomic_write_json,
+        |document| state.save_runtime_document("admin_state", document),
     )
 }
 
@@ -896,7 +872,7 @@ fn store_player_feedback_with_writer(
     text: &str,
     now: i64,
     cooldown_ms: i64,
-    write: impl FnOnce(&FilePath, &str) -> std::io::Result<()>,
+    write: impl FnOnce(&Value) -> anyhow::Result<()>,
 ) -> Value {
     if !state.accounts.contains_key(reporter_id) {
         return json!({"ok":false,"code":"auth","why":"Vui lòng đăng nhập để gửi góp ý."});
@@ -908,15 +884,7 @@ fn store_player_feedback_with_writer(
             && entry["at"].as_i64().unwrap_or(0) > now.saturating_sub(cooldown_ms)
     }) {
         if previous["message"] == text {
-            // A retry after a lost ACK or reconnect must retain the same ID.
-            // A previous rename may also need its directory sync completed.
-            #[cfg(unix)]
-            if let Err(error) =
-                std::fs::File::open(&state.data_dir).and_then(|file| file.sync_all())
-            {
-                tracing::error!(%error, "Feedback directory synchronization failed");
-                return json!({"ok":false,"code":"storage_pending","pending":true,"applied":true,"id":previous["id"],"why":"Góp ý đã được ghi nhận; máy chủ đang xác nhận lưu bền. Vui lòng gửi lại cùng nội dung."});
-            }
+            // Reuse the SQL-persisted receipt after a lost acknowledgement.
             return json!({"ok":true,"id":previous["id"],"duplicate":true,"toast":"Góp ý này đã được ghi nhận. Đa tạ đạo hữu!"});
         }
         let elapsed = now
@@ -935,19 +903,16 @@ fn store_player_feedback_with_writer(
     if next.reports.len() > 2_000 {
         next.reports.drain(..next.reports.len() - 2_000);
     }
-    let raw = match serde_json::to_string_pretty(&next) {
-        Ok(raw) => raw,
+    let document = match serde_json::to_value(&next) {
+        Ok(value) => value,
         Err(error) => {
             tracing::error!(%error, "Feedback serialization failed");
             return json!({"ok":false,"code":"storage","applied":false,"why":"Chưa lưu được góp ý. Vui lòng thử lại."});
         }
     };
-    let path = state.data_dir.join("admin_state.json");
-    if let Err(error) = write(&path, &raw) {
-        // atomic_write_json can fail after rename. The exact published snapshot
-        // must survive in memory too; otherwise a retry could append it twice.
-        let published = std::fs::read_to_string(&path).ok().as_deref() == Some(raw.as_str());
-        tracing::error!(%error, published, "Feedback persistence failed");
+    if let Err(error) = write(&document) {
+        let published = state.runtime_document("admin_state").as_ref() == Some(&document);
+        tracing::error!(%error, published, "Feedback SQL persistence failed");
         if published {
             *admin = next;
             return json!({"ok":false,"code":"storage_pending","pending":true,"applied":true,"id":id,"why":"Góp ý đã được ghi nhận; máy chủ đang xác nhận lưu bền. Vui lòng gửi lại cùng nội dung."});
@@ -1132,6 +1097,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_administrative_commits_preserve_credentials_and_character_progress() {
+        let state = test_support::state();
+        let original = account(&state, "admin-failure");
+        state
+            .save_runtime_document("__test_fail_writes", &json!(true))
+            .unwrap();
+        assert_eq!(
+            change_character(
+                Path(original.user_id.clone()),
+                State(state.clone()),
+                Json(json!({"action":"grant","currency":"stones","amount":50}))
+            )
+            .await
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            state.accounts.get(&original.user_id).unwrap().save,
+            original.save
+        );
+        assert_eq!(
+            moderate(
+                Path(original.user_id.clone()),
+                State(state.clone()),
+                Json(json!({"action":"kick"}))
+            )
+            .await
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            state.accounts.get(&original.user_id).unwrap().token,
+            original.token
+        );
+        assert!(state.token_index.contains_key(&original.token));
+        let room = state.get_or_create_room("tan_vien", 1);
+        let mut live = player(&state, &original.user_id);
+        live.save["stones"] = json!(913);
+        live.hp = 12.0;
+        room.write()
+            .await
+            .players
+            .insert(original.user_id.clone(), live);
+        state
+            .online_users
+            .insert(original.user_id.clone(), ("tan_vien".into(), 1));
+        assert_eq!(
+            change_character(
+                Path(original.user_id.clone()),
+                State(state.clone()),
+                Json(json!({"action":"heal"}))
+            )
+            .await
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(room.read().await.players[&original.user_id].hp, 12.0);
+        assert_eq!(
+            room.read().await.players[&original.user_id].save["stones"],
+            913
+        );
+        assert_eq!(
+            state.accounts.get(&original.user_id).unwrap().save,
+            original.save
+        );
+    }
+
+    #[tokio::test]
     async fn offline_adjustments_are_validated_persisted_and_audited_without_credentials() {
         let state = test_support::state();
         let original = account(&state, "one");
@@ -1142,10 +1175,7 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::OK);
-        let disk: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(
             disk[0].save["stones"],
             original.save["stones"].as_i64().unwrap() + 137
@@ -1186,7 +1216,7 @@ mod tests {
         }
         assert_eq!(body["online"], false);
         assert_eq!(body["character"]["data"]["stones"], 637);
-        let reloaded = AdminStore::load(&state.data_dir).unwrap();
+        let reloaded = AdminStore::load(&state).unwrap();
         assert_eq!(reloaded.history.len(), 1);
         assert_eq!(reloaded.history[0]["action"], "grant");
     }
@@ -1263,10 +1293,7 @@ mod tests {
         );
         assert!(is_banned(&state, "one"));
         assert!(crate::request_user(&headers, &state).is_none());
-        assert!(AdminStore::load(&state.data_dir)
-            .unwrap()
-            .bans
-            .contains_key("one"));
+        assert!(AdminStore::load(&state).unwrap().bans.contains_key("one"));
         assert_eq!(
             moderate(
                 Path("one".into()),
@@ -1425,7 +1452,7 @@ mod tests {
             store_player_feedback(&state, &reporter.user_id, "Tên Thật", text, now, 60_000);
         assert_eq!(accepted["ok"], true);
         let id = accepted["id"].as_str().unwrap().to_owned();
-        let stored = AdminStore::load(&state.data_dir).unwrap();
+        let stored = AdminStore::load(&state).unwrap();
         assert_eq!(stored.reports.len(), 2_000);
         assert_eq!(stored.reports[0]["id"], "old-1");
         let entry = stored.reports.last().unwrap();
@@ -1456,17 +1483,7 @@ mod tests {
         assert_eq!(limited["code"], "rate_limited");
         assert_eq!(limited["retryAfterMs"], 59_998);
         state.save_accounts();
-        std::fs::write(
-            state.data_dir.join("game_data.json"),
-            include_str!("../data/game_data.json"),
-        )
-        .unwrap();
-        std::fs::write(
-            state.data_dir.join("world_data.json"),
-            include_str!("../data/world_data.json"),
-        )
-        .unwrap();
-        let restarted = AppState::new(state.base_dir.clone(), None).unwrap();
+        let restarted = crate::state::test_support::restart(&state);
         let duplicate = store_player_feedback(
             &restarted,
             &reporter.user_id,
@@ -1492,7 +1509,7 @@ mod tests {
             .status(),
             StatusCode::OK
         );
-        let stored = AdminStore::load(&state.data_dir).unwrap();
+        let stored = AdminStore::load(&restarted).unwrap();
         assert_eq!(stored.reports.last().unwrap()["status"], "resolved");
         assert_eq!(stored.reports.last().unwrap()["resolution"], "Đã sửa lỗi");
         let next = store_player_feedback(
@@ -1514,8 +1531,7 @@ mod tests {
     fn feedback_storage_failure_does_not_publish_or_consume_cooldown() {
         let state = test_support::state();
         let reporter = account(&state, "feedback-failure");
-        let path = state.data_dir.join("admin_state.json");
-        std::fs::create_dir(&path).unwrap();
+        test_support::fail_document(&state, "admin_state", true);
         let now = AppState::now_ms();
         let failed = store_player_feedback(
             &state,
@@ -1529,7 +1545,7 @@ mod tests {
         assert_eq!(failed["code"], "storage");
         assert_eq!(failed["applied"], false);
         assert!(state.admin.lock().unwrap().reports.is_empty());
-        std::fs::remove_dir(&path).unwrap();
+        test_support::fail_document(&state, "admin_state", false);
         let accepted = store_player_feedback(
             &state,
             &reporter.user_id,
@@ -1539,7 +1555,7 @@ mod tests {
             60_000,
         );
         assert_eq!(accepted["ok"], true);
-        assert_eq!(AdminStore::load(&state.data_dir).unwrap().reports.len(), 1);
+        assert_eq!(AdminStore::load(&state).unwrap().reports.len(), 1);
         assert_eq!(
             store_player_feedback(
                 &state,
@@ -1551,7 +1567,7 @@ mod tests {
             )["code"],
             "auth"
         );
-        assert_eq!(AdminStore::load(&state.data_dir).unwrap().reports.len(), 1);
+        assert_eq!(AdminStore::load(&state).unwrap().reports.len(), 1);
     }
 
     #[test]
@@ -1566,10 +1582,10 @@ mod tests {
             "Góp ý đã ghi nhận",
             now,
             60_000,
-            |path, raw| {
-                atomic_write_json(path, raw)?;
-                Err(std::io::Error::other(
-                    "injected post-publication acknowledgement failure",
+            |document| {
+                state.save_runtime_document("admin_state", document)?;
+                Err(anyhow::anyhow!(
+                    "injected post-publication acknowledgement failure"
                 ))
             },
         );
@@ -1578,10 +1594,7 @@ mod tests {
         assert_eq!(pending["pending"], true);
         let id = pending["id"].clone();
         assert_eq!(state.admin.lock().unwrap().reports.len(), 1);
-        assert_eq!(
-            AdminStore::load(&state.data_dir).unwrap().reports[0]["id"],
-            id
-        );
+        assert_eq!(AdminStore::load(&state).unwrap().reports[0]["id"], id);
         let retry = store_player_feedback(
             &state,
             &reporter.user_id,
@@ -1593,7 +1606,7 @@ mod tests {
         assert_eq!(retry["ok"], true);
         assert_eq!(retry["duplicate"], true);
         assert_eq!(retry["id"], id);
-        assert_eq!(AdminStore::load(&state.data_dir).unwrap().reports.len(), 1);
+        assert_eq!(AdminStore::load(&state).unwrap().reports.len(), 1);
     }
 
     #[tokio::test]
@@ -1619,11 +1632,11 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let id = json_body(response).await["id"].as_str().unwrap().to_owned();
         assert_eq!(
-            AdminStore::load(&state.data_dir).unwrap().reports[0]["status"],
+            AdminStore::load(&state).unwrap().reports[0]["status"],
             "open"
         );
         assert_eq!(
-            AdminStore::load(&state.data_dir).unwrap().reports[0]["reason"],
+            AdminStore::load(&state).unwrap().reports[0]["reason"],
             "Báo cáo nội dung trò chuyện"
         );
         assert_eq!(
@@ -1643,7 +1656,7 @@ mod tests {
             StatusCode::OK
         );
         assert_eq!(
-            AdminStore::load(&state.data_dir).unwrap().reports[0]["status"],
+            AdminStore::load(&state).unwrap().reports[0]["status"],
             "resolved"
         );
     }
@@ -1661,7 +1674,7 @@ mod tests {
         );
         assert_eq!(state.config.read().await.rates.exp_kill_multiplier, 2.0);
         assert_eq!(
-            AdminStore::load(&state.data_dir).unwrap().history[0]["action"],
+            AdminStore::load(&state).unwrap().history[0]["action"],
             "config.update"
         );
         config.starter.map_id = "missing-map".into();

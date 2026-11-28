@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch, RwLock};
+#[cfg(test)]
 use uuid::Uuid;
 
 #[path = "account_transactions.rs"]
@@ -45,8 +46,14 @@ pub(crate) mod test_support {
             web_dir: dir.join("web"),
             data_dir: dir.join("data"),
             config: RwLock::new(ServerConfig::default()),
-            game_data: serde_json::from_str(include_str!("../data/game_data.json")).unwrap(),
-            world_data: serde_json::from_str(include_str!("../data/world_data.json")).unwrap(),
+            game_data: serde_json::from_str(
+                crate::database::seed_document_text("game_data").unwrap(),
+            )
+            .unwrap(),
+            world_data: serde_json::from_str(
+                crate::database::seed_document_text("world_data").unwrap(),
+            )
+            .unwrap(),
             accounts: DashMap::new(),
             username_index: DashMap::new(),
             token_index: DashMap::new(),
@@ -65,6 +72,18 @@ pub(crate) mod test_support {
             loot_counter: AtomicU64::new(1),
             db_pool: None,
             postgres_storage: None,
+            runtime_documents: std::sync::RwLock::new(
+                ["game_data", "world_data", "chien_bang_bots_public"]
+                    .into_iter()
+                    .map(|key| {
+                        (
+                            key.to_owned(),
+                            serde_json::from_str(crate::database::seed_document_text(key).unwrap())
+                                .unwrap(),
+                        )
+                    })
+                    .collect(),
+            ),
             account_save_lock: std::sync::Mutex::new(()),
             account_persist_tx: None,
             sect_persist_tx: None,
@@ -72,6 +91,71 @@ pub(crate) mod test_support {
             sect_persist_ack: None,
             shutdown_tx: watch::channel(false).0,
         })
+    }
+
+    pub fn fail_writes(state: &AppState, fail: bool) {
+        // Fail the transactional account/market/sect snapshot independently of
+        // document writes, as a rejected SQL statement would in PostgreSQL.
+        state
+            .runtime_documents
+            .write()
+            .unwrap()
+            .insert("__test_fail_writes".into(), json!(fail));
+    }
+
+    pub fn fail_document(state: &AppState, key: &str, fail: bool) {
+        state
+            .runtime_documents
+            .write()
+            .unwrap()
+            .insert(format!("__test_fail_document_{key}"), json!(fail));
+    }
+
+    pub fn saved_accounts(state: &AppState) -> Vec<AccountRecord> {
+        serde_json::from_value(
+            state
+                .runtime_document("__test_accounts")
+                .unwrap_or_else(|| json!([])),
+        )
+        .unwrap()
+    }
+    pub fn saved_market(state: &AppState) -> Vec<MarketListing> {
+        serde_json::from_value(
+            state
+                .runtime_document("__test_market")
+                .unwrap_or_else(|| json!([])),
+        )
+        .unwrap()
+    }
+    pub fn saved_sects(state: &AppState) -> Vec<SectRecord> {
+        serde_json::from_value(
+            state
+                .runtime_document("__test_sects")
+                .unwrap_or_else(|| json!([])),
+        )
+        .unwrap()
+    }
+
+    pub fn restart(state: &AppState) -> Arc<AppState> {
+        let documents = state.runtime_documents.read().unwrap().clone();
+        let restarted =
+            AppState::new_with_runtime_documents(state.base_dir.clone(), None, documents).unwrap();
+        for account in saved_accounts(state) {
+            restarted
+                .username_index
+                .insert(account.username.to_lowercase(), account.user_id.clone());
+            restarted
+                .token_index
+                .insert(account.token.clone(), account.user_id.clone());
+            restarted.accounts.insert(account.user_id.clone(), account);
+        }
+        for listing in saved_market(state) {
+            restarted.market.insert(listing.id.clone(), listing);
+        }
+        for sect in saved_sects(state) {
+            restarted.sects.insert(sect.id.clone(), sect);
+        }
+        restarted
     }
 
     pub fn player(_state: &Arc<AppState>) -> OnlinePlayer {
@@ -566,7 +650,8 @@ impl OnlinePlayer {
             "hp": self.hp, "mp": self.mp, "sp": self.sp, "bp": self.bp,
             "downed": self.downed, "downedUntil": self.downed_until_ms,
             "revivesUsed": self.revives_used, "skillReadyAt": self.skill_ready_at,
-            "lastCombat": self.last_combat_ms
+            "lastCombat": self.last_combat_ms, "invulnUntil":self.invuln_until_ms,
+            "doSat":self.do_sat, "doSatUntil":self.do_sat_until_ms, "coChien":self.co_chien
         });
         save
     }
@@ -744,6 +829,7 @@ impl GroundLoot {
     }
 }
 
+#[derive(Clone)]
 pub struct MapRoom {
     pub map_id: String,
     pub khu: u32,
@@ -756,6 +842,7 @@ pub struct MapRoom {
     pub combat_effects: HashMap<String, Value>,
     /// Activity-owned carts, deadlines, and damage ledgers for this map instance.
     pub social_runtime: HashMap<String, Value>,
+    pub formation_disconnects: HashMap<String, OnlinePlayer>,
     pub formation_rev: u64,
     pub formation_action_at: HashMap<String, i64>,
     pub formation_requests: HashMap<(String, String), (Option<String>, i64)>,
@@ -823,6 +910,7 @@ pub struct AppState {
     pub loot_counter: AtomicU64,
     pub db_pool: Option<sqlx::PgPool>,
     pub(crate) postgres_storage: Option<crate::postgres_storage::PostgresStorage>,
+    runtime_documents: std::sync::RwLock<HashMap<String, Value>>,
     account_save_lock: std::sync::Mutex<()>,
     account_persist_tx: Option<watch::Sender<(u64, Vec<AccountRecord>)>>,
     sect_persist_tx: Option<watch::Sender<(u64, Vec<SectRecord>)>>,
@@ -831,214 +919,91 @@ pub struct AppState {
     shutdown_tx: watch::Sender<bool>,
 }
 
-struct AtomicJsonWriteError {
+struct DatabaseWriteError {
     error: std::io::Error,
     published: bool,
 }
 
-#[cfg(test)]
-thread_local! {
-    // Each entry counts directory sync calls until an injected I/O failure.
-    // Thread-local faults cannot affect concurrently running persistence tests.
-    static JSON_DIRECTORY_SYNC_FAILURES: std::cell::RefCell<Vec<usize>> = const {
-        std::cell::RefCell::new(Vec::new())
-    };
-}
-
-fn sync_json_directory(directory: &std::path::Path) -> std::io::Result<()> {
-    #[cfg(test)]
-    if JSON_DIRECTORY_SYNC_FAILURES.with(|pending| {
-        let mut pending = pending.borrow_mut();
-        let fail = pending.contains(&1);
-        pending.retain_mut(|remaining| {
-            *remaining = remaining.saturating_sub(1);
-            *remaining != 0
-        });
-        fail
-    }) {
-        return Err(std::io::Error::other("injected directory sync failure"));
-    }
-    #[cfg(unix)]
-    std::fs::File::open(directory)?.sync_all()?;
-    Ok(())
-}
-
-fn atomic_write_json_outcome(
-    path: &std::path::Path,
-    raw: &str,
-) -> Result<(), AtomicJsonWriteError> {
-    use std::io::Write;
-
-    let temporary = path.with_extension(format!("json.{}.tmp", Uuid::new_v4()));
-    let mut published = false;
-    let result = (|| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&temporary)?;
-        file.write_all(raw.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, path)?;
-        published = true;
-        if let Some(parent) = path.parent() {
-            sync_json_directory(parent)?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    result.map_err(|error| AtomicJsonWriteError { error, published })
-}
-
-pub(crate) fn atomic_write_json(path: &std::path::Path, raw: &str) -> std::io::Result<()> {
-    atomic_write_json_outcome(path, raw).map_err(|failure| failure.error)
-}
-
 impl AppState {
-    pub fn new(base_dir: PathBuf, db_pool: Option<sqlx::PgPool>) -> anyhow::Result<Arc<Self>> {
+    /// PostgreSQL is the only runtime storage backend. Catalogs and configuration
+    /// are hydrated from its SQL documents before the server starts accepting traffic.
+    pub fn new_with_runtime_documents(
+        base_dir: PathBuf,
+        db_pool: Option<sqlx::PgPool>,
+        mut runtime_documents: HashMap<String, Value>,
+    ) -> anyhow::Result<Arc<Self>> {
+        anyhow::ensure!(db_pool.is_some() || cfg!(test), "PostgreSQL is required");
         let web_dir = base_dir.join("web");
         let data_dir = base_dir.join("data");
-        std::fs::create_dir_all(&data_dir)?;
-
-        let cfg = ServerConfig::load_or_create(&data_dir.join("server_config.json"))?;
-
-        let game_data: Value = serde_json::from_str(
-            &std::fs::read_to_string(data_dir.join("game_data.json"))
-                .context("Cannot read game_data.json")?,
-        )
-        .context("Invalid game_data.json; refusing to start with empty rules")?;
-        let world_data: Value = serde_json::from_str(
-            &std::fs::read_to_string(data_dir.join("world_data.json"))
-                .context("Cannot read world_data.json")?,
-        )
-        .context("Invalid world_data.json; refusing to start with empty maps")?;
+        let cfg: ServerConfig = runtime_documents
+            .get("server_config")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid SQL server_config")?
+            .unwrap_or_default();
+        cfg.validate()?;
+        let game_data = runtime_documents
+            .get("game_data")
+            .cloned()
+            .context("SQL game_data catalog is missing")?;
+        let world_data = runtime_documents
+            .get("world_data")
+            .cloned()
+            .context("SQL world_data catalog is missing")?;
         anyhow::ensure!(
             game_data.get("ITEMS").and_then(Value::as_object).is_some(),
-            "game_data.json must contain ITEMS"
+            "SQL game_data must contain ITEMS"
         );
         anyhow::ensure!(
             world_data
                 .get("MapData")
                 .and_then(Value::as_object)
                 .is_some(),
-            "world_data.json must contain MapData"
+            "SQL world_data must contain MapData"
         );
-
-        // A committed market transaction may span two snapshots. Recover it
-        // before either collection is loaded into live memory.
-        market_persistence::recover(&data_dir)?;
-
-        let accounts = DashMap::new();
-        let username_index = DashMap::new();
-        let token_index = DashMap::new();
-
-        let accounts_path = data_dir.join("accounts.json");
-        if accounts_path.exists() {
-            let raw =
-                std::fs::read_to_string(&accounts_path).context("Cannot read accounts.json")?;
-            let list = serde_json::from_str::<Vec<AccountRecord>>(&raw)
-                .context("Invalid accounts.json; refusing to overwrite existing accounts")?;
-            for acc in list {
-                username_index.insert(acc.username.to_lowercase(), acc.user_id.clone());
-                token_index.insert(acc.token.clone(), acc.user_id.clone());
-                accounts.insert(acc.user_id.clone(), acc);
-            }
+        let tournament = runtime_documents
+            .get("tournaments")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid SQL tournaments")?
+            .unwrap_or_default();
+        let ladder = runtime_documents
+            .get("ladder")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid SQL ladder")?
+            .unwrap_or_default();
+        let territory = runtime_documents
+            .get("territory")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid SQL territory")?
+            .unwrap_or_default();
+        let admin = runtime_documents
+            .get("admin_state")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid SQL admin_state")?
+            .unwrap_or_default();
+        for (key, value) in [
+            ("server_config", serde_json::to_value(&cfg)?),
+            ("admin_state", serde_json::to_value(&admin)?),
+            ("tournaments", serde_json::to_value(&tournament)?),
+            ("ladder", serde_json::to_value(&ladder)?),
+            ("territory", serde_json::to_value(&territory)?),
+            ("giftcodes", json!({})),
+        ] {
+            runtime_documents.entry(key.to_owned()).or_insert(value);
         }
-
-        let sects = DashMap::new();
-        let sects_path = data_dir.join("sects.json");
-        if sects_path.exists() {
-            let raw = std::fs::read_to_string(&sects_path).context("Cannot read sects.json")?;
-            let list = serde_json::from_str::<Vec<SectRecord>>(&raw)
-                .context("Invalid sects.json; refusing to overwrite sects")?;
-            for s in list {
-                sects.insert(s.id.clone(), s);
-            }
-        }
-
-        let market = DashMap::new();
-        let market_path = data_dir.join("market.json");
-        if market_path.exists() {
-            let raw = std::fs::read_to_string(&market_path).context("Cannot read market.json")?;
-            let list = serde_json::from_str::<Vec<MarketListing>>(&raw)
-                .context("Invalid market.json; refusing to overwrite market")?;
-            for m in list {
-                market.insert(m.id.clone(), m);
-            }
-        }
-
         let postgres_storage = db_pool
             .as_ref()
             .map(crate::postgres_storage::PostgresStorage::start)
             .transpose()?;
-        // Production SQL commits include every collection; asynchronous mirror
-        // workers must not overwrite them with older independent snapshots.
-        let legacy_pool: Option<sqlx::PgPool> = None;
-        let account_worker = legacy_pool.clone().map(|pool| {
-            let (tx, mut rx) = watch::channel((0_u64, Vec::<AccountRecord>::new()));
-            let (ack_tx, ack_rx) = watch::channel(0_u64);
-            tokio::spawn(async move {
-                while rx.changed().await.is_ok() {
-                    loop {
-                        // A watch channel retains only the newest pending snapshot.
-                        let (revision, snapshot) = rx.borrow_and_update().clone();
-                        let mut failed = false;
-                        for acc in snapshot {
-                            if let Err(err) = crate::database::upsert_account_to_postgres(&pool, &acc).await {
-                                failed = true;
-                                tracing::error!(%err, user_id = %acc.user_id, "Cannot persist account to PostgreSQL; will retry");
-                            }
-                        }
-                        if !failed {
-                            ack_tx.send_replace(revision);
-                            break;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        if rx.has_changed().is_err() { return; }
-                    }
-                }
-            });
-            (tx, ack_rx)
-        });
-        let sect_worker = legacy_pool.map(|pool| {
-            let (tx, mut rx) = watch::channel((0_u64, Vec::<SectRecord>::new()));
-            let (ack_tx, ack_rx) = watch::channel(0_u64);
-            tokio::spawn(async move {
-                while rx.changed().await.is_ok() {
-                    loop {
-                        let (revision, snapshot) = rx.borrow_and_update().clone();
-                        let mut failed = false;
-                        for sect in snapshot {
-                            if let Err(err) = crate::database::upsert_sect_to_postgres(&pool, &sect).await {
-                                failed = true; tracing::error!(%err, sect_id = %sect.id, "Cannot persist sect to PostgreSQL; will retry");
-                            }
-                        }
-                        if !failed {
-                            ack_tx.send_replace(revision);
-                            break;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        if rx.has_changed().is_err() { return; }
-                    }
-                }
-            });
-            (tx, ack_rx)
-        });
-        let (account_persist_tx, account_persist_ack) = account_worker
-            .map(|(tx, ack)| (Some(tx), Some(ack)))
-            .unwrap_or((None, None));
-        let (sect_persist_tx, sect_persist_ack) = sect_worker
-            .map(|(tx, ack)| (Some(tx), Some(ack)))
-            .unwrap_or((None, None));
-        let tournament = crate::systems::tournament::TournamentRegistry::load(&data_dir)?;
-        let ladder = crate::systems::social_competitions::LadderRegistry::load(&data_dir)?;
-        let territory = crate::systems::social_competitions::TerritoryRegistry::load(&data_dir)?;
-        let admin = crate::admin::AdminStore::load(&data_dir)?;
         Ok(Arc::new(Self {
             base_dir,
             web_dir,
@@ -1046,16 +1011,16 @@ impl AppState {
             config: RwLock::new(cfg),
             game_data,
             world_data,
-            accounts,
-            username_index,
-            token_index,
+            accounts: DashMap::new(),
+            username_index: DashMap::new(),
+            token_index: DashMap::new(),
             rooms: DashMap::new(),
             online_users: DashMap::new(),
             active_sessions: DashMap::new(),
             admin: std::sync::Mutex::new(admin),
             admin_warps: DashMap::new(),
-            sects,
-            market,
+            sects: DashMap::new(),
+            market: DashMap::new(),
             market_lock: tokio::sync::Mutex::new(()),
             parties: tokio::sync::Mutex::new(Default::default()),
             tournament: tokio::sync::Mutex::new(tournament),
@@ -1064,17 +1029,66 @@ impl AppState {
             loot_counter: AtomicU64::new(1),
             db_pool,
             postgres_storage,
+            runtime_documents: std::sync::RwLock::new(runtime_documents),
             account_save_lock: std::sync::Mutex::new(()),
-            account_persist_tx,
-            sect_persist_tx,
-            account_persist_ack,
-            sect_persist_ack,
+            account_persist_tx: None,
+            sect_persist_tx: None,
+            account_persist_ack: None,
+            sect_persist_ack: None,
             shutdown_tx: watch::channel(false).0,
         }))
     }
 
     pub(crate) fn transaction_storage_ready(&self) -> bool {
-        self.db_pool.is_none() || self.postgres_storage.is_some()
+        self.postgres_storage.is_some() || (cfg!(test) && self.db_pool.is_none())
+    }
+
+    /// Persist an independent SQL document through the transaction-owning writer.
+    pub fn save_runtime_document(&self, key: &str, value: &Value) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !key.is_empty()
+                && key != "."
+                && key != ".."
+                && key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')),
+            "Invalid runtime document key"
+        );
+        // Acknowledgements can wake request threads in a different order from
+        // the SQL worker. Serialize cache publication with the durable write.
+        let mut documents = self
+            .runtime_documents
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(storage) = &self.postgres_storage {
+            if let Err(failure) = storage.put_document(key, value) {
+                if failure.published {
+                    documents.insert(key.to_owned(), value.clone());
+                }
+                anyhow::bail!(failure.error);
+            }
+        } else {
+            anyhow::ensure!(
+                cfg!(test) && self.db_pool.is_none(),
+                "PostgreSQL document writer is unavailable"
+            );
+            #[cfg(test)]
+            anyhow::ensure!(
+                documents.get(&format!("__test_fail_document_{key}")) != Some(&json!(true)),
+                "Injected SQL document write failure"
+            );
+        }
+        documents.insert(key.to_owned(), value.clone());
+        Ok(())
+    }
+
+    /// Returns a cloned in-memory copy of an already loaded runtime document.
+    pub fn runtime_document(&self, key: &str) -> Option<Value> {
+        self.runtime_documents
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(key)
+            .cloned()
     }
 
     /// account_save_lock is held by the caller, including escrow writers.
@@ -1083,25 +1097,92 @@ impl AppState {
         accounts: Vec<AccountRecord>,
         market: Option<Vec<MarketListing>>,
         sects: Option<Vec<SectRecord>>,
-    ) -> Result<(), AtomicJsonWriteError> {
+    ) -> Result<(), DatabaseWriteError> {
+        self.commit_database_snapshot_documents(accounts, market, sects, Vec::new())
+    }
+
+    fn commit_database_snapshot_documents(
+        &self,
+        accounts: Vec<AccountRecord>,
+        market: Option<Vec<MarketListing>>,
+        sects: Option<Vec<SectRecord>>,
+        documents: Vec<(String, Value)>,
+    ) -> Result<(), DatabaseWriteError> {
+        if documents.iter().any(|(key, _)| {
+            key.is_empty()
+                || key == "."
+                || key == ".."
+                || !key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        }) {
+            return Err(DatabaseWriteError {
+                published: false,
+                error: std::io::Error::other("Invalid runtime document key"),
+            });
+        }
+        let mut cached = self
+            .runtime_documents
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
         let Some(storage) = &self.postgres_storage else {
-            return Err(AtomicJsonWriteError {
+            #[cfg(test)]
+            if self.db_pool.is_none()
+                && cached.get("__test_fail_writes") != Some(&json!(true))
+                && !documents.iter().any(|(key, _)| {
+                    cached.get(&format!("__test_fail_document_{key}")) == Some(&json!(true))
+                })
+            {
+                cached.insert(
+                    "__test_accounts".into(),
+                    serde_json::to_value(&accounts).unwrap(),
+                );
+                let market = market.unwrap_or_else(|| {
+                    self.market
+                        .iter()
+                        .map(|entry| entry.value().clone())
+                        .collect()
+                });
+                let sects = sects.unwrap_or_else(|| {
+                    self.sects
+                        .iter()
+                        .map(|entry| entry.value().clone())
+                        .collect()
+                });
+                cached.insert(
+                    "__test_market".into(),
+                    serde_json::to_value(market).unwrap(),
+                );
+                cached.insert("__test_sects".into(), serde_json::to_value(sects).unwrap());
+                for (key, value) in documents {
+                    cached.insert(key, value);
+                }
+                return Ok(());
+            }
+            return Err(DatabaseWriteError {
                 published: false,
                 error: std::io::Error::other("PostgreSQL transaction worker is unavailable"),
             });
         };
-        storage
+        let write = storage
             .commit(crate::postgres_storage::Snapshot {
                 accounts,
                 market: market
                     .unwrap_or_else(|| self.market.iter().map(|e| e.value().clone()).collect()),
                 sects: sects
                     .unwrap_or_else(|| self.sects.iter().map(|e| e.value().clone()).collect()),
+                documents: documents.clone(),
             })
-            .map_err(|failure| AtomicJsonWriteError {
+            .map_err(|failure| DatabaseWriteError {
                 published: failure.published,
                 error: std::io::Error::other(failure.error),
-            })
+            });
+        if !write.as_ref().is_err_and(|failure| !failure.published) {
+            for (key, value) in documents {
+                cached.insert(key, value);
+            }
+        }
+        write
     }
 
     pub fn save_accounts(&self) {
@@ -1115,28 +1196,10 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        market_persistence::recover(&self.data_dir)?;
+        market_persistence::recover_for_state(self)?;
         let list: Vec<AccountRecord> = self.accounts.iter().map(|r| r.value().clone()).collect();
-        if self.postgres_storage.is_some() {
-            return self
-                .commit_database_snapshot(list, None, None)
-                .map_err(|e| anyhow::anyhow!(e.error));
-        }
-        let local_result = serde_json::to_string_pretty(&list)
-            .context("Cannot serialize accounts")
-            .and_then(|raw| {
-                atomic_write_json(&self.data_dir.join("accounts.json"), &raw)
-                    .context("Cannot write accounts.json")
-            });
-        if let Some(tx) = &self.account_persist_tx {
-            if tx.is_closed() {
-                tracing::error!("Account persistence worker stopped");
-            }
-            tx.send_modify(|pending| {
-                *pending = (pending.0.saturating_add(1), list);
-            });
-        }
-        local_result
+        self.commit_database_snapshot(list, None, None)
+            .map_err(|e| anyhow::anyhow!(e.error))
     }
 
     pub fn save_sects(&self) {
@@ -1150,29 +1213,11 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        market_persistence::recover(&self.data_dir)?;
+        market_persistence::recover_for_state(self)?;
         let list: Vec<SectRecord> = self.sects.iter().map(|r| r.value().clone()).collect();
-        if self.postgres_storage.is_some() {
-            let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
-            return self
-                .commit_database_snapshot(accounts, None, Some(list))
-                .map_err(|e| anyhow::anyhow!(e.error));
-        }
-        let local_result = serde_json::to_string_pretty(&list)
-            .context("Cannot serialize sects")
-            .and_then(|raw| {
-                atomic_write_json(&self.data_dir.join("sects.json"), &raw)
-                    .context("Cannot write sects.json")
-            });
-        if let Some(tx) = &self.sect_persist_tx {
-            if tx.is_closed() {
-                tracing::error!("Sect persistence worker stopped");
-            }
-            tx.send_modify(|pending| {
-                *pending = (pending.0.saturating_add(1), list);
-            });
-        }
-        local_result
+        let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
+        self.commit_database_snapshot(accounts, None, Some(list))
+            .map_err(|e| anyhow::anyhow!(e.error))
     }
 
     pub fn begin_shutdown(&self) {
@@ -1192,25 +1237,32 @@ impl AppState {
     /// Include authoritative live progress (including tick-only changes) in durable snapshots.
     pub async fn checkpoint(&self) -> anyhow::Result<()> {
         let rooms: Vec<_> = self.rooms.iter().map(|r| r.value().clone()).collect();
+        let mut failure = None;
         for room in rooms {
             let room = room.read().await;
-            for player in room.players.values() {
-                if let Some(mut acc) = self.accounts.get_mut(&player.user_id) {
-                    acc.save = player.persisted_save();
-                    acc.appearance = player.appearance.clone();
-                    acc.map_id = player.map_id.clone();
-                    acc.khu = player.khu;
-                    acc.x = player.x;
-                    acc.y = player.y;
-                    acc.dir = player.dir;
+            // Hold the room until commit so gameplay cannot overtake this
+            // checkpoint and then be replaced by an older player copy.
+            let mut players: Vec<_> = room
+                .players
+                .values()
+                .chain(room.formation_disconnects.values())
+                .filter(|player| self.accounts.contains_key(&player.user_id))
+                .cloned()
+                .collect();
+            if !players.is_empty() {
+                if let Err(error) =
+                    self.transact_players_state(&mut players, |_| (json!({"ok":true}), true))
+                {
+                    failure = Some(anyhow::anyhow!(error));
                 }
             }
         }
-        // Attempt both stores so an accounts-file error does not skip the sect snapshot.
-        let accounts = self.try_save_accounts();
-        let sects = self.try_save_sects();
-        accounts?;
-        sects
+        // Also checkpoint offline accounts and sects through the same SQL boundary.
+        let remaining = self.try_save_accounts();
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        remaining
     }
 
     /// Wait until the latest queued snapshots have been durably acknowledged by PostgreSQL.
@@ -1243,22 +1295,14 @@ impl AppState {
             .account_save_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if let Err(err) = market_persistence::recover(&self.data_dir) {
+        if let Err(err) = market_persistence::recover_for_state(self) {
             tracing::error!(%err, "Cannot recover pending market transaction; refusing a newer market snapshot");
             return;
         }
         let list: Vec<MarketListing> = self.market.iter().map(|r| r.value().clone()).collect();
-        if self.postgres_storage.is_some() {
-            let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
-            if let Err(error) = self.commit_database_snapshot(accounts, Some(list), None) {
-                tracing::error!(%error.error,"Cannot commit market to PostgreSQL");
-            }
-            return;
-        }
-        if let Ok(raw) = serde_json::to_string_pretty(&list) {
-            if let Err(err) = atomic_write_json(&self.data_dir.join("market.json"), &raw) {
-                tracing::error!(%err, "Cannot atomically save market");
-            }
+        let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
+        if let Err(error) = self.commit_database_snapshot(accounts, Some(list), None) {
+            tracing::error!(%error.error, "Cannot commit market to PostgreSQL");
         }
     }
 
@@ -1320,7 +1364,7 @@ impl AppState {
                         .filter(|v| *v > 0.0)
                         .unwrap_or(60.0);
                     let num = |key: &str| edef.and_then(|d| d.get(key)).and_then(|v| v.as_f64());
-                    // Dữ liệu gốc (world_data.json ENEMY_DEFS) dùng contactDmg / aggro / wanderRadius...
+                    // Catalog world_data ENEMY_DEFS dùng contactDmg / aggro / wanderRadius...
                     let atk = num("contactDmg")
                         .or_else(|| num("damage"))
                         .unwrap_or(6.0)
@@ -1403,7 +1447,7 @@ impl AppState {
             }
         }
 
-        let room = Arc::new(RwLock::new(MapRoom {
+        let mut room = MapRoom {
             map_id: map_id.to_string(),
             khu,
             snap_sq: 0,
@@ -1413,11 +1457,14 @@ impl AppState {
             formations: HashMap::new(),
             combat_effects: HashMap::new(),
             social_runtime: HashMap::new(),
+            formation_disconnects: HashMap::new(),
             formation_rev: 0,
             formation_action_at: HashMap::new(),
             formation_requests: HashMap::new(),
             duel_invites: HashMap::new(),
-        }));
+        };
+        crate::systems::formation::restore_room(self, &mut room, Self::now_ms());
+        let room = Arc::new(RwLock::new(room));
         // A concurrent first join must not replace another room containing players.
         self.rooms.entry(key).or_insert(room).clone()
     }
@@ -1431,6 +1478,7 @@ impl AppState {
         Utc::now().timestamp_millis()
     }
 
+    #[cfg(test)]
     pub fn create_or_get_guest(&self, guest_name: &str, cfg: &ServerConfig) -> AccountRecord {
         // A display name is never a credential. Always allocate a fresh guest identity.
         let hint: String = guest_name
@@ -1464,10 +1512,8 @@ impl AppState {
             y: (cfg.starter.spawn_ty as f64) * 32.0 + 16.0,
             dir: 0,
         };
-        self.username_index.insert(clean_name, user_id.clone());
-        self.token_index.insert(token, user_id.clone());
-        self.accounts.insert(user_id, acc.clone());
-        self.save_accounts();
+        self.insert_account_durable(acc.clone())
+            .expect("test guest must be durably enrolled");
         acc
     }
 }
@@ -1476,144 +1522,34 @@ impl AppState {
 mod persistence_tests {
     use super::*;
 
-    #[tokio::test]
-    async fn checkpoint_preserves_live_progress_location_and_current_credentials_on_restart() {
+    #[test]
+    fn runtime_documents_are_kept_in_memory_after_a_confirmed_sql_write() {
         let state = test_support::state();
-        let acc = state.create_or_get_guest("checkpoint", &ServerConfig::default());
-        let mut player = test_support::player(&state);
-        player.id = acc.user_id.clone();
-        player.user_id = acc.user_id.clone();
-        player.save["exp"] = json!(1234);
-        player.save["bag"]["tu_khi_dan"] = json!(7);
-        player.x = 400.0;
-        player.y = 600.0;
-        player.dir = 2;
-        player.hp = 11.0;
-        player.mp = 0.0;
-        player
-            .skill_ready_at
-            .insert("loi_chuong".into(), AppState::now_ms() + 5000);
-        let room = state.get_or_create_room(&player.map_id, player.khu);
-        room.write().await.players.insert(player.id.clone(), player);
-        state.accounts.get_mut(&acc.user_id).unwrap().token = "rotated-during-play".into();
-
-        state.checkpoint().await.unwrap();
-        std::fs::write(
-            state.data_dir.join("game_data.json"),
-            include_str!("../data/game_data.json"),
-        )
-        .unwrap();
-        std::fs::write(
-            state.data_dir.join("world_data.json"),
-            include_str!("../data/world_data.json"),
-        )
-        .unwrap();
-        let restarted = AppState::new(state.base_dir.clone(), None).unwrap();
-        let saved = restarted.accounts.get(&acc.user_id).unwrap();
-        assert_eq!(saved.save["exp"], 1234);
-        assert_eq!(saved.save["bag"]["tu_khi_dan"], 7);
-        assert_eq!(saved.save["_serverRuntime"]["hp"], 11.0);
-        assert_eq!(saved.save["_serverRuntime"]["mp"], 0.0);
-        assert!(
-            saved.save["_serverRuntime"]["skillReadyAt"]["loi_chuong"]
-                .as_i64()
-                .unwrap()
-                > AppState::now_ms()
-        );
-        assert_eq!((saved.x, saved.y, saved.dir), (400.0, 600.0, 2));
-        assert_eq!(saved.token, "rotated-during-play");
-        assert_eq!(saved.password_hash, acc.password_hash);
-    }
-
-    #[tokio::test]
-    async fn checkpoint_reports_local_write_failures_and_still_saves_other_stores() {
-        let state = test_support::state();
-        std::fs::create_dir(state.data_dir.join("accounts.json")).unwrap();
-        let error = state.checkpoint().await.unwrap_err();
-        assert!(error.to_string().contains("accounts.json"));
-        assert!(state.data_dir.join("sects.json").is_file());
-    }
-
-    #[tokio::test]
-    async fn final_flush_reports_a_stopped_worker_instead_of_claiming_success() {
-        let mut state = test_support::state();
-        let (tx, _pending) = watch::channel((2_u64, Vec::<AccountRecord>::new()));
-        let (ack_tx, ack_rx) = watch::channel(1_u64);
-        let mutable = Arc::get_mut(&mut state).unwrap();
-        mutable.account_persist_tx = Some(tx);
-        mutable.account_persist_ack = Some(ack_rx);
-        drop(ack_tx);
-        let error =
-            tokio::time::timeout(std::time::Duration::from_secs(1), state.flush_persistence())
-                .await
-                .unwrap()
-                .unwrap_err();
-        assert!(error.to_string().contains("worker stopped"));
-    }
-
-    #[tokio::test]
-    async fn final_flush_waits_for_latest_snapshot_acknowledgement() {
-        let mut state = test_support::state();
-        let (tx, _pending) = watch::channel((2_u64, Vec::<AccountRecord>::new()));
-        let (ack_tx, ack_rx) = watch::channel(1_u64);
-        let mutable = Arc::get_mut(&mut state).unwrap();
-        mutable.account_persist_tx = Some(tx);
-        mutable.account_persist_ack = Some(ack_rx);
-        assert!(tokio::time::timeout(
-            std::time::Duration::from_millis(10),
-            state.flush_persistence()
-        )
-        .await
-        .is_err());
-        ack_tx.send_replace(2);
-        tokio::time::timeout(std::time::Duration::from_secs(1), state.flush_persistence())
-            .await
-            .unwrap()
+        let value = json!({"revision": 3});
+        state
+            .save_runtime_document("feature_flags", &value)
             .unwrap();
+        assert_eq!(state.runtime_document("feature_flags"), Some(value.clone()));
+        assert!(state.save_runtime_document("../escape", &value).is_err());
+        assert_eq!(std::fs::read_dir(&state.data_dir).unwrap().count(), 0);
     }
 
-    #[test]
-    fn atomic_save_replaces_complete_json_and_restricts_permissions() {
-        let state = test_support::state();
-        let path = state.data_dir.join("snapshot.json");
-        atomic_write_json(&path, "[1]").unwrap();
-        atomic_write_json(&path, "[2,3]").unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[2,3]");
-        assert_eq!(std::fs::read_dir(&state.data_dir).unwrap().count(), 1);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-        }
-    }
-
-    #[test]
-    fn corrupt_account_file_prevents_startup_instead_of_erasing_data() {
-        let state = test_support::state();
-        std::fs::write(
-            state.data_dir.join("game_data.json"),
-            include_str!("../data/game_data.json"),
+    #[tokio::test]
+    async fn invalid_sql_catalogs_fail_before_initializing_state() {
+        let source = test_support::state();
+        assert!(AppState::new_with_runtime_documents(
+            source.base_dir.clone(),
+            None,
+            HashMap::new()
         )
-        .unwrap();
-        std::fs::write(
-            state.data_dir.join("world_data.json"),
-            include_str!("../data/world_data.json"),
-        )
-        .unwrap();
-        let path = state.data_dir.join("accounts.json");
-        std::fs::write(&path, "broken-existing-data").unwrap();
-        let result = AppState::new(state.base_dir.clone(), None);
-        assert!(result
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("Invalid accounts.json"));
-        assert_eq!(
-            std::fs::read_to_string(path).unwrap(),
-            "broken-existing-data"
-        );
+        .is_err());
+        let documents = ["game_data", "world_data"]
+            .into_iter()
+            .map(|key| (key.to_owned(), source.runtime_document(key).unwrap()))
+            .collect();
+        let loaded =
+            AppState::new_with_runtime_documents(source.base_dir.clone(), None, documents).unwrap();
+        assert!(loaded.runtime_document("server_config").is_some());
+        assert!(loaded.runtime_document("tournaments").is_some());
     }
 }

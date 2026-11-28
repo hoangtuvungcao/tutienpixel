@@ -9,8 +9,7 @@ async fn response_json(response: Response) -> Value {
 async fn signup_storage_failure_never_publishes_an_account_or_reserves_its_name() {
     for native in [false, true] {
         let state = state::test_support::state();
-        let path = state.data_dir.join("accounts.json");
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         let response = if native {
             api_account_dang_ky(
                 State(state.clone()),
@@ -34,7 +33,7 @@ async fn signup_storage_failure_never_publishes_an_account_or_reserves_its_name(
         assert!(state.accounts.is_empty());
         assert!(state.username_index.is_empty());
         assert!(state.token_index.is_empty());
-        std::fs::remove_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         let response = if native {
             api_account_dang_ky(
                 State(state.clone()),
@@ -49,8 +48,7 @@ async fn signup_storage_failure_never_publishes_an_account_or_reserves_its_name(
             .await
         };
         assert_eq!(response.status(), StatusCode::OK);
-        let saved: Vec<AccountRecord> =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].username, "retryuser");
         assert_eq!(state.username_index.len(), 1);
@@ -75,10 +73,7 @@ async fn failed_login_preserves_the_previous_session_and_retry_commits_the_rotat
     let legacy = hex::encode(Sha256::digest(b"valid-password"));
     state.accounts.get_mut(uid).unwrap().password_hash = legacy.clone();
     state.try_save_accounts().unwrap();
-    let path = state.data_dir.join("accounts.json");
-    let original = std::fs::read_to_string(&path).unwrap();
-    std::fs::remove_file(&path).unwrap();
-    std::fs::create_dir(&path).unwrap();
+    crate::state::test_support::fail_writes(&state, true);
     let credentials = json!({"email":"loginuser@players.test","password":"valid-password"});
     let response = supabase_token(State(state.clone()), Json(credentials.clone())).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -87,16 +82,14 @@ async fn failed_login_preserves_the_previous_session_and_retry_commits_the_rotat
     assert_eq!(state.accounts.get(uid).unwrap().password_hash, legacy);
     assert_eq!(state.token_index.get(old_token).unwrap().value(), uid);
     assert_eq!(state.token_index.len(), 1);
-    std::fs::remove_dir(&path).unwrap();
-    std::fs::write(&path, original).unwrap();
+    crate::state::test_support::fail_writes(&state, false);
     let response = supabase_token(State(state.clone()), Json(credentials)).await;
     assert_eq!(response.status(), StatusCode::OK);
     let rotated = response_json(response).await;
     let new_token = rotated["access_token"].as_str().unwrap();
     assert_ne!(new_token, old_token);
     assert!(!state.token_index.contains_key(old_token));
-    let saved: Vec<AccountRecord> =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
     assert_eq!(saved[0].token, new_token);
     assert!(saved[0].password_hash.starts_with("$argon2id$"));
     assert!(verify_password("valid-password", &saved[0].password_hash).await);

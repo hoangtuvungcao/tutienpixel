@@ -113,7 +113,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             move_at=AppState::now_ms();
                             // Keep queued activity travel until its destination is durable.
                             // A replay carries current vitals and never repeats rewards.
-                            if !pending && state.try_save_accounts().is_ok() {
+                            if !pending {
                                 match warp_kind {
                                     1 => { tournament::ack_warp(&state, pid, &warp).await; }
                                     2 => { social_competitions::ack_ladder_warp(&state, pid, &warp).await; }
@@ -215,7 +215,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     continue;
                 }
                 let token = parsed.get("token").and_then(|v| v.as_str()).unwrap_or("");
-                let acc = match authenticated_account(&state, token) {
+                let mut acc = match authenticated_account(&state, token) {
                     Some(acc) => acc,
                     None => {
                         let _ = tx.send(
@@ -225,6 +225,14 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         continue;
                     }
                 };
+                if !flush_disconnected_player(&state, &acc.user_id).await {
+                    let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Trạng thái phiên trước đang chờ lưu. Vui lòng thử kết nối lại."}).to_string());
+                    continue;
+                }
+                let Some(current) = authenticated_account(&state, token) else {
+                    continue;
+                };
+                acc = current;
                 if !claim_session(&state, &acc.user_id, &session_id) {
                     let _ = tx.send(json!({"op":"err","code":"session","msg":"Tài khoản đang kết nối ở nơi khác."}).to_string());
                     continue;
@@ -272,8 +280,14 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                 );
 
                 if acc.has_char {
-                    let room_arc = spawn_player_into_world(&state, &acc, tx.clone(), 1, None).await;
-                    current_room = Some(room_arc);
+                    match spawn_player_into_world(&state, &acc, tx.clone(), 1, None).await {
+                        Ok(room) => current_room = Some(room),
+                        Err(error) => {
+                            tracing::error!(?error, "Cannot durably initialize character");
+                            let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa khởi tạo được trạng thái đã lưu. Vui lòng kết nối lại."}).to_string());
+                            break;
+                        }
+                    }
                 }
             }
 
@@ -377,9 +391,14 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     }
                 };
 
-                let room_arc =
-                    spawn_player_into_world(&state, &updated_acc, tx.clone(), 1, None).await;
-                current_room = Some(room_arc);
+                match spawn_player_into_world(&state, &updated_acc, tx.clone(), 1, None).await {
+                    Ok(room) => current_room = Some(room),
+                    Err(error) => {
+                        tracing::error!(?error, "Character created; initialization awaits storage");
+                        let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Nhân vật đã được tạo. Vui lòng kết nối lại để đồng bộ trạng thái."}).to_string());
+                        break;
+                    }
+                }
             }
 
             "so" => {
@@ -470,8 +489,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
             }
 
             "move" => {
-                if let (Some(pid), Some(uid), Some(room_arc)) =
-                    (&current_player_id, &current_user_id, &current_room)
+                if let (Some(pid), Some(room_arc)) =
+                    (&current_player_id, &current_room)
                 {
                     let mut room = room_arc.write().await;
                     if let Some(p) = room.players.get_mut(pid) {
@@ -563,11 +582,6 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             } else {
                                 fly as i32
                             };
-                        }
-                        if let Some(mut acc) = state.accounts.get_mut(uid) {
-                            acc.x = p.x;
-                            acc.y = p.y;
-                            acc.dir = p.dir;
                         }
                     }
                 }
@@ -685,36 +699,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             continue;
                         }
                     }
-                    let old_player = {
-                        let mut old_room = old_room_arc.write().await;
-                        multiplayer::finish_duel(&mut old_room, pid, "left");
-                        formation::remove_owner_formations(
-                            &state,
-                            &mut old_room,
-                            pid,
-                            "map",
-                            AppState::now_ms(),
-                        );
-                        if let Some(mut p) = old_room.players.remove(pid) {
-                            social_competitions::depart(
-                                &mut old_room,
-                                &mut p,
-                                &dest_map,
-                                dest_khu,
-                                AppState::now_ms(),
-                            );
-                            broadcast_room(&old_room, &json!({ "op": "leave", "id": pid }));
-                            p
-                        } else {
-                            continue;
-                        }
-                    };
-                    let (old_ep, old_x, old_y, old_map) = (
-                        old_player.map_epoch,
-                        old_player.x,
-                        old_player.y,
-                        old_player.map_id.clone(),
-                    );
+                    let old_map = old_room_arc.read().await.map_id.clone();
 
                     // Determine target spawn coordinates from portal or destination map spawn
                     let (mut spawn_tx, mut spawn_ty) = (10.0, 10.0);
@@ -741,36 +726,30 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                 spawn_tx = sp.get("tx").and_then(|v| v.as_f64()).unwrap_or(10.0);
                                 spawn_ty = sp.get("ty").and_then(|v| v.as_f64()).unwrap_or(10.0);
                             }
-                        } else {
-                            spawn_tx = (old_x / 32.0).floor();
-                            spawn_ty = (old_y / 32.0).floor();
                         }
                     }
-
-                    let updated_acc = {
-                        let mut acc = match state.accounts.get_mut(uid) {
-                            Some(a) => a,
-                            None => continue,
-                        };
-                        acc.map_id = dest_map.clone();
-                        acc.save = old_player.persisted_save();
-                        acc.appearance = old_player.appearance.clone();
-                        acc.khu = dest_khu;
-                        acc.x = spawn_tx * 32.0 + 16.0;
-                        acc.y = spawn_ty * 32.0 + 16.0;
-                        acc.clone()
-                    };
-                    state.save_accounts();
-
-                    let new_room_arc = spawn_player_into_world(
+                    match transfer_after_command(
                         &state,
-                        &updated_acc,
+                        old_room_arc,
+                        pid,
+                        uid,
+                        &json!({"map":dest_map,"khu":dest_khu,"tx":spawn_tx,"ty":spawn_ty}),
                         tx.clone(),
-                        old_ep + 1,
-                        Some(old_player),
                     )
-                    .await;
-                    current_room = Some(new_room_arc);
+                    .await
+                    {
+                        Ok(Some(next)) => {
+                            current_room = Some(next.room);
+                            move_credit = 0.0;
+                            move_at = AppState::now_ms();
+                            if next.persistence_pending {
+                                let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Di chuyển đã ghi nhận; hãy kết nối lại để đồng bộ."}).to_string());
+                            }
+                        }
+                        _ => {
+                            let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa lưu được di chuyển. Vui lòng thử lại."}).to_string());
+                        }
+                    }
                 }
             }
 
@@ -807,15 +786,20 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     );
                     continue;
                 };
-                let sync_account = |player: &OnlinePlayer| {
-                    if let Some(mut account) = state.accounts.get_mut(&uid) {
-                        account.save = player.persisted_save();
-                        account.appearance = player.appearance.clone();
-                        account.map_id = player.map_id.clone();
-                        account.khu = player.khu;
-                        account.x = player.x;
-                        account.y = player.y;
-                        account.dir = player.dir;
+                let persistence_failure = |published: bool| {
+                    let code = if published {
+                        "persistence_pending"
+                    } else {
+                        "persistence_unavailable"
+                    };
+                    let why = if published {
+                        "Hồi sinh đã ghi nhận; hãy kết nối lại để đồng bộ."
+                    } else {
+                        "Chưa lưu được hồi sinh. Vui lòng thử lại."
+                    };
+                    acknowledge(json!({"ok":false,"code":code,"why":why}));
+                    if !wrapped_revive {
+                        let _ = tx.send(json!({"op":"err","code":code,"msg":why}).to_string());
                     }
                 };
                 let (is_downed, cur_map) = {
@@ -866,12 +850,22 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             }
                             continue;
                         }
-                        p.revives_used += 1;
-                        combat::revive_player(p, combat::DOWNED_ONSPOT_HP);
-                        sync_account(p);
-                        drop(room);
-                        state.save_accounts();
-                        acknowledge(json!({"ok":true,"mode":mode}));
+                        match state.transact_player_state(p, |p| {
+                            p.revives_used += 1;
+                            combat::apply_revive(p, combat::DOWNED_ONSPOT_HP);
+                            (json!({"ok":true,"mode":mode}), true)
+                        }) {
+                            Ok(result) => {
+                                combat::send_revived(p);
+                                acknowledge(result);
+                            }
+                            Err(error) => {
+                                if error.published {
+                                    combat::send_revived(p);
+                                }
+                                persistence_failure(error.published);
+                            }
+                        }
                     } else {
                         acknowledge(
                             json!({"ok":false,"code":"no_character","why":"Nhân vật không còn trong khu vực."}),
@@ -902,13 +896,23 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             );
                             continue;
                         }
-                        p.x = spawn_x;
-                        p.y = spawn_y;
-                        combat::revive_player(p, combat::DOWNED_HOME_HP);
-                        sync_account(p);
-                        drop(room);
-                        state.save_accounts();
-                        acknowledge(json!({"ok":true,"mode":mode}));
+                        match state.transact_player_state(p, |p| {
+                            p.x = spawn_x;
+                            p.y = spawn_y;
+                            combat::apply_revive(p, combat::DOWNED_HOME_HP);
+                            (json!({"ok":true,"mode":mode}), true)
+                        }) {
+                            Ok(result) => {
+                                combat::send_revived(p);
+                                acknowledge(result);
+                            }
+                            Err(error) => {
+                                if error.published {
+                                    combat::send_revived(p);
+                                }
+                                persistence_failure(error.published);
+                            }
+                        }
                     } else {
                         acknowledge(
                             json!({"ok":false,"code":"no_character","why":"Nhân vật không còn trong khu vực."}),
@@ -917,75 +921,25 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                     continue;
                 }
 
-                let (old_player, updated_acc) = {
-                    let mut old_room = room_arc.write().await;
-                    let Some(player) = old_room.players.get(&pid) else {
-                        acknowledge(
-                            json!({"ok":false,"code":"no_character","why":"Nhân vật không còn trong khu vực."}),
-                        );
-                        continue;
-                    };
-                    if !player.downed {
-                        acknowledge(
-                            json!({"ok":false,"code":"not_downed","why":"Nhân vật chưa bị trọng thương."}),
-                        );
-                        continue;
-                    }
-                    formation::remove_owner_formations(
-                        &state,
-                        &mut old_room,
-                        &pid,
-                        "revive",
-                        AppState::now_ms(),
-                    );
-                    let player = old_room.players.get(&pid).unwrap();
-                    let mut acc = match state.accounts.get_mut(&uid) {
-                        Some(a) => a,
-                        None => {
-                            acknowledge(
-                                json!({"ok":false,"code":"no_account","why":"Tài khoản không còn tồn tại."}),
-                            );
-                            continue;
+                match transfer_player(
+                    &state, &room_arc, &pid, &uid,
+                    &json!({"map":home_map,"khu":1,"tx":(spawn_x-16.0)/32.0,"ty":(spawn_y-16.0)/32.0}),
+                    tx.clone(), Some(combat::DOWNED_HOME_HP),
+                ).await {
+                    Ok(Some(next)) => {
+                        if let Some(p) = next.room.read().await.players.get(&pid) {
+                            combat::send_revived(p);
                         }
-                    };
-                    acc.map_id = home_map.to_string();
-                    acc.khu = 1;
-                    acc.x = spawn_x;
-                    acc.y = spawn_y;
-                    acc.save = player.persisted_save();
-                    acc.appearance = player.appearance.clone();
-                    let updated_acc = acc.clone();
-                    drop(acc);
-                    let player = old_room.players.remove(&pid).unwrap();
-                    broadcast_room(&old_room, &json!({ "op": "leave", "id": pid }));
-                    (player, updated_acc)
-                };
-                let old_ep = old_player.map_epoch;
-                state.save_accounts();
-                let new_room_arc = spawn_player_into_world(
-                    &state,
-                    &updated_acc,
-                    tx.clone(),
-                    old_ep + 1,
-                    Some(old_player),
-                )
-                .await;
-                {
-                    let mut room = new_room_arc.write().await;
-                    if let Some(p) = room.players.get_mut(&pid) {
-                        // vào làng với 60% khí huyết như bản gốc (DOWNED.HOME_HP)
-                        combat::revive_player(p, combat::DOWNED_HOME_HP);
-                        sync_account(p);
-                        drop(room);
-                        state.save_accounts();
-                        acknowledge(json!({"ok":true,"mode":mode}));
-                    } else {
-                        acknowledge(
-                            json!({"ok":false,"code":"no_character","why":"Nhân vật không còn trong khu vực."}),
-                        );
+                        let pending = next.persistence_pending;
+                        current_room = Some(next.room);
+                        move_credit = 0.0;
+                        move_at = AppState::now_ms();
+                        if pending { persistence_failure(true); }
+                        else { acknowledge(json!({"ok":true,"mode":mode})); }
                     }
+                    Err(error) => persistence_failure(error.published()),
+                    Ok(None) => persistence_failure(false),
                 }
-                current_room = Some(new_room_arc);
             }
 
             "khu" => {
@@ -993,10 +947,9 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                 if let (Some(pid), Some(uid), Some(old_room_arc)) =
                     (&current_player_id, &current_user_id, &current_room)
                 {
-                    let (map_id, cur_khu, cur_ep) = {
+                    let (map_id, cur_khu) = {
                         let r = old_room_arc.read().await;
-                        let ep = r.players.get(pid).map(|p| p.map_epoch).unwrap_or(1);
-                        (r.map_id.clone(), r.khu, ep)
+                        (r.map_id.clone(), r.khu)
                     };
                     if act == "chon" || act == "join" {
                         let target_khu = parsed
@@ -1025,8 +978,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                 continue;
                             }
                         }
-                        let old_player = {
-                            let mut old_r = old_room_arc.write().await;
+                        let warp = {
+                            let old_r = old_room_arc.read().await;
                             if old_r.players.get(pid).map(|p| p.downed).unwrap_or(true) {
                                 continue;
                             }
@@ -1045,39 +998,31 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                     continue;
                                 }
                             }
-                            multiplayer::finish_duel(&mut old_r, pid, "left");
-                            formation::remove_owner_formations(
-                                &state,
-                                &mut old_r,
-                                pid,
-                                "khu",
-                                AppState::now_ms(),
-                            );
-                            let Some(previous) = old_r.players.remove(pid) else {
-                                continue;
-                            };
-                            broadcast_room(&old_r, &json!({ "op": "leave", "id": pid }));
-                            previous
+                            let p = &old_r.players[pid];
+                            json!({"map":map_id,"khu":target_khu,"tx":(p.x/32.0).floor(),"ty":(p.y/32.0).floor(),"_preservePosition":true})
                         };
-                        let updated_acc = {
-                            let mut acc = match state.accounts.get_mut(uid) {
-                                Some(a) => a,
-                                None => continue,
-                            };
-                            acc.khu = target_khu;
-                            acc.save = old_player.persisted_save();
-                            acc.appearance = old_player.appearance.clone();
-                            acc.clone()
-                        };
-                        let new_room_arc = spawn_player_into_world(
+                        match transfer_after_command(
                             &state,
-                            &updated_acc,
+                            old_room_arc,
+                            pid,
+                            uid,
+                            &warp,
                             tx.clone(),
-                            cur_ep + 1,
-                            Some(old_player),
                         )
-                        .await;
-                        current_room = Some(new_room_arc);
+                        .await
+                        {
+                            Ok(Some(next)) => {
+                                current_room = Some(next.room);
+                                move_credit = 0.0;
+                                move_at = AppState::now_ms();
+                                if next.persistence_pending {
+                                    let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Đổi khu đã ghi nhận; hãy kết nối lại để đồng bộ."}).to_string());
+                                }
+                            }
+                            _ => {
+                                let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa lưu được đổi khu. Vui lòng thử lại."}).to_string());
+                            }
+                        }
                     } else {
                         let mut ds = Vec::new();
                         let khu_count = social_competitions::territory_khu_count(&map_id);
@@ -1461,7 +1406,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                 );
                                 if let Some(save) = before_transfer {
                                     if let Some(p) = room_arc.write().await.players.get_mut(pid) {
-                                        p.save = save;
+                                        formation::restore_save_after_failed_transfer(p, save);
                                         combat::push_player_state(p, cmd, None);
                                     }
                                 }
@@ -1472,17 +1417,6 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         }
                     }
 
-                    // Persist player save & appearance back to AccountRecord
-                    {
-                        let room = next_room.as_ref().unwrap_or(room_arc).read().await;
-                        if let Some(p) = room.players.get(pid) {
-                            if let Some(mut acc) = state.accounts.get_mut(uid) {
-                                acc.save = p.persisted_save();
-                                acc.appearance = p.appearance.clone();
-                            }
-                        }
-                    }
-                    state.save_accounts();
                     if let Some(next_room) = next_room {
                         current_room = Some(next_room);
                     }
@@ -1512,17 +1446,21 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
         let mut room = room_arc.write().await;
         multiplayer::finish_duel(&mut room, &pid, "left");
         formation::remove_owner_formations(&state, &mut room, &pid, "left", AppState::now_ms());
-        if let Some(p) = room.players.remove(&pid) {
-            if let Some(mut acc) = state.accounts.get_mut(&p.user_id) {
-                acc.save = p.persisted_save();
-                acc.appearance = p.appearance;
-                acc.map_id = p.map_id;
-                acc.khu = p.khu;
-                acc.x = p.x;
-                acc.y = p.y;
-                acc.dir = p.dir;
+        if let Some(mut p) = formation::detach_disconnected_owner(&mut room, &pid) {
+            match state.transact_player_state(&mut p, |_| (json!({"ok":true}), true)) {
+                Ok(_) => {
+                    if !room
+                        .formations
+                        .values()
+                        .any(|formation| formation["ownerId"] == pid)
+                    {
+                        room.formation_disconnects.remove(&pid);
+                    }
+                }
+                Err(error) => {
+                    tracing::error!(%error, player=%pid,"Disconnect save retained for retry");
+                }
             }
-            state.save_accounts();
         }
         broadcast_room(&room, &json!({ "op": "leave", "id": pid }));
     }
@@ -1617,7 +1555,7 @@ async fn handle_whisper(
     let _ = sender.send(packet.to_string());
 }
 
-struct CompletedTransfer {
+pub(crate) struct CompletedTransfer {
     room: Arc<RwLock<MapRoom>>,
     persistence_pending: bool,
 }
@@ -1641,13 +1579,25 @@ async fn acknowledge_activity_travel(
     }
 }
 
-async fn transfer_after_command(
+pub(crate) async fn transfer_after_command(
     state: &Arc<AppState>,
     room_arc: &Arc<RwLock<MapRoom>>,
     player_id: &str,
     user_id: &str,
     warp: &Value,
     tx: mpsc::UnboundedSender<String>,
+) -> Result<Option<CompletedTransfer>, AccountCommitError> {
+    transfer_player(state, room_arc, player_id, user_id, warp, tx, None).await
+}
+
+async fn transfer_player(
+    state: &Arc<AppState>,
+    room_arc: &Arc<RwLock<MapRoom>>,
+    player_id: &str,
+    user_id: &str,
+    warp: &Value,
+    tx: mpsc::UnboundedSender<String>,
+    revive: Option<f64>,
 ) -> Result<Option<CompletedTransfer>, AccountCommitError> {
     let destination = (|| {
         let map_id = warp["map"].as_str()?;
@@ -1682,16 +1632,42 @@ async fn transfer_after_command(
         if !room.players.contains_key(player_id) {
             return Ok(None);
         }
+        if formation::remove_owner_formations(
+            state,
+            &mut room,
+            player_id,
+            "map",
+            AppState::now_ms(),
+        ) {
+            return Err(AccountCommitError::Storage {
+                published: false,
+                error: "Formation end persistence is pending".into(),
+            });
+        }
         multiplayer::finish_duel(&mut room, player_id, "left");
-        formation::remove_owner_formations(state, &mut room, player_id, "map", AppState::now_ms());
         let now = AppState::now_ms();
-        let player = &room.players[player_id];
-        let save = social_competitions::departure_save(&room, player, map_id, target_khu, now);
+        let mut player = room.players[player_id].clone();
+        if player.user_id != user_id || (revive.is_some() && !player.downed) {
+            return Err(AccountCommitError::Stale);
+        }
+        if let Some(fraction) = revive {
+            combat::apply_revive(&mut player, fraction);
+        }
+        let save = social_competitions::departure_save(&room, &player, map_id, target_khu, now);
         let committed = state.update_account_durable(user_id, |account| {
             account.map_id = map_id.into();
             account.khu = target_khu;
-            account.x = tile_x * 32.0 + 16.0;
-            account.y = tile_y * 32.0 + 16.0;
+            let preserve_position = warp["_preservePosition"] == true && player.map_id == map_id;
+            account.x = if preserve_position {
+                player.x
+            } else {
+                tile_x * 32.0 + 16.0
+            };
+            account.y = if preserve_position {
+                player.y
+            } else {
+                tile_y * 32.0 + 16.0
+            };
             account.save = save;
             account.appearance = player.appearance.clone();
             Ok(account.clone())
@@ -1708,8 +1684,7 @@ async fn transfer_after_command(
             ),
             Err(error) => return Err(error),
         };
-        let mut player = room
-            .players
+        room.players
             .remove(player_id)
             .expect("player held under room lock");
         social_competitions::depart(&mut room, &mut player, map_id, target_khu, now);
@@ -1717,10 +1692,78 @@ async fn transfer_after_command(
         (player, account, pending)
     };
     let epoch = previous.map_epoch.saturating_add(1);
+    let spawn =
+        spawn_player_into_world(state, &account, tx.clone(), epoch, Some(previous.clone())).await;
+    let (room, initialization_pending) = match spawn {
+        Ok(room) => (room, false),
+        Err(error) => {
+            // Location already committed. Keep a retryable offline player at
+            // that canonical destination; do not admit gameplay with rejected
+            // entry corrections or refund a fee whose transfer was committed.
+            tracing::error!(
+                ?error,
+                "Transfer committed; destination initialization awaits storage"
+            );
+            let canonical = state
+                .accounts
+                .get(user_id)
+                .map(|saved| saved.clone())
+                .unwrap_or(account);
+            let room = state.get_or_create_room(&canonical.map_id, canonical.khu);
+            let mut retained = previous;
+            retained.map_id = canonical.map_id;
+            retained.khu = canonical.khu;
+            retained.x = canonical.x;
+            retained.y = canonical.y;
+            retained.dir = canonical.dir;
+            retained.save = canonical.save;
+            retained.map_epoch = epoch;
+            retained.tx = tx;
+            state.online_users.remove(player_id);
+            room.write()
+                .await
+                .formation_disconnects
+                .insert(player_id.into(), retained);
+            (room, true)
+        }
+    };
     Ok(Some(CompletedTransfer {
-        room: spawn_player_into_world(state, &account, tx, epoch, Some(previous)).await,
-        persistence_pending,
+        room,
+        persistence_pending: persistence_pending || initialization_pending,
     }))
+}
+
+async fn flush_disconnected_player(state: &AppState, user_id: &str) -> bool {
+    let rooms: Vec<_> = state
+        .rooms
+        .iter()
+        .map(|entry| entry.value().clone())
+        .collect();
+    for room in rooms {
+        let mut room = room.write().await;
+        let Some(id) = room
+            .formation_disconnects
+            .values()
+            .find(|player| player.user_id == user_id)
+            .map(|player| player.id.clone())
+        else {
+            continue;
+        };
+        if room
+            .formations
+            .values()
+            .any(|formation| formation["ownerId"] == id)
+        {
+            return false;
+        }
+        let player = room.formation_disconnects.get_mut(&id).unwrap();
+        if let Err(error) = state.transact_player_state(player, |_| (json!({"ok":true}), true)) {
+            tracing::warn!(%error,player=%id,"Previous session save awaits storage");
+            return false;
+        }
+        room.formation_disconnects.remove(&id);
+    }
+    true
 }
 
 fn authenticated_account(state: &AppState, token: &str) -> Option<AccountRecord> {
@@ -2159,10 +2202,7 @@ mod audit_tests {
             room.read().await.players[&id].save["flags"]["doc_bia_da"],
             true
         );
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(
             saved.iter().find(|a| a.user_id == id).unwrap().save["flags"]["doc_bia_da"],
             true
@@ -2198,10 +2238,7 @@ mod audit_tests {
                 count
             );
         }
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         let saved = &saved.iter().find(|a| a.user_id == id).unwrap().save;
         assert_eq!(saved["stones"], 8_000);
         assert_eq!(saved["bag"]["tran_ban_liet_hoa"], 1);
@@ -2212,7 +2249,6 @@ mod audit_tests {
     #[tokio::test]
     async fn live_feedback_uses_authenticated_identity_and_survives_replay_and_reconnect() {
         let (state, url, task) = network().await;
-        let path = state.data_dir.join("admin_state.json");
         let (mut unauthenticated, _) = connect_async(&url).await.unwrap();
         unauthenticated.send(ClientMessage::Text(json!({"op":"cmd","cmd":"gopy","noiDung":"Giả mạo chưa đăng nhập","rid":7900,"reporterId":"spoofed"}).to_string())).await.unwrap();
         unauthenticated
@@ -2222,7 +2258,7 @@ mod audit_tests {
             .await
             .unwrap();
         packet(&mut unauthenticated, "pong").await;
-        assert!(!path.exists());
+        assert!(state.runtime_document("admin_state").is_none());
         unauthenticated.close(None).await.unwrap();
 
         let (mut client, id) = whisper_client(&state, &url, "FeedbackPlayer", "tan_vien").await;
@@ -2248,7 +2284,7 @@ mod audit_tests {
             assert_eq!(reply["ok"], false);
             assert_eq!(reply["code"], "invalid");
         }
-        assert!(!path.exists());
+        assert!(state.runtime_document("admin_state").is_none());
         let text = "Bảng giờ boss cần kiểm tra.\nXin hỗ trợ đạo hữu.";
         client.send(ClientMessage::Text(json!({"op":"cmd","cmd":"gopy","noiDung":format!("  {text}  "),"rid":7920,"reporterId":"spoofed","name":"Spoofed","targetId":"innocent"}).to_string())).await.unwrap();
         let accepted = packet(&mut client, "ack").await;
@@ -2256,7 +2292,7 @@ mod audit_tests {
         assert_eq!(accepted["rid"], 7920);
         let receipt = accepted["id"].clone();
         assert!(receipt.as_str().is_some_and(|id| !id.is_empty()));
-        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let stored = state.runtime_document("admin_state").unwrap();
         assert_eq!(stored["reports"].as_array().unwrap().len(), 1);
         assert_eq!(stored["reports"][0]["reporterId"], id);
         assert_eq!(stored["reports"][0]["reporterName"], "FeedbackPlayer");
@@ -2315,7 +2351,7 @@ mod audit_tests {
         let retried = packet(&mut reconnected, "ack").await;
         assert_eq!(retried["ok"], true);
         assert_eq!(retried["id"], receipt);
-        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let stored = state.runtime_document("admin_state").unwrap();
         assert_eq!(stored["reports"].as_array().unwrap().len(), 1);
         reconnected.close(None).await.unwrap();
         task.abort();
@@ -2326,8 +2362,7 @@ mod audit_tests {
         let (state, url, task) = network().await;
         let (mut client, id) = whisper_client(&state, &url, "FeedbackRetry", "tan_vien").await;
         let before = state.accounts.get(&id).unwrap().save.clone();
-        let path = state.data_dir.join("admin_state.json");
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "admin_state", true);
         let request = json!({"op":"cmd","cmd":"gopy","noiDung":"Góp ý cần lưu bền","rid":7930});
         client
             .send(ClientMessage::Text(request.to_string()))
@@ -2338,14 +2373,14 @@ mod audit_tests {
         assert_eq!(failure["code"], "storage");
         assert_eq!(failure["applied"], false);
         assert_eq!(state.accounts.get(&id).unwrap().save, before);
-        std::fs::remove_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "admin_state", false);
         client
             .send(ClientMessage::Text(request.to_string()))
             .await
             .unwrap();
         let accepted = packet(&mut client, "ack").await;
         assert_eq!(accepted["ok"], true);
-        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let stored = state.runtime_document("admin_state").unwrap();
         assert_eq!(stored["reports"].as_array().unwrap().len(), 1);
         assert_eq!(stored["reports"][0]["id"], accepted["id"]);
         client.close(None).await.unwrap();
@@ -2575,19 +2610,17 @@ mod audit_tests {
     async fn live_giftcode_failure_ack_is_truthful_and_retry_redeems_once() {
         let (state, url, task) = network().await;
         let (mut client, id) = whisper_client(&state, &url, "GiftWire", "tan_vien").await;
-        std::fs::write(
-            state.data_dir.join("giftcodes.json"),
-            json!({"GIFTWIRE":{
-                "stones":123,"exp":45,"items":{"tu_khi_dan":3}
-            }})
-            .to_string(),
-        )
-        .unwrap();
+        state
+            .save_runtime_document(
+                "giftcodes",
+                &json!({"GIFTWIRE":{
+                    "stones":123,"exp":45,"items":{"tu_khi_dan":3}
+                }}),
+            )
+            .unwrap();
         let room = state.rooms.get("tan_vien:1").unwrap().value().clone();
         let before = room.read().await.players[&id].save.clone();
-        let account_path = state.data_dir.join("accounts.json");
-        std::fs::remove_file(&account_path).unwrap();
-        std::fs::create_dir(&account_path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         client
             .send(ClientMessage::Text(
                 json!({"op":"cmd","cmd":"giftcode","ma":"GIFTWIRE","rid":8401}).to_string(),
@@ -2602,7 +2635,7 @@ mod audit_tests {
             state.accounts.get(&id).unwrap().save["stones"],
             before["stones"]
         );
-        std::fs::remove_dir(&account_path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         client
             .send(ClientMessage::Text(
                 json!({"op":"cmd","cmd":"giftcode","ma":"GIFTWIRE","rid":8402}).to_string(),
@@ -2624,8 +2657,7 @@ mod audit_tests {
             .unwrap();
         assert_eq!(packet(&mut client, "ack").await["ok"], false);
         assert_eq!(room.read().await.players[&id].save, committed);
-        let disk: Vec<AccountRecord> =
-            serde_json::from_str(&std::fs::read_to_string(account_path).unwrap()).unwrap();
+        let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(
             disk.iter().find(|a| a.user_id == id).unwrap().save["stones"],
             committed["stones"]
@@ -2713,10 +2745,7 @@ mod audit_tests {
             assert_eq!(player.mp, before_mp - 10.0);
             assert_eq!(player.save["bag"]["tran_ban_tu_linh"], 1);
         }
-        let disk: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         let saved = &disk
             .iter()
             .find(|a| a.user_id == account.user_id)
@@ -2787,10 +2816,7 @@ mod audit_tests {
             assert_eq!(ack["rid"], rid);
             assert_eq!(ack["ok"], true, "{ack}");
             assert_eq!(ack["chienHuan"], expected_medals);
-            let disk: Vec<AccountRecord> = serde_json::from_str(
-                &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-            )
-            .unwrap();
+            let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
             let saved = &disk
                 .iter()
                 .find(|a| a.user_id == account.user_id)
@@ -2833,10 +2859,7 @@ mod audit_tests {
             .get("not_a_book")
             .is_none());
         assert_eq!(initial["save"]["bag"], before_bag);
-        let disk: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         let saved = &disk
             .iter()
             .find(|a| a.user_id == account.user_id)
@@ -2896,10 +2919,7 @@ mod audit_tests {
                 state.accounts.get(&account.user_id).unwrap().save["bound"],
                 after["bound"]
             );
-            let disk: Vec<AccountRecord> = serde_json::from_str(
-                &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-            )
-            .unwrap();
+            let disk: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
             let saved = &disk
                 .iter()
                 .find(|a| a.user_id == account.user_id)
@@ -3090,10 +3110,7 @@ mod audit_tests {
             .unwrap();
         assert!(state.online_users.is_empty());
         assert!(room.read().await.players.is_empty());
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(saved[0].save["exp"], 4321);
         assert_eq!(saved[0].save["_serverRuntime"]["hp"], 13.0);
         assert_eq!(saved[0].x, 350.0);
@@ -3154,10 +3171,7 @@ mod audit_tests {
             assert_eq!(player.hp, player.hp_max * combat::DOWNED_HOME_HP);
         }
         assert!(room.read().await.players.is_empty());
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(saved[0].map_id, "tan_vien");
         assert_eq!(saved[0].save["_serverRuntime"]["downed"], false);
         assert_eq!(saved[0].save["_serverRuntime"]["downedUntil"], 0);
@@ -3308,10 +3322,7 @@ mod audit_tests {
             assert_eq!(player.mp, 7.0);
             player.persisted_save()
         };
-        let saved: Vec<AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
         assert_eq!(saved[0].save["_serverRuntime"]["downed"], false);
         assert_eq!(saved[0].save["_serverRuntime"]["revivesUsed"], 1);
         client
@@ -3449,12 +3460,74 @@ mod audit_tests {
             y: p.y,
             dir: 0,
         };
+        state.accounts.insert(acc.user_id.clone(), acc.clone());
         let (tx, _) = mpsc::unbounded_channel();
-        let room = spawn_player_into_world(&state, &acc, tx, 1, None).await;
+        let room = spawn_player_into_world(&state, &acc, tx, 1, None)
+            .await
+            .unwrap();
         let locked = room.read().await;
         assert_eq!(locked.players[&acc.user_id].hp, 15.0);
         assert_eq!(locked.players[&acc.user_id].mp, 0.0);
         assert!(locked.players[&acc.user_id].skill_ready_at["loi_chuong"] > AppState::now_ms());
+    }
+
+    #[tokio::test]
+    async fn spawn_storage_failure_emits_no_character_state_and_retry_commits() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("spawn-storage",&Default::default());
+        let before = account.save.clone();
+        let (tx,mut rx) = mpsc::unbounded_channel();
+        test_support::fail_writes(&state,true);
+        let failure = spawn_player_into_world(&state,&account,tx.clone(),1,None).await;
+        assert!(matches!(failure,Err(AccountCommitError::Storage { published:false,.. })));
+        assert!(rx.try_recv().is_err());
+        assert!(!state.online_users.contains_key(&account.user_id));
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save,before);
+        test_support::fail_writes(&state,false);
+        let room=spawn_player_into_world(&state,&account,tx,1,None).await.unwrap();
+        assert!(room.read().await.players.contains_key(&account.user_id));
+        assert!(rx.try_recv().is_ok());
+        let restarted=test_support::restart(&state);
+        assert_eq!(restarted.accounts.get(&account.user_id).unwrap().save,room.read().await.players[&account.user_id].persisted_save());
+    }
+
+    #[tokio::test]
+    async fn disconnected_progress_is_retained_until_durable_before_next_session() {
+        let state=test_support::state();
+        let account=state.create_or_get_guest("disconnect-storage",&Default::default());
+        let mut p=test_support::player(&state);
+        p.id=account.user_id.clone();p.user_id=account.user_id.clone();
+        p.save=account.save.clone();p.save["stones"]=json!(1234);
+        let room=state.get_or_create_room("tan_vien",1);
+        room.write().await.players.insert(p.id.clone(),p);
+        formation::detach_disconnected_owner(&mut *room.write().await,&account.user_id).unwrap();
+        test_support::fail_writes(&state,true);
+        assert!(!flush_disconnected_player(&state,&account.user_id).await);
+        assert!(room.read().await.formation_disconnects.contains_key(&account.user_id));
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save["stones"],account.save["stones"]);
+        test_support::fail_writes(&state,false);
+        assert!(flush_disconnected_player(&state,&account.user_id).await);
+        assert!(room.read().await.formation_disconnects.is_empty());
+        assert_eq!(test_support::restart(&state).accounts.get(&account.user_id).unwrap().save["stones"],1234);
+    }
+
+    #[tokio::test]
+    async fn khu_transfer_preserves_valid_positions_before_first_tile_center() {
+        let state=test_support::state();
+        let account=state.create_or_get_guest("edge-khu",&Default::default());
+        let mut p=test_support::player(&state);
+        p.id=account.user_id.clone();p.user_id=account.user_id.clone();
+        p.save=account.save.clone();p.x=4.0;p.y=5.0;
+        let room=state.get_or_create_room("tan_vien",1);
+        room.write().await.players.insert(p.id.clone(),p);
+        let (tx,_)=mpsc::unbounded_channel();
+        let next=transfer_after_command(&state,&room,&account.user_id,&account.user_id,
+            &json!({"map":"tan_vien","khu":2,"tx":0,"ty":0,"_preservePosition":true}),tx).await.unwrap().unwrap();
+        let next=next.room.read().await;
+        let p=&next.players[&account.user_id];
+        assert_eq!((p.x,p.y,p.khu),(4.0,5.0,2));
+        let saved=state.accounts.get(&account.user_id).unwrap();
+        assert_eq!((saved.x,saved.y,saved.khu),(4.0,5.0,2));
     }
 }
 
@@ -3464,7 +3537,8 @@ async fn spawn_player_into_world(
     tx: mpsc::UnboundedSender<String>,
     map_epoch: u32,
     previous: Option<OnlinePlayer>,
-) -> Arc<RwLock<MapRoom>> {
+) -> Result<Arc<RwLock<MapRoom>>, AccountCommitError> {
+    let (initialization_tx, mut initialization_packets) = mpsc::unbounded_channel();
     let jailed = acc.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > AppState::now_ms();
     let mut map_id = if jailed {
         state.world_data["HacThi"]["MAP_LAO"]
@@ -3550,7 +3624,7 @@ async fn spawn_player_into_world(
         save: acc.save.clone(),
         state_q: 1,
         last_combat_ms: 0,
-        tx: tx.clone(),
+        tx: initialization_tx,
     };
 
     online_p.recompute_vitals(state.game_data.get("ITEMS").unwrap_or(&json!({})));
@@ -3597,6 +3671,21 @@ async fn spawn_player_into_world(
                 .get("lastCombat")
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
+            online_p.invuln_until_ms = runtime
+                .get("invulnUntil")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            online_p.do_sat_until_ms = runtime
+                .get("doSatUntil")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            online_p.do_sat = runtime.get("doSat").and_then(Value::as_bool) == Some(true)
+                && online_p.do_sat_until_ms > AppState::now_ms();
+            online_p.co_chien = runtime
+                .get("coChien")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
             if let Some(cooldowns) = runtime.get("skillReadyAt").and_then(Value::as_object) {
                 for (id, ready) in cooldowns {
                     if let Some(ready) = ready.as_i64() {
@@ -3626,15 +3715,7 @@ async fn spawn_player_into_world(
         online_p.party_id = previous.party_id;
         online_p.duel_target_id = previous.duel_target_id;
     }
-    if cultivation::normalize_learned_books(state, &mut online_p.save) {
-        // The public UI reads numeric flags.linhNgo, while older local saves
-        // only recorded learned_* or learnedSkills. Migrate known books before
-        // the initial state packet so a reconnect keeps their visible progress.
-        if let Some(mut account) = state.accounts.get_mut(&online_p.user_id) {
-            account.save = online_p.persisted_save();
-        }
-        state.save_accounts();
-    }
+    cultivation::normalize_learned_books(state, &mut online_p.save);
     // Membership is persisted in the authoritative sect roster, not client appearance/save flags.
     online_p.danh_hieu = social_activities::active_title(state, &online_p.save, AppState::now_ms());
     social_activities::tick_player(state, &mut online_p, AppState::now_ms());
@@ -3684,13 +3765,6 @@ async fn spawn_player_into_world(
             online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
             online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
         }
-        if let Some(mut account) = state.accounts.get_mut(&online_p.user_id) {
-            account.map_id = map_id.clone();
-            account.khu = khu;
-            account.x = online_p.x;
-            account.y = online_p.y;
-        }
-        state.save_accounts();
     }
     if social_activities::activity_entry_error(&online_p.save, &map_id, khu, AppState::now_ms())
         .is_some()
@@ -3705,13 +3779,16 @@ async fn spawn_player_into_world(
             .unwrap_or(json!({"tx":8,"ty":26}));
         online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
         online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
-        if let Some(mut account) = state.accounts.get_mut(&online_p.user_id) {
-            account.map_id = map_id.clone();
-            account.khu = khu;
-            account.x = online_p.x;
-            account.y = online_p.y;
-        }
-        state.save_accounts();
+    }
+    state
+        .transact_player_state(&mut online_p, |_| (json!({"ok":true}), true))
+        .map_err(|error| AccountCommitError::Storage {
+            published: error.published,
+            error: error.to_string(),
+        })?;
+    online_p.tx = tx.clone();
+    while let Ok(packet) = initialization_packets.try_recv() {
+        let _ = tx.send(packet);
     }
     let room_arc = state.get_or_create_room(&map_id, khu);
 
@@ -3743,6 +3820,9 @@ async fn spawn_player_into_world(
     }
     let nv = crate::systems::social_activities::sect_task_state(state, &online_p);
     let _ = tx.send(json!({"op":"sect","act":"nv","nv":nv}).to_string());
+    for packet in social_activities::survey_packets(state, &online_p, AppState::now_ms()) {
+        let _ = tx.send(packet.to_string());
+    }
 
     // 3. Insert into room & send map + you + hon + snap2
     {
@@ -3761,7 +3841,9 @@ async fn spawn_player_into_world(
         });
         broadcast_room(&room, &join_pkt);
 
+        room.formation_disconnects.remove(&online_p.id);
         room.players.insert(online_p.id.clone(), online_p.clone());
+        formation::restore_owner(&state, &mut room, &online_p.id, AppState::now_ms());
         social_competitions::arrive(state, &mut room, &online_p.id, AppState::now_ms());
         state
             .online_users
@@ -3864,5 +3946,5 @@ async fn spawn_player_into_world(
 
     multiplayer::record_sect_huyet_entry(state, &room_arc, &online_p.id).await;
     let _ = tx.send(combat::status_packet(&online_p, AppState::now_ms()).to_string());
-    room_arc
+    Ok(room_arc)
 }

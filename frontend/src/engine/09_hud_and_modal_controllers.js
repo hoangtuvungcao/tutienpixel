@@ -7555,7 +7555,7 @@ try {
 // ============================================================================
 !function (e) {
     "use strict";
-    var t = e.Utils, n = e.CONFIG, r = e.SceneCharCreate = { cfg: null, previewDir: 0, previewAction: "idle", animTime: 0, built: !1, moteTimer: 0, createAttempt: 0, dangTao: !1, locks: {}, memo: {} }, a = {}, o = [{ id: "gender", field: "gender", sel: "#opt-gender" }, { id: "outfit", field: "outfit", sel: "#opt-outfit" }];
+    var t = e.Utils, n = e.CONFIG, r = e.SceneCharCreate = { cfg: null, previewDir: 0, previewAction: "idle", animTime: 0, built: !1, moteTimer: 0, createAttempt: 0, dangTao: !1, locks: {}, memo: {} }, a = {}, o = [{ id: "gender", field: "gender", sel: "#opt-gender" }, { id: "outfit", field: "outfit", sel: "#opt-outfit" }], creatorHandoff = !1;
     function i(t) { var n = e.SpriteFactory; return (e.OPTIONS.BO_TAN_THU || []).filter(function (r) { return r.gender === t && e.ITEMS && e.ITEMS[r.id] && (!n || !n.laBo64 || n.laBo64({ outfit: r.id })); }); }
     function c(e) { var t = i(e); return t.length ? t[Math.floor(Math.random() * t.length)].id : ""; }
     var l = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">', d = { trai: l + '<path d="M10.5 2.5 5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>', phai: l + '<path d="M5.5 2.5 11 8l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>', male: l + '<circle cx="6.4" cy="9.6" r="3.9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.3 6.7 13.6 2.4M9.6 2.4h4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>', female: l + '<circle cx="8" cy="6" r="3.9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 9.9v4.9M5.6 12.6h4.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>' }, u = [0, 2, 3, 1];
@@ -7601,15 +7601,59 @@ try {
             a.name.setSelectionRange(n, n);
         }
         catch (e) { }
-    } r.cfg.name = t, b(); }), a.enter.addEventListener("click", function () { if (!b())
-        return a.name.focus(), void v("name_input", null, 0); v("submit", r.cfg.gender, 1); var o = ++r.createAttempt; t.store.set(n.STORAGE_KEY, r.cfg); var i = Object.assign({}, r.cfg), c = e.SceneWorld.startMapData(); e.LoadingScreen && e.LoadingScreen.mapShow(c.name); var l = e.Assets.ensureMap(c, e.LoadingScreen ? e.LoadingScreen.mapProgress : null).catch(function (e) { console.error("[PNTT] Nạp làng tân thủ hỏng:", e); }), d = e.SceneWorld.nuongNenDau ? e.SceneWorld.nuongNenDau(c) : null, u = !1; function s() { Promise.all([l, d]).then(function () { r.createAttempt === o && (_(!1), e.LoadingScreen && e.LoadingScreen.mapHide(), e.Game.changeScene(e.SceneWorld, { cfg: i })); }); } function f() { if (!e.ScenePrologue || "undefined" != typeof location && /(?:^|[?&])prologue=0(?:&|$)/.test(location.search || "") || e.Skills && e.Skills.testMode)
-        s();
-    else {
-        _(!1), e.LoadingScreen && e.LoadingScreen.mapHide(), e.Track && e.Track.ev("tutorial_step", { tutorial_id: "tien_truyen", tutorial_step: "step_01_tien_truyen", action: "show" });
-        var t = Date.now();
-        e.Game.changeScene(e.ScenePrologue, { cfg: i, onDone: function () { e.Track && e.Track.ev("tutorial_step", { tutorial_id: "tien_truyen", tutorial_step: "step_01_tien_truyen", action: e.ScenePrologue && e.ScenePrologue.daBoQua ? "skip" : "complete", read_duration_sec: Math.round((Date.now() - t) / 1e3) }), r.createAttempt === o && (!u && e.LoadingScreen && e.LoadingScreen.mapShow(c.name), s()); } });
-    } } Promise.all([l, d]).then(function () { u = !0; }); var h = e.Gateway; if (h && h.taoNhanVat && (h.connected || h.daChao))
-        return _(!0), void h.taoNhanVat(i, function () { r.createAttempt === o && f(); }, function (t) { r.createAttempt === o && (e.LoadingScreen && e.LoadingScreen.mapHide(), _(!1), a.nameHint.textContent = t || "Chưa tạo được nhân vật. Thử lại.", a.nameHint.classList.add("warn")); }); e.CloudSave && e.CloudSave.active && e.CloudSave.push(!0), f(); }), r.built = !0; }(), v("open", null, 0); var i = t.store.get(n.STORAGE_KEY, null); r.cfg = e.randomAppearance(); var l = c(r.cfg.gender); l && (r.cfg.outfit = l), e.SpriteFactory && e.SpriteFactory.bo64SanSang && (e.OPTIONS.BO_TAN_THU || []).forEach(function (t) { e.SpriteFactory.bo64SanSang({ outfit: t.id }); }), r.cfg.name = i ? A(i.name) : "", r.locks = {}, r.memo = {}, r.animTime = 0, r.dangTao = !1, T(0), a.root.classList.remove("hidden"), e.HUD.hide(), e.TouchUI.setVisible(!1), e.CreatorNen && e.CreatorNen.batDau(), a.name.value = r.cfg.name, S(), b(), C(); }, r.exit = function () { a.root.classList.add("hidden"); }, r.update = function (t) { r.animTime += t, function () { var t = a.preview, o = a.pctx, i = Math.max(1, 0 | n.GFX || 1), c = Math.floor(Math.min(t.width / n.CHAR_W, t.height / n.CHAR_H)), l = Math.max(i, Math.floor(c / i) * i), d = Math.floor((t.width - n.CHAR_W * l) / 2), u = t.height - n.CHAR_H * l; o.clearRect(0, 0, t.width, t.height), o.fillStyle = "rgba(20,26,20,0.35)", o.beginPath(), o.ellipse(t.width / 2, u + n.CHAR_ANCHOR_Y * l - 2, 13 * l, 4 * l, 0, 0, 2 * Math.PI), o.fill(); var s = r.previewAction, f = n.ANIM["run" === s ? "walk" : s] || n.ANIM.idle, h = f.fps * ("run" === s ? n.PLAYER.RUN_MULT : 1), g = Math.floor(r.animTime * h) % f.cols.length, m = f.cols[g]; if ("attack" === s) {
+    } r.cfg.name = t, b(); }), a.enter.addEventListener("click", function () {
+        if (r.dangTao || creatorHandoff) return;
+        if (!b()) return a.name.focus(), void v("name_input", null, 0);
+        v("submit", r.cfg.gender, 1);
+        var o = ++r.createAttempt, i = Object.assign({}, r.cfg), c = e.SceneWorld.startMapData();
+        t.store.set(n.STORAGE_KEY, r.cfg), _(!0);
+        e.LoadingScreen && e.LoadingScreen.mapShow(c.name);
+        function failed(error) {
+            if (r.createAttempt !== o) return;
+            console.error("[PNTT] Chưa vào được làng tân thủ:", error);
+            e.LoadingScreen && e.LoadingScreen.mapHide(), _(!1);
+            a.nameHint.textContent = error && error.message || error || "Chưa vào được Tiên Đồ. Thử lại.";
+            a.nameHint.classList.add("warn");
+        }
+        function enterWorld() {
+            if (r.createAttempt !== o) return;
+            _(!1), e.LoadingScreen && e.LoadingScreen.mapHide();
+            creatorHandoff = !0;
+            e.Game.changeScene(e.SceneWorld, { cfg: i });
+        }
+        function created() {
+            if (r.createAttempt !== o) return;
+            if (!e.ScenePrologue || "undefined" != typeof location && /(?:^|[?&])prologue=0(?:&|$)/.test(location.search || "") || e.Skills && e.Skills.testMode)
+                return enterWorld();
+            _(!1), e.LoadingScreen && e.LoadingScreen.mapHide();
+            e.Track && e.Track.ev("tutorial_step", { tutorial_id: "tien_truyen", tutorial_step: "step_01_tien_truyen", action: "show" });
+            var t = Date.now();
+            creatorHandoff = !0;
+            e.Game.changeScene(e.ScenePrologue, { cfg: i, onDone: function () {
+                e.Track && e.Track.ev("tutorial_step", { tutorial_id: "tien_truyen", tutorial_step: "step_01_tien_truyen", action: e.ScenePrologue && e.ScenePrologue.daBoQua ? "skip" : "complete", read_duration_sec: Math.round((Date.now() - t) / 1e3) });
+                enterWorld();
+            } });
+        }
+        // Finish loading before creating the character on the server. A failed
+        // asset request can then be retried without submitting creation twice.
+        e.Assets.ensureMap(c, e.LoadingScreen ? e.LoadingScreen.mapProgress : null, !0).then(function () {
+            return r.createAttempt === o && e.SceneWorld.nuongNenDau ? e.SceneWorld.nuongNenDau(c) : null;
+        }).then(function () {
+            if (r.createAttempt !== o) return;
+            var h = e.Gateway;
+            if (h && h.taoNhanVat && (h.connected || h.daChao)) return h.taoNhanVat(i, created, failed);
+            e.CloudSave && e.CloudSave.active && e.CloudSave.push(!0), created();
+        }).catch(failed);
+    }), r.built = !0; }(), v("open", null, 0); var i = t.store.get(n.STORAGE_KEY, null); r.cfg = e.randomAppearance(); var l = c(r.cfg.gender); l && (r.cfg.outfit = l), e.SpriteFactory && e.SpriteFactory.bo64SanSang && (e.OPTIONS.BO_TAN_THU || []).forEach(function (t) { e.SpriteFactory.bo64SanSang({ outfit: t.id }); }), r.cfg.name = i ? A(i.name) : "", r.locks = {}, r.memo = {}, r.animTime = 0, r.dangTao = !1, creatorHandoff = !1, T(0), a.root.classList.remove("hidden"), e.HUD.hide(), e.TouchUI.setVisible(!1), e.CreatorNen && e.CreatorNen.batDau(), a.name.value = r.cfg.name, S(), b(), C(); }, r.exit = function () {
+        a.root.classList.add("hidden");
+        if (!creatorHandoff) {
+            r.createAttempt++;
+            e.Gateway && e.Gateway.huyTaoNhanVat && e.Gateway.huyTaoNhanVat();
+            e.LoadingScreen && e.LoadingScreen.mapHide();
+            _(!1);
+        }
+        creatorHandoff = !1;
+    }, r.update = function (t) { r.animTime += t, function () { var t = a.preview, o = a.pctx, i = Math.max(1, 0 | n.GFX || 1), c = Math.floor(Math.min(t.width / n.CHAR_W, t.height / n.CHAR_H)), l = Math.max(i, Math.floor(c / i) * i), d = Math.floor((t.width - n.CHAR_W * l) / 2), u = t.height - n.CHAR_H * l; o.clearRect(0, 0, t.width, t.height), o.fillStyle = "rgba(20,26,20,0.35)", o.beginPath(), o.ellipse(t.width / 2, u + n.CHAR_ANCHOR_Y * l - 2, 13 * l, 4 * l, 0, 0, 2 * Math.PI), o.fill(); var s = r.previewAction, f = n.ANIM["run" === s ? "walk" : s] || n.ANIM.idle, h = f.fps * ("run" === s ? n.PLAYER.RUN_MULT : 1), g = Math.floor(r.animTime * h) % f.cols.length, m = f.cols[g]; if ("attack" === s) {
         var p = r.animTime % 1.2;
         m = p < n.PLAYER.ATTACK_TIME ? f.cols[Math.min(f.cols.length - 1, Math.floor(p * f.cols.length / n.PLAYER.ATTACK_TIME))] : n.ANIM.idle.cols[0];
     } var v = e.SpriteFactory.get(r.cfg); o.imageSmoothingEnabled = !1, e.SpriteFactory.drawFrame(o, v, r.previewDir, m, d, u, l, r.cfg); }(), e.CreatorNen && (function () { if (a.preview) {
@@ -10447,7 +10491,7 @@ try {
         Xe = a; }, i.cancelApproach = function () { i.approach = null, i.tuChiDuong = !1, i.player && i.player.stop(), i.autoPathTimer = 0; };
     var Be = 0;
     function Ee(a, e, o) { var r = ++Be, l = Ne.now(); Ne.sample(Ne.KIND.mapReq, r), i.transitioning = !0; var s = i.player; s && s.stop(); var g = n.MapData.get ? n.MapData.get(a) : n.MapData[a.toUpperCase()] || n.MapData[a]; if (!g)
-        return console.error("[PNTT] Không tìm thấy dữ liệu map: " + a), void (r === Be && (i.transitioning = !1)); var p = document.getElementById("fade"); p && p.classList.add("on"), n.Audio.play("gate", { rate: .96 + .08 * Math.random() }); var y = i.nenVeTay(); y.forEach(function (n) { n.nha && n.nha(g, !0); }); var v = o ? o.x : e ? e.tx * t + t / 2 : null, x = o ? o.y : e ? e.ty * t + t / 2 : null; y.forEach(function (n) { n.chuanBiTruoc && n.chuanBiTruoc(g, v, x); }); var H = n.LoadingScreen; H && H.mapShow(g.name); var D = new Promise(function (n) { setTimeout(n, 380); }), C = n.Assets && n.Assets.ensureMap ? n.Assets.ensureMap(g, H ? H.mapProgress : null) : Promise.resolve([]), w = new Promise(function (n) { var a = Date.now() + 2e3; !function t() { if (r !== Be || Date.now() >= a || y.every(function (n) { return !n.choXong || n.choXong(g); }))
+        return console.error("[PNTT] Không tìm thấy dữ liệu map: " + a), void (r === Be && (i.transitioning = !1)); var p = document.getElementById("fade"); p && p.classList.add("on"), n.Audio.play("gate", { rate: .96 + .08 * Math.random() }); var y = i.nenVeTay(); y.forEach(function (n) { n.nha && n.nha(g, !0); }); var v = o ? o.x : e ? e.tx * t + t / 2 : null, x = o ? o.y : e ? e.ty * t + t / 2 : null; y.forEach(function (n) { n.chuanBiTruoc && n.chuanBiTruoc(g, v, x); }); var H = n.LoadingScreen; H && H.mapShow(g.name); var D = new Promise(function (n) { setTimeout(n, 380); }), C = n.Assets && n.Assets.ensureMap ? n.Assets.ensureMap(g, H ? H.mapProgress : null, !0) : Promise.resolve([]), w = new Promise(function (n) { var a = Date.now() + 2e3; !function t() { if (r !== Be || Date.now() >= a || y.every(function (n) { return !n.choXong || n.choXong(g); }))
         return n(); setTimeout(t, 30); }(); }); Promise.all([D, C, w]).then(function () { if (r !== Be)
         return Ne.sample(Ne.KIND.mapCancel, r, Be), void Ne.count("lượt chuyển cảnh bị lượt mới hơn thay thế"); H && H.mapHide(); var a = Ne.now(); if (Ne.time("chuyển cảnh · chờ tải", a - l), i.map = n.TileMap.load(g), y.forEach(function (n) { n.nha && n.nha(g); }), n.ObjectArt && n.ObjectArt.donTheoMap && n.ObjectArt.donTheoMap(), n.VeTay && n.VeTay.donQuang && n.VeTay.donQuang(), n.ObjectArt && n.ObjectArt.lamNongDan && i.map && n.ObjectArt.lamNongDan((i.map.objects || []).concat(i.map.flatObjects || []), v, x), Ne.time("chuyển cảnh · dựng bản đồ", Ne.now() - a), n.Gateway && n.Gateway.reset(), i.applyMach(), h() ? (i.enemies = [], ht && n.Gateway.buildMobs && n.Gateway.buildMobs(ht), ht = null) : m(), i.critters = f(i.map), u(), n.Farm.syncProps(i.map), o)
         i.player.x = o.x, i.player.y = o.y, i.player.dir = 0 | o.dir;
@@ -10458,7 +10502,17 @@ try {
         T();
         var a = n.Quest, t = a.hangDongActive() && !a.flags.hang_dong_vao;
         h() || a.enterHangDong(), t ? (n.Camera.shake(4, .5), n.HUD.setCaption("Có thứ gì đó vừa cựa mình trong bóng tối cuối hang")) : a.hangDongActive() && n.HUD.setCaption(a.hasHangDongKey() ? "Đã có Chìa Khoá · mở Linh Dược Rương cuối hang" : "Hạ Thạch Giáp Yêu để lấy Chìa Khoá"), n.HUD.updateQuest();
-    } }(), n.TheVung && n.TheVung.vao(i.map.data, i.player) || n.VFX.spawnText(i.player.x, i.player.y - 54, i.map.data.name, "#8cd97e"), c(i.map.data), n.HuyetSacUI && n.HuyetSacUI.onMapEntered && n.HuyetSacUI.onMapEntered(), Ne.sample(Ne.KIND.mapCommit, r, Math.round(Ne.now() - l)), Ne.time("chuyển cảnh · tổng", Ne.now() - l), requestAnimationFrame(function () { requestAnimationFrame(function () { r === Be && (p && p.classList.remove("on"), i.transitioning = !1); }); }); }).catch(function (n) { Ne.count("chuyển bản đồ hỏng"), console.error("[PNTT] Chuyển bản đồ hỏng:", n), r === Be && (H && H.mapHide(), p && p.classList.remove("on"), i.transitioning = !1); }); }
+    } }(), n.TheVung && n.TheVung.vao(i.map.data, i.player) || n.VFX.spawnText(i.player.x, i.player.y - 54, i.map.data.name, "#8cd97e"), c(i.map.data), n.HuyetSacUI && n.HuyetSacUI.onMapEntered && n.HuyetSacUI.onMapEntered(), Ne.sample(Ne.KIND.mapCommit, r, Math.round(Ne.now() - l)), Ne.time("chuyển cảnh · tổng", Ne.now() - l), requestAnimationFrame(function () { requestAnimationFrame(function () { r === Be && (p && p.classList.remove("on"), i.transitioning = !1); }); }); }).catch(function (error) {
+        Ne.count("chuyển bản đồ hỏng"), console.error("[PNTT] Chuyển bản đồ hỏng:", error);
+        if (r !== Be) return;
+        // The server already entered the destination for an authoritative map
+        // packet. Keep movement and combat paused while the old art is visible.
+        H && H.mapHide(), p && p.classList.remove("on"), i.transitioning = !!o;
+        n.HUD.openDialog("Chưa tải được bản đồ", error && error.message || "Không tải được tài nguyên trò chơi. Kiểm tra kết nối rồi thử lại.", {
+            actionLabel: "Thử lại",
+            onAction: function () { r === Be && Ee(a, e, o); }
+        });
+    }); }
 }(__ns_);
 
 } catch (err) { __loi_(err); }

@@ -26,10 +26,7 @@ fn buy(state: &AppState, p: &mut OnlinePlayer, request: &str) -> Value {
 }
 
 fn saved(state: &AppState, user: &str) -> Value {
-    let accounts: Vec<AccountRecord> = serde_json::from_str(
-        &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-    )
-    .unwrap();
+    let accounts: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
     accounts
         .into_iter()
         .find(|a| a.user_id == user)
@@ -39,17 +36,7 @@ fn saved(state: &AppState, user: &str) -> Value {
 
 fn restart(state: &AppState) -> Arc<AppState> {
     // Only UUID temporary fixture directories are written by these tests.
-    std::fs::write(
-        state.data_dir.join("game_data.json"),
-        include_str!("../../data/game_data.json"),
-    )
-    .unwrap();
-    std::fs::write(
-        state.data_dir.join("world_data.json"),
-        include_str!("../../data/world_data.json"),
-    )
-    .unwrap();
-    AppState::new(state.base_dir.clone(), None).unwrap()
+    crate::state::test_support::restart(&state)
 }
 
 #[test]
@@ -327,52 +314,23 @@ fn unpublished_journal_failure_rolls_back_staged_fee_materials_bound_board_and_r
     let state = test_support::state();
     let mut p = player(&state);
     let before = p.clone();
-    let disk = std::fs::read(state.data_dir.join("accounts.json")).unwrap();
-    let path = state.data_dir.join("market_transaction.json");
+    let disk = serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap();
     let result = state.transact_player_state(&mut p, |p| {
         let result = execute(&state, p, &json!({"requestId":"rollback"}), "rollback");
         assert_eq!(result.0["ok"], true);
         assert!(result.1);
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         result
     });
     assert!(!result.unwrap_err().published);
     assert_eq!(p.persisted_save(), before.persisted_save());
     assert_eq!(p.state_q, before.state_q);
     assert_eq!(
-        std::fs::read(state.data_dir.join("accounts.json")).unwrap(),
+        serde_json::to_vec(&crate::state::test_support::saved_accounts(&state)).unwrap(),
         disk
     );
-    std::fs::remove_dir(path).unwrap();
+    crate::state::test_support::fail_writes(&state, false);
     assert_eq!(buy(&state, &mut p, "rollback")["ok"], true);
-}
-
-#[test]
-fn durable_journal_pending_recovery_and_actual_restart_do_not_charge_twice() {
-    let state = test_support::state();
-    let mut p = player(&state);
-    // The durable journal can commit even when market.json cannot materialize.
-    let blocked = state.data_dir.join("market.json");
-    std::fs::create_dir(&blocked).unwrap();
-    let original = buy(&state, &mut p, "published");
-    assert_eq!(original["ok"], true);
-    assert!(state.data_dir.join("market_transaction.json").is_file());
-    let before = p.save.clone();
-    let pending = buy(&state, &mut p, "published");
-    assert_eq!(pending["ok"], false);
-    assert_eq!(pending["applied"], true);
-    assert_eq!(pending["pending"], true);
-    assert_eq!(pending["retryable"], true);
-    assert_eq!(pending["requestId"], "published");
-    assert_eq!(p.save, before);
-    std::fs::remove_dir(blocked).unwrap();
-    let next = restart(&state);
-    p.save = next.accounts.get(&p.user_id).unwrap().save.clone();
-    assert_eq!(buy(&next, &mut p, "published"), original);
-    assert_eq!(p.save["stones"], 900000);
-    assert_eq!(p.save["bag"]["tru_ma_lenh"], 200);
-    assert_eq!(p.save["bag"]["tran_ban_dao_gia"], 1);
-    assert!(!next.data_dir.join("market_transaction.json").exists());
 }
 
 #[tokio::test]

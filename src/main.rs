@@ -537,10 +537,10 @@ async fn api_update_server_config(
     }
     let mut cfg = state.config.write().await;
     let previous = cfg.clone();
-    if new_cfg
-        .save(&state.data_dir.join("server_config.json"))
-        .is_err()
-    {
+    let save_result = serde_json::to_value(&new_cfg)
+        .map_err(anyhow::Error::from)
+        .and_then(|value| state.save_runtime_document("server_config", &value));
+    if save_result.is_err() {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"ok":false,"error":"Không thể lưu cấu hình máy chủ."})),
@@ -570,7 +570,12 @@ async fn api_db_status(State(state): State<Arc<AppState>>) -> impl IntoResponse 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let app_env = std::env::var("APP_ENV").ok();
-    let database_url = std::env::var("DATABASE_URL").ok();
+    let database_url = std::env::var("DATABASE_URL")
+        .context("DATABASE_URL is required; file-backed runtime storage is disabled")?;
+    anyhow::ensure!(
+        !database_url.trim().is_empty(),
+        "DATABASE_URL is set but empty"
+    );
     let admin_token = std::env::var("ADMIN_TOKEN").ok();
     let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS").ok();
 
@@ -582,7 +587,7 @@ async fn main() -> anyhow::Result<()> {
 
     deployment::validate(
         app_env.as_deref(),
-        database_url.as_deref(),
+        Some(database_url.as_str()),
         admin_token.as_deref(),
         cors_allowed_origins.as_deref(),
     )?;
@@ -590,32 +595,36 @@ async fn main() -> anyhow::Result<()> {
     let base_dir = std::env::var_os("GAME_BASE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-    let migrations_dir = base_dir.join("migrations");
+    let db_pool = database::init_postgres_pool(&database_url)
+        .await
+        .context("DATABASE_URL was set but PostgreSQL could not be initialized")?;
+    tracing::info!("Connected to PostgreSQL database");
 
-    let db_pool = if let Some(db_url) = database_url.as_deref() {
-        match database::init_postgres_pool(db_url, &migrations_dir).await {
-            Ok(pool) => {
-                tracing::info!("Connected to PostgreSQL database");
-                Some(pool)
-            }
-            Err(err) => {
-                return Err(
-                    err.context("DATABASE_URL was set but PostgreSQL could not be initialized")
-                );
-            }
-        }
-    } else {
-        None
-    };
-
-    let state = AppState::new(base_dir, db_pool.clone())?;
-    if let Some(pool) = &db_pool {
-        database::seed_catalogs_to_postgres(pool, &state.game_data, &state.world_data).await?;
-        database::load_all_from_postgres(&state, pool).await?;
-        // Also sync any existing in-memory accounts into PostgreSQL
-        state.try_save_accounts()?;
-        state.try_save_sects()?;
+    let runtime_documents = database::load_runtime_documents(&db_pool).await?;
+    let missing_documents: Vec<_> = [
+        "server_config",
+        "giftcodes",
+        "admin_state",
+        "tournaments",
+        "ladder",
+        "territory",
+    ]
+    .into_iter()
+    .filter(|key| !runtime_documents.contains_key(*key))
+    .collect();
+    let state =
+        AppState::new_with_runtime_documents(base_dir, Some(db_pool.clone()), runtime_documents)?;
+    for key in missing_documents {
+        let value = state.runtime_document(key).with_context(|| {
+            format!("No default available for PostgreSQL runtime document {key}")
+        })?;
+        state.save_runtime_document(key, &value)?;
     }
+    database::seed_catalogs_to_postgres(&db_pool, &state.game_data, &state.world_data).await?;
+    database::load_all_from_postgres(&state, &db_pool).await?;
+    // Also sync any existing in-memory accounts into PostgreSQL
+    state.try_save_accounts()?;
+    state.try_save_sects()?;
 
     let port = std::env::var("PORT")
         .ok()
@@ -885,15 +894,5 @@ mod http_tests {
                 .unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         }
-    }
-
-    #[test]
-    fn malformed_config_is_not_overwritten() {
-        let dir = std::env::temp_dir().join(format!("pixel-config-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("server_config.json");
-        std::fs::write(&path, "{broken").unwrap();
-        assert!(ServerConfig::load_or_create(&path).is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{broken");
     }
 }

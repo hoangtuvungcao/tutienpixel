@@ -3,6 +3,8 @@ use crate::systems::combat::{
     add_bag_item, add_stones, bag_item_count, push_player_state, remove_bag_item, send_to_player,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -208,8 +210,11 @@ pub(super) fn packet(state: &AppState, s: &SectRecord, id: &str) -> Value {
 }
 
 fn task_book(p: &OnlinePlayer, sid: Option<&str>, now: i64) -> Value {
-    let mut book = p
-        .save
+    task_book_from_save(&p.save, sid, now)
+}
+
+fn task_book_from_save(save: &Value, sid: Option<&str>, now: i64) -> Value {
+    let mut book = save
         .get("flags")
         .and_then(|f| f.get("sect_nv"))
         .filter(|v| v.is_object())
@@ -699,6 +704,7 @@ fn execute(
     cmd: &str,
     payload: &Value,
     invite_target: Option<&Value>,
+    saves: &mut HashMap<String, Value>,
 ) -> Value {
     let now = AppState::now_ms();
     let sid = member_sect(state, &p.id);
@@ -1144,18 +1150,13 @@ fn execute(
                             return fail("Không có quyền trục xuất thành viên này.");
                         }
                         s.thanh_vien.retain(|m| member_id(m) != id);
-                        if let Some(mut account) = state.accounts.get_mut(id) {
-                            if !account
-                                .save
-                                .get("flags")
-                                .map(Value::is_object)
-                                .unwrap_or(false)
-                            {
-                                account.save["flags"] = json!({});
+                        if let Some(save) = saves.get_mut(id) {
+                            if !save.get("flags").map(Value::is_object).unwrap_or(false) {
+                                save["flags"] = json!({});
                             }
-                            account.save["flags"]["sect_ban_until"] = json!(now + 21_600_000);
-                            if account.save["flags"]["sect_nv"].is_object() {
-                                account.save["flags"]["sect_nv"]["dang"] = Value::Null;
+                            save["flags"]["sect_ban_until"] = json!(now + 21_600_000);
+                            if save["flags"]["sect_nv"].is_object() {
+                                save["flags"]["sect_nv"]["dang"] = Value::Null;
                             }
                         }
                     } else {
@@ -1223,9 +1224,6 @@ fn execute(
                     }
                     if payload.get("xacNhan").and_then(Value::as_bool) != Some(true) {
                         return fail("Cần xác nhận giải tán.");
-                    }
-                    if !state.transaction_storage_ready() {
-                        return fail("Giải tán tông môn chưa mở khi dùng PostgreSQL.");
                     }
                     drop(s);
                     state.sects.remove(&sid);
@@ -1297,6 +1295,80 @@ fn execute(
     }
 }
 
+fn sect_memberships(state: &AppState) -> HashMap<String, String> {
+    let mut memberships = HashMap::new();
+    for sect in &state.sects {
+        memberships.insert(sect.chu_id.clone(), sect.id.clone());
+        for member in &sect.thanh_vien {
+            memberships.insert(member_id(member).to_owned(), sect.id.clone());
+        }
+    }
+    memberships
+}
+
+fn cancel_membership_task(save: &mut Value, sid: Option<&str>, now: i64) {
+    let mut book = task_book_from_save(save, sid, now);
+    // Leaving and then rejoining the same sect cannot revive an old mission.
+    book["dang"] = Value::Null;
+    if !save["flags"].is_object() {
+        save["flags"] = json!({});
+    }
+    save["flags"]["sect_nv"] = book;
+}
+
+const RECEIPTS: &str = "sect_receipts";
+
+fn sect_intent(cmd: &str, payload: &Value) -> Value {
+    let mut args = payload.clone();
+    if let Some(args) = args.as_object_mut() {
+        for key in ["op", "cmd", "rid", "session", "sessionId"] {
+            args.remove(key);
+        }
+    }
+    json!({"cmd":cmd,"args":args})
+}
+
+fn cached_request(p: &OnlinePlayer, session: &str, rid: u64, intent: &Value) -> Option<Value> {
+    let book = &p.save["flags"][RECEIPTS];
+    if book["session"] != session {
+        return None;
+    }
+    if let Some(receipt) = book["receipts"].get(rid.to_string()) {
+        return Some(if receipt["intent"] == *intent {
+            receipt["result"].clone()
+        } else {
+            fail("Mã yêu cầu đã dùng cho thao tác khác.")
+        });
+    }
+    if book["lastRid"].as_u64().unwrap_or(0) >= rid {
+        return Some(fail("Yêu cầu đã cũ; hãy mở lại bảng tông môn."));
+    }
+    None
+}
+
+fn remember_request(p: &mut OnlinePlayer, session: &str, rid: u64, intent: &Value, result: &Value) {
+    if !p.save["flags"].is_object() {
+        p.save["flags"] = json!({});
+    }
+    if p.save["flags"][RECEIPTS]["session"] != session {
+        p.save["flags"][RECEIPTS] = json!({"session":session,"lastRid":0,"receipts":{}});
+    }
+    let book = &mut p.save["flags"][RECEIPTS];
+    book["lastRid"] = json!(rid);
+    book["receipts"][rid.to_string()] = json!({"intent":intent,"result":result});
+    let receipts = book["receipts"].as_object_mut().unwrap();
+    while receipts.len() > 64 {
+        let Some(first) = receipts
+            .keys()
+            .min_by_key(|key| key.parse::<u64>().unwrap_or(0))
+            .cloned()
+        else {
+            break;
+        };
+        receipts.remove(&first);
+    }
+}
+
 pub(super) async fn handle(
     state: &Arc<AppState>,
     room: &Arc<tokio::sync::RwLock<MapRoom>>,
@@ -1331,57 +1403,108 @@ pub(super) async fn handle(
     };
     let mut room_guard = room.write().await;
     let p = room_guard.players.get_mut(id)?;
-    let sender_previous_sect = member_sect(state, id);
-    let task_transaction = matches!(cmd, "sect.nv.nop" | "sect.giaiTan");
-    let mut result = if task_transaction {
-        match state.transact_sect_task(p, |p| {
-            let before = p.save.clone();
-            let result = execute(state, p, cmd, payload, invite_target.as_ref());
-            let changed = p.save != before || (cmd == "sect.giaiTan" && result["ok"] == true);
-            (result, changed)
+    let mutating = !matches!(cmd, "sect.xem" | "sect.danhSach" | "sect.nv.xem");
+    let previous_memberships = sect_memberships(state);
+    let transport = if mutating {
+        if let Some(session) = state.active_sessions.get(&p.user_id) {
+            let Some(rid) = payload["rid"]
+                .as_u64()
+                .filter(|rid| *rid > 0 && *rid <= 9_007_199_254_740_991)
+            else {
+                return Some(fail("Mã yêu cầu tông môn không hợp lệ."));
+            };
+            Some((format!("{:x}", Sha256::digest(session.as_bytes())), rid))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let intent = sect_intent(cmd, payload);
+    let mut replayed = false;
+    let mut committed_result = Value::Null;
+    let mut result = if mutating {
+        match state.transact_sect_accounts(p, |p, saves| {
+            if let Some((session, rid)) = &transport {
+                if let Some(mut result) = cached_request(p, session, *rid, &intent) {
+                    replayed = true;
+                    if result["nv"].is_object() {
+                        result["nv"] = task_state(state, p);
+                    }
+                    return (result, false);
+                }
+            }
+            let result = execute(state, p, cmd, payload, invite_target.as_ref(), saves);
+            if result["ok"] != true {
+                return (result, false);
+            }
+            let memberships = sect_memberships(state);
+            let now = AppState::now_ms();
+            for user in previous_memberships.keys().chain(memberships.keys()) {
+                if previous_memberships.get(user) == memberships.get(user) {
+                    continue;
+                }
+                let sid = memberships.get(user).map(String::as_str);
+                if user == &p.user_id {
+                    cancel_membership_task(&mut p.save, sid, now);
+                } else if let Some(save) = saves.get_mut(user) {
+                    cancel_membership_task(save, sid, now);
+                }
+            }
+            if let Some((session, rid)) = &transport {
+                remember_request(p, session, *rid, &intent, &result);
+            }
+            committed_result = result.clone();
+            (result, true)
         }) {
             Ok(result) => result,
             Err(error) => {
-                tracing::error!(%error, player_id = id, "Cannot durably complete sect task");
-                json!({"ok":false,"why":if state.db_pool.is_some(){"Nộp nhiệm vụ tông môn chưa mở khi dùng PostgreSQL."}else{"Chưa xác nhận được lưu thưởng nhiệm vụ, vui lòng thử lại."},"nv":task_state(state,p)})
+                tracing::error!(%error, player_id = id, cmd, published = error.published, "Cannot commit sect operation");
+                json!({"ok":false,"applied":error.published,"pending":error.published,
+                    "why":if error.published {"Thao tác đã ghi nhận; đang đồng bộ lưu trữ. Hãy mở lại bảng tông môn."} else {"Chưa ghi nhận được thao tác tông môn. Hãy thử lại."},
+                    "nv":task_state(state,p)})
             }
         }
     } else {
-        execute(state, p, cmd, payload, invite_target.as_ref())
+        execute(
+            state,
+            p,
+            cmd,
+            payload,
+            invite_target.as_ref(),
+            &mut HashMap::new(),
+        )
     };
-    let mutating = !matches!(cmd, "sect.xem" | "sect.danhSach" | "sect.nv.xem");
-    if result["ok"] == true && mutating {
+    let publish = mutating && (result["ok"] == true || result["applied"] == true);
+    if publish {
         if cmd.starts_with("sect.nv.") && result["nv"].is_object() {
             send_to_player(p, &json!({"op":"sect","act":"nv","nv":result["nv"]}));
         }
         push_player_state(p, cmd, None);
-        if !task_transaction {
-            if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-                account.save = p.persisted_save();
-                account.appearance = p.appearance.clone();
-            }
-            state.save_sects();
-            state.save_accounts();
-        }
     }
     drop(room_guard);
-    if result["ok"] == true && mutating {
+    if publish && !replayed {
         // Source-room locks are released before visiting other rooms. Updating
         // every online roster field also clears stale membership after kicks.
         let rooms: Vec<_> = state.rooms.iter().map(|r| r.value().clone()).collect();
-        let chat = result.get("chatLine").cloned();
+        let chat = committed_result.get("chatLine");
         let sender_sect = member_sect(state, id);
         for room in rooms {
             let mut room = room.write().await;
             for p in room.players.values_mut() {
                 let sid = member_sect(state, &p.id);
-                let changed = p.sect_id != sid || (p.id == id && sender_previous_sect != sid);
+                let changed = p.sect_id != sid || previous_memberships.get(&p.id) != sid.as_ref();
                 p.sect_id = sid.clone();
                 p.sect_name = sid
                     .as_ref()
                     .and_then(|id| state.sects.get(id).map(|s| s.ten.clone()));
                 if changed {
-                    let book = task_book(p, sid.as_deref(), AppState::now_ms());
+                    let book = state
+                        .accounts
+                        .get(&p.user_id)
+                        .and_then(|account| account.save["flags"]["sect_nv"].as_object().cloned())
+                        .map(Value::Object)
+                        .unwrap_or_else(|| task_book(p, sid.as_deref(), AppState::now_ms()));
                     if !p.save["flags"].is_object() {
                         p.save["flags"] = json!({});
                     }
@@ -1391,7 +1514,7 @@ pub(super) async fn handle(
                         &json!({"op":"sect","act":"nv","nv":task_packet(state,p,sid.as_deref(),&book)}),
                     );
                 }
-                if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
+                if let Some(account) = state.accounts.get(&p.user_id) {
                     if let Some(until) = account
                         .save
                         .get("flags")
@@ -1402,9 +1525,6 @@ pub(super) async fn handle(
                             p.save["flags"] = json!({});
                         }
                         p.save["flags"]["sect_ban_until"] = json!(until);
-                    }
-                    if changed {
-                        account.save = p.persisted_save();
                     }
                 }
                 let view = sid.as_ref().and_then(|sid| {
@@ -1417,19 +1537,16 @@ pub(super) async fn handle(
                     send_to_player(p, &json!({"op":"sect","act":"state","tong":view}));
                 }
                 if sid.is_some() && sid == sender_sect {
-                    if let Some(chat) = &chat {
+                    if let Some(chat) = chat {
                         send_to_player(p, chat);
                     }
                 }
-                if result.get("inviteTarget").and_then(Value::as_str) == Some(&p.id) {
-                    if let Some(invite) = result.get("inviteLine") {
+                if committed_result.get("inviteTarget").and_then(Value::as_str) == Some(&p.id) {
+                    if let Some(invite) = committed_result.get("inviteLine") {
                         send_to_player(p, invite);
                     }
                 }
             }
-        }
-        if !task_transaction {
-            state.save_accounts();
         }
     }
     // The chat event has already been delivered through the sect channel.
@@ -2447,8 +2564,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn task_payout_recovers_both_stores_after_partial_snapshot_and_replays_once() {
-        for blocked in ["accounts.json", "sects.json"] {
+    async fn task_payout_sql_commit_restarts_and_replays_once() {
+        for _domain in ["accounts", "sects"] {
             let (state, room, id, sid) = mission_player().await;
             room.write().await.players.get_mut(&id).unwrap().save["bag"] =
                 json!({"nam_linh_chi":10});
@@ -2465,9 +2582,6 @@ mod tests {
                 true
             );
             state.accounts.get_mut(&id).unwrap().token = "rotated-before-task".into();
-            let path = state.data_dir.join(blocked);
-            std::fs::remove_file(&path).unwrap();
-            std::fs::create_dir(&path).unwrap();
             let result = handle(
                 &state,
                 &room,
@@ -2479,9 +2593,8 @@ mod tests {
             .unwrap();
             assert_eq!(
                 result["ok"], true,
-                "the synchronized journal is the commit even if {blocked} is unavailable"
+                "SQL commits the account and sect reward together"
             );
-            assert!(state.data_dir.join("market_transaction.json").is_file());
             assert_eq!(state.sects.get(&sid).unwrap().co["congHien"], 15);
             assert_eq!(
                 bag_item_count(&room.read().await.players[&id].save, "chien_huan"),
@@ -2489,18 +2602,7 @@ mod tests {
             );
             // No autosave or successful replay before restart: recovery alone
             // must materialize the task book, inventory and sect reward.
-            std::fs::remove_dir(&path).unwrap();
-            std::fs::write(
-                state.data_dir.join("game_data.json"),
-                include_str!("../../data/game_data.json"),
-            )
-            .unwrap();
-            std::fs::write(
-                state.data_dir.join("world_data.json"),
-                include_str!("../../data/world_data.json"),
-            )
-            .unwrap();
-            let restarted = AppState::new(state.base_dir.clone(), None).unwrap();
+            let restarted = crate::state::test_support::restart(&state);
             let mut p = room.read().await.players[&id].clone();
             {
                 let saved = restarted.accounts.get(&id).unwrap();
@@ -2519,7 +2621,6 @@ mod tests {
                 .online_users
                 .insert(id.clone(), (p.map_id.clone(), p.khu));
             new_room.write().await.players.insert(id.clone(), p);
-            assert!(!state.data_dir.join("market_transaction.json").exists());
             assert_eq!(
                 handle(
                     &restarted,
@@ -2582,8 +2683,7 @@ mod tests {
         );
         while rx.try_recv().is_ok() {}
         let before = room.read().await.players[&id].save.clone();
-        let path = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         assert_eq!(
             handle(
                 &state,
@@ -2612,7 +2712,7 @@ mod tests {
             rx.try_recv().is_err(),
             "failed persistence must not emit success/state packets"
         );
-        std::fs::remove_dir(path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         assert_eq!(
             handle(
                 &state,
@@ -2632,8 +2732,254 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sect_mutations_roll_back_sql_failure_before_sending_events() {
+        let state = test_support::state();
+        let (room, leader, mut rx) = player(&state, "Leader", "bat_quai_thach_phan").await;
+        let (student_room, student, mut student_rx) = player(&state, "Student", "tan_vien").await;
+        let creation = json!({"ten":"Thanh Van","phe":"chinh_dao","bieuTuong":"kiem"});
+        test_support::fail_writes(&state, true);
+        assert_eq!(
+            handle(&state, &room, &leader, "sect.lap", &creation)
+                .await
+                .unwrap()["ok"],
+            false
+        );
+        assert!(state.sects.is_empty());
+        assert_eq!(
+            bag_item_count(&room.read().await.players[&leader].save, "tong_mon_lenh"),
+            1
+        );
+        assert!(rx.try_recv().is_err());
+        test_support::fail_writes(&state, false);
+        let created = handle(&state, &room, &leader, "sect.lap", &creation)
+            .await
+            .unwrap();
+        assert_eq!(created["ok"], true);
+        let sid = created["tong"]["id"].as_str().unwrap().to_owned();
+        {
+            let mut locked = room.write().await;
+            let p = locked.players.get_mut(&leader).unwrap();
+            p.x = 432.0;
+            p.y = 608.0;
+            p.save["stones"] = json!(20_000);
+        }
+        while rx.try_recv().is_ok() {}
+        while student_rx.try_recv().is_ok() {}
+        test_support::fail_writes(&state, true);
+        for (cmd, payload) in [
+            ("sect.muaLenh", json!({})),
+            ("sect.dongGop", json!({"linhThach":200})),
+            ("sect.sua", json!({"slogan":"Dong tam"})),
+            ("sect.moi", json!({"targetId":student})),
+            ("sect.chat", json!({"text":"Dong mon"})),
+            ("sect.nv.nhan", json!({"id":"linh_chi"})),
+            ("sect.giaiTan", json!({"xacNhan":true})),
+        ] {
+            let before = room.read().await.players[&leader].save.clone();
+            let before_sect = serde_json::to_value(state.sects.get(&sid).unwrap().value()).unwrap();
+            let before_account = state.accounts.get(&leader).unwrap().save.clone();
+            assert_eq!(
+                handle(&state, &room, &leader, cmd, &payload).await.unwrap()["ok"],
+                false,
+                "{cmd}"
+            );
+            assert_eq!(room.read().await.players[&leader].save, before, "{cmd}");
+            assert_eq!(
+                serde_json::to_value(state.sects.get(&sid).unwrap().value()).unwrap(),
+                before_sect,
+                "{cmd}"
+            );
+            assert_eq!(
+                state.accounts.get(&leader).unwrap().save,
+                before_account,
+                "{cmd}"
+            );
+            assert!(
+                rx.try_recv().is_err(),
+                "{cmd} emitted a state packet before commit"
+            );
+            assert!(
+                student_rx.try_recv().is_err(),
+                "{cmd} emitted an invite before commit"
+            );
+        }
+        assert_eq!(
+            handle(
+                &state,
+                &student_room,
+                &student,
+                "sect.xinVao",
+                &json!({"sectId":sid})
+            )
+            .await
+            .unwrap()["ok"],
+            false
+        );
+        assert!(state.sects.get(&sid).unwrap().don_xin.is_empty());
+        assert!(student_rx.try_recv().is_err());
+        test_support::fail_writes(&state, false);
+        assert_eq!(
+            handle(
+                &state,
+                &room,
+                &leader,
+                "sect.nv.nhan",
+                &json!({"id":"linh_chi"})
+            )
+            .await
+            .unwrap()["ok"],
+            true
+        );
+        while rx.try_recv().is_ok() {}
+        let before = room.read().await.players[&leader].save.clone();
+        test_support::fail_writes(&state, true);
+        assert_eq!(
+            handle(&state, &room, &leader, "sect.nv.bo", &json!({}))
+                .await
+                .unwrap()["ok"],
+            false
+        );
+        assert_eq!(room.read().await.players[&leader].save, before);
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn donation_and_notifications_replay_once_after_sql_commit_and_restart() {
+        let (state, room, leader, sid) = mission_player().await;
+        let (_, student, mut student_rx) = player(&state, "Student", "tan_vien").await;
+        state
+            .active_sessions
+            .insert(leader.clone(), "sect-session".into());
+        let donation = json!({"rid":1,"linhThach":200});
+        for _ in 0..2 {
+            assert_eq!(
+                handle(&state, &room, &leader, "sect.dongGop", &donation)
+                    .await
+                    .unwrap()["ok"],
+                true
+            );
+        }
+        assert_eq!(room.read().await.players[&leader].save["stones"], 800);
+        assert_eq!(state.sects.get(&sid).unwrap().quy, 200);
+        assert_eq!(
+            handle(
+                &state,
+                &room,
+                &leader,
+                "sect.dongGop",
+                &json!({"rid":1,"linhThach":300})
+            )
+            .await
+            .unwrap()["ok"],
+            false
+        );
+        for _ in 0..2 {
+            assert_eq!(
+                handle(
+                    &state,
+                    &room,
+                    &leader,
+                    "sect.moi",
+                    &json!({"rid":2,"targetId":student})
+                )
+                .await
+                .unwrap()["ok"],
+                true
+            );
+        }
+        let mut invitations = 0;
+        while let Ok(packet) = student_rx.try_recv() {
+            let packet: Value = serde_json::from_str(&packet).unwrap();
+            invitations += usize::from(packet["op"] == "sect" && packet["act"] == "invite");
+        }
+        assert_eq!(invitations, 1);
+        assert_eq!(pending_invites(&state, &student).len(), 1);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        room.write().await.players.get_mut(&leader).unwrap().tx = tx;
+        for _ in 0..2 {
+            assert_eq!(
+                handle(
+                    &state,
+                    &room,
+                    &leader,
+                    "sect.chat",
+                    &json!({"rid":3,"text":"Dong mon"})
+                )
+                .await
+                .unwrap()["ok"],
+                true
+            );
+        }
+        let mut chat_lines = 0;
+        while let Ok(packet) = rx.try_recv() {
+            let packet: Value = serde_json::from_str(&packet).unwrap();
+            chat_lines += usize::from(packet["op"] == "sect" && packet["act"] == "chat");
+        }
+        assert_eq!(chat_lines, 1);
+        let restarted = test_support::restart(&state);
+        assert_eq!(restarted.accounts.get(&leader).unwrap().save["stones"], 800);
+        assert_eq!(restarted.sects.get(&sid).unwrap().quy, 200);
+        assert_eq!(
+            restarted.sects.get(&sid).unwrap().co["chat"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(pending_invites(&restarted, &student).len(), 1);
+        let mut p = room.read().await.players[&leader].clone();
+        p.save = restarted.accounts.get(&leader).unwrap().save.clone();
+        let new_room = restarted.get_or_create_room(&p.map_id, p.khu);
+        restarted
+            .online_users
+            .insert(leader.clone(), (p.map_id.clone(), p.khu));
+        restarted
+            .active_sessions
+            .insert(leader.clone(), "sect-session".into());
+        new_room.write().await.players.insert(leader.clone(), p);
+        assert_eq!(
+            handle(&restarted, &new_room, &leader, "sect.dongGop", &donation)
+                .await
+                .unwrap()["ok"],
+            true
+        );
+        assert_eq!(new_room.read().await.players[&leader].save["stones"], 800);
+        assert_eq!(restarted.sects.get(&sid).unwrap().quy, 200);
+        assert_eq!(
+            handle(
+                &restarted,
+                &new_room,
+                &leader,
+                "sect.dongGop",
+                &json!({"rid":0,"linhThach":200})
+            )
+            .await
+            .unwrap()["ok"],
+            false
+        );
+        assert_eq!(
+            handle(
+                &restarted,
+                &new_room,
+                &leader,
+                "sect.dongGop",
+                &json!({"linhThach":200})
+            )
+            .await
+            .unwrap()["ok"],
+            false
+        );
+    }
+
+    #[tokio::test]
     async fn membership_changes_clear_live_tracker_and_persist_cancelled_tasks_even_offline() {
-        for mode in ["leave", "kick", "offline-kick"] {
+        for mode in [
+            "leave",
+            "kick",
+            "offline-kick",
+            "dissolve",
+            "offline-dissolve",
+        ] {
             let (state, room, leader, sid) = mission_player().await;
             let (student_room, student, mut rx) =
                 player(&state, "Student", "bat_quai_thach_phan").await;
@@ -2663,31 +3009,68 @@ mod tests {
                 true
             );
             while rx.try_recv().is_ok() {}
-            if mode == "offline-kick" {
+            let previous_sect = state.sects.get(&sid).unwrap().value().clone();
+            if mode.starts_with("offline-") {
                 student_room.write().await.players.remove(&student);
                 state.online_users.remove(&student);
             }
-            let result = if mode == "leave" {
-                handle(&state, &student_room, &student, "sect.roi", &json!({}))
-                    .await
-                    .unwrap()
+            let (action_room, actor, command, payload) = if mode == "leave" {
+                (&student_room, &student, "sect.roi", json!({}))
+            } else if mode.ends_with("dissolve") {
+                (&room, &leader, "sect.giaiTan", json!({"xacNhan":true}))
             } else {
-                handle(
-                    &state,
-                    &room,
-                    &leader,
-                    "sect.duoi",
-                    &json!({"targetId":student}),
-                )
-                .await
-                .unwrap()
+                (&room, &leader, "sect.duoi", json!({"targetId":student}))
             };
+            let before_account = state.accounts.get(&student).unwrap().save.clone();
+            test_support::fail_writes(&state, true);
+            assert_eq!(
+                handle(&state, action_room, actor, command, &payload)
+                    .await
+                    .unwrap()["ok"],
+                false,
+                "{mode}"
+            );
+            assert_eq!(
+                state.accounts.get(&student).unwrap().save,
+                before_account,
+                "{mode}"
+            );
+            assert_eq!(
+                serde_json::to_value(state.sects.get(&sid).unwrap().value()).unwrap(),
+                serde_json::to_value(&previous_sect).unwrap(),
+                "{mode}"
+            );
+            assert!(
+                rx.try_recv().is_err(),
+                "failed {mode} must not clear the live task"
+            );
+            test_support::fail_writes(&state, false);
+            let result = handle(&state, action_room, actor, command, &payload)
+                .await
+                .unwrap();
             assert_eq!(result["ok"], true, "{mode}");
             assert!(
                 state.accounts.get(&student).unwrap().save["flags"]["sect_nv"]["dang"].is_null(),
                 "{mode}"
             );
-            if mode != "offline-kick" {
+            let restarted = test_support::restart(&state);
+            assert!(
+                restarted.accounts.get(&student).unwrap().save["flags"]["sect_nv"]["dang"]
+                    .is_null(),
+                "{mode} must survive restart"
+            );
+            if mode.ends_with("kick") {
+                assert!(
+                    restarted.accounts.get(&student).unwrap().save["flags"]["sect_ban_until"]
+                        .as_i64()
+                        .unwrap()
+                        > AppState::now_ms()
+                );
+            }
+            if mode.ends_with("dissolve") {
+                assert!(restarted.sects.is_empty());
+            }
+            if !mode.starts_with("offline-") {
                 let mut cleared = false;
                 while let Ok(packet) = rx.try_recv() {
                     let packet: Value = serde_json::from_str(&packet).unwrap();
@@ -2706,6 +3089,9 @@ mod tests {
                 );
             }
             // Joining the same sect later must not resurrect the cancelled task.
+            if !state.sects.contains_key(&sid) {
+                state.sects.insert(sid.clone(), previous_sect);
+            }
             state
                 .sects
                 .get_mut(&sid)

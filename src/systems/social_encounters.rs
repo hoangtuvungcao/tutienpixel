@@ -201,6 +201,33 @@ fn allowed(state: &AppState, p: &OnlinePlayer, s: Spec, now: i64) -> Result<(), 
     if s.group && sect_id(state, p).is_none() {
         return Err("Hoạt động này cần đồng môn trong tông.");
     }
+    if s.kind == "huthien" {
+        let rules = &state.world_data["HuThien"];
+        let guild = sect_id(state, p).ok_or("Chưa ở trong tông.")?;
+        let sect = state.sects.get(&guild).ok_or("Chưa ở trong tông.")?;
+        let age = |at: Option<i64>, minimum: &str| {
+            at.is_some_and(|at| {
+                at >= 0
+                    && now.saturating_sub(at)
+                        >= rules[minimum]
+                            .as_i64()
+                            .filter(|v| *v >= 0)
+                            .unwrap_or(i64::MAX)
+            })
+        };
+        if !age(sect.co["taoLuc"].as_i64(), "TUOI_TONG_MS") {
+            return Err("Tông chưa đủ tuổi tham dự Sỹ Sách Điện.");
+        }
+        if !age(
+            sect.thanh_vien
+                .iter()
+                .find(|member| member["id"] == p.id)
+                .and_then(|member| member["vaoLuc"].as_i64()),
+            "TUOI_THANH_VIEN_MS",
+        ) {
+            return Err("Đạo hữu gia nhập tông chưa đủ thời gian tham dự Sỹ Sách Điện.");
+        }
+    }
     if p.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > now {
         return Err("Đang bị giam.");
     }
@@ -354,23 +381,6 @@ pub(super) fn start(state: &AppState, players: &mut [OnlinePlayer], kind: &str, 
         {
             return fail("Cần ít nhất ba đồng môn đủ điều kiện trong cùng khu.");
         }
-        if s.kind == "huthien" {
-            let sect = state.sects.get(&guild).unwrap();
-            if now - sect.co["taoLuc"].as_i64().unwrap_or(now) < 10_800_000 {
-                return fail("Tông cần thành lập ít nhất ba giờ.");
-            }
-            if players.iter().any(|p| {
-                now - sect
-                    .thanh_vien
-                    .iter()
-                    .find(|m| m["id"] == p.id)
-                    .and_then(|m| m["vaoLuc"].as_i64())
-                    .unwrap_or(now)
-                    < 10_800_000
-            }) {
-                return fail("Mỗi đồng môn cần gia nhập ít nhất ba giờ.");
-            }
-        }
     }
     let id = uuid::Uuid::new_v4();
     let khu =
@@ -424,6 +434,26 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
         .collect();
     if ids.is_empty() {
         return false;
+    }
+    if room
+        .social_runtime
+        .contains_key(crate::systems::combat::COMBAT_STAGED)
+    {
+        for id in ids {
+            let p = room.players.get_mut(&id).unwrap();
+            let changed_map = p.save[SAVE]["map"] != session["map"];
+            for key in SHARED {
+                p.save[SAVE][*key] = session[*key].clone();
+            }
+            if changed_map {
+                p.save[SAVE]["pendingWarp"] = warp(
+                    state,
+                    session["map"].as_str().unwrap_or("tan_vien"),
+                    session["khu"].as_u64().unwrap_or(1) as u32,
+                );
+            }
+        }
+        return true;
     }
     let mut players: Vec<_> = ids.iter().map(|id| room.players[id].clone()).collect();
     let result = state.transact_players_state(&mut players, |players| {
@@ -502,10 +532,22 @@ pub(super) fn hit(
         || p.save[SAVE]["active"] != true
         || p.save[SAVE]["done"] == true
         || p.save[SAVE]["spectator"] == true
+        || p.hp <= 0.0
+        || !p.hp.is_finite()
+        || !damage.is_finite()
+        || damage <= 0.0
     {
         return true;
     }
     let mut session = shared_from(state, p);
+    if session["active"] != true
+        || session["done"] == true
+        || now >= session["end"].as_i64().unwrap_or(0)
+        || p.map_id != session["map"].as_str().unwrap_or("")
+        || p.khu as u64 != session["khu"].as_u64().unwrap_or(0)
+    {
+        return true;
+    }
     let Some(index) = session["mobs"]
         .as_array()
         .into_iter()
@@ -881,7 +923,7 @@ pub(super) fn legacy_status(state: &AppState, p: &OnlinePlayer, now: i64) -> Val
     if active {
         ht["st"] = json!({
             "doiMinh": members,
-            "toi": {"haSat": 0, "chet": session["lives"].as_u64().unwrap_or(3).saturating_sub(3)},
+            "toi": {"haSat": 0, "chet": 3_u64.saturating_sub(session["lives"].as_u64().unwrap_or(3))},
             "luat": {"pk": rules["PK_AI"], "pkDinh": 1},
             "doi": htd_party.clone(),
             "ai1": ht["ai1"],
@@ -923,7 +965,15 @@ pub(super) fn catalog(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
 }
 
 fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -> Value {
-    if p.save[SAVE]["active"] != true || p.save[SAVE]["done"] == true || p.downed {
+    if p.save[SAVE]["active"] != true
+        || p.save[SAVE]["done"] == true
+        || p.downed
+        || p.hp <= 0.0
+        || !p.hp.is_finite()
+        || now >= p.save[SAVE]["end"].as_i64().unwrap_or(0)
+        || p.map_id != p.save[SAVE]["map"].as_str().unwrap_or("")
+        || p.khu as u64 != p.save[SAVE]["khu"].as_u64().unwrap_or(0)
+    {
         return fail("Không có tương tác đang hoạt động.");
     }
     let id = payload["id"]
@@ -1180,19 +1230,31 @@ pub(super) fn handle(
         action,
         "vao" | "mo" | "ghiDanh" | "tim" | "chapNhan" | "thachDau"
     ) {
+        // The initiating player must qualify too. Otherwise an ineligible
+        // caller can consume other members' daily entries without entering.
+        if let Err(why) = allowed(state, p, s, now) {
+            return Some(fail(why));
+        }
         let members: Vec<_> = if s.group {
             let Some(guild) = sect_id(state, p) else {
                 return Some(fail("Cần gia nhập tông môn."));
             };
-            room.players
+            let mut members: Vec<_> = room
+                .players
                 .values()
                 .filter(|other| {
                     sect_id(state, other).as_ref() == Some(&guild)
                         && allowed(state, other, s, now).is_ok()
                 })
                 .map(|p| p.id.clone())
-                .take(if kind == "lamlang" { 15 } else { 10 })
-                .collect()
+                .collect();
+            members.sort();
+            // Always retain the caller when the room contains more eligible
+            // players than the admitted roster can hold.
+            members.retain(|id| id != player);
+            members.insert(0, player.to_owned());
+            members.truncate(if kind == "lamlang" { 15 } else { 10 });
+            members
         } else {
             vec![player.to_string()]
         };
@@ -1445,6 +1507,170 @@ mod tests {
         assert_eq!(result["ok"], false);
         assert_eq!(result["applied"], false);
         assert_eq!(roster[0].save, before);
+    }
+
+    #[tokio::test]
+    async fn expired_or_displaced_encounters_cannot_receive_hits_or_interactions() {
+        let state = test_support::state();
+        let mut player = active_huthien_player(&state);
+        let at = now();
+        let enemy = player.save[SAVE]["mobs"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let room_arc = state.get_or_create_room(&player.map_id, player.khu);
+        let mut room = room_arc.write().await;
+        room.players.insert(player.id.clone(), player.clone());
+        load_stage(&state, &mut room, &player.save[SAVE]);
+        let before = player.save.clone();
+        for damage in [f64::NAN, f64::INFINITY, -1.0, 0.0] {
+            assert!(hit(&state, &mut room, &player.id, &enemy, damage, at));
+            assert_eq!(room.players[&player.id].save, before);
+        }
+        assert!(hit(
+            &state,
+            &mut room,
+            &player.id,
+            &enemy,
+            1.0e9,
+            at + 1_800_000
+        ));
+        assert_eq!(room.players[&player.id].save, before);
+
+        room.players.get_mut(&player.id).unwrap().map_id = "tan_vien".into();
+        assert!(hit(&state, &mut room, &player.id, &enemy, 1.0e9, at));
+        assert_eq!(room.players[&player.id].save, before);
+        room.players.get_mut(&player.id).unwrap().map_id = "hu_thien_1".into();
+        room.players.get_mut(&player.id).unwrap().khu += 1;
+        assert!(hit(&state, &mut room, &player.id, &enemy, 1.0e9, at));
+        assert_eq!(room.players[&player.id].save, before);
+
+        player.save[SAVE]["stage"] = json!(4);
+        player.save[SAVE]["map"] = json!("hu_thien_4");
+        player.map_id = "hu_thien_4".into();
+        player.x = 528.0;
+        player.y = 336.0;
+        player.save[SAVE]["objectives"] =
+            json!([{"id":"mat_that","x":528,"y":336,"done":false,"channel":3000}]);
+        let before = player.save.clone();
+        assert_eq!(
+            interact(
+                &state,
+                &mut player,
+                &json!({"id":"mat_that"}),
+                at + 1_800_000
+            )["ok"],
+            false
+        );
+        assert_eq!(player.save, before);
+        player.map_id = "tan_vien".into();
+        assert_eq!(
+            interact(&state, &mut player, &json!({"id":"mat_that"}), at)["ok"],
+            false
+        );
+        assert_eq!(player.save, before);
+        player.map_id = "hu_thien_4".into();
+        player.khu += 1;
+        assert_eq!(
+            interact(&state, &mut player, &json!({"id":"mat_that"}), at)["ok"],
+            false
+        );
+        assert_eq!(player.save, before);
+    }
+
+    #[test]
+    fn legacy_huthien_status_reports_actual_deaths_and_published_membership_age() {
+        let state = test_support::state();
+        let mut player = active_huthien_player(&state);
+        player.save[SAVE]["lives"] = json!(1);
+        assert_eq!(
+            legacy_status(&state, &player, now())["st"]["toi"]["chet"],
+            2
+        );
+
+        player.save[SAVE]["active"] = json!(false);
+        let old = now() - 10_800_000;
+        let sect = crate::state::SectRecord {
+            id: "age-check-sect".into(),
+            ten: "Age Check".into(),
+            phe: "chinh_dao".into(),
+            chu_id: player.id.clone(),
+            chu_ten: player.name.clone(),
+            cap: 1,
+            quy: 0,
+            thong_bao: String::new(),
+            co: json!({"taoLuc":old}),
+            thanh_vien: vec![json!({"id":player.id,"vaoLuc":old})],
+            don_xin: vec![],
+        };
+        state.sects.insert(sect.id.clone(), sect);
+        assert!(allowed(&state, &player, spec("huthien").unwrap(), now()).is_ok());
+        state.sects.get_mut("age-check-sect").unwrap().thanh_vien[0]["vaoLuc"] = json!(now() - 1);
+        let status = legacy_status(&state, &player, now());
+        assert_eq!(status["toi"]["duDieuKienCoBan"], false);
+        assert!(status["toi"]["lyText"]
+            .as_str()
+            .unwrap()
+            .contains("gia nhập"));
+        state.sects.get_mut("age-check-sect").unwrap().thanh_vien[0]["vaoLuc"] = json!(old);
+        state.sects.get_mut("age-check-sect").unwrap().co["taoLuc"] = json!(now() - 1);
+        let status = legacy_status(&state, &player, now());
+        assert_eq!(status["toi"]["duDieuKienCoBan"], false);
+        assert!(status["toi"]["lyText"].as_str().unwrap().contains("tuổi"));
+    }
+
+    #[tokio::test]
+    async fn ineligible_group_initiator_cannot_consume_other_members_entries() {
+        let state = test_support::state();
+        let mut players = (0..4)
+            .map(|index| {
+                let mut p = eligible_player(&state);
+                p.id = format!("group-entry-{index}");
+                p.user_id = p.id.clone();
+                if index == 0 {
+                    p.save["realm"] = json!("luyen_khi_1");
+                }
+                super::super::transactions::enroll(&state, &p);
+                p
+            })
+            .collect::<Vec<_>>();
+        let sect = crate::state::SectRecord {
+            id: "entry-check-sect".into(),
+            ten: "Entry Check".into(),
+            phe: "chinh_dao".into(),
+            chu_id: players[0].id.clone(),
+            chu_ten: players[0].name.clone(),
+            cap: 1,
+            quy: 0,
+            thong_bao: String::new(),
+            co: json!({}),
+            thanh_vien: players.iter().map(|p| json!({"id":p.id})).collect(),
+            don_xin: vec![],
+        };
+        state.sects.insert(sect.id.clone(), sect);
+        let room_arc = state.get_or_create_room("tan_vien", 1);
+        let mut room = room_arc.write().await;
+        for p in players.drain(..) {
+            room.players.insert(p.id.clone(), p);
+        }
+        let before = room
+            .players
+            .iter()
+            .map(|(id, p)| (id.clone(), p.save.clone()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let result = handle(
+            &state,
+            &mut room,
+            "group-entry-0",
+            "linhthu.vao",
+            &json!({}),
+            now(),
+        )
+        .unwrap();
+        assert_eq!(result["ok"], false);
+        for (id, save) in before {
+            assert_eq!(room.players[&id].save, save);
+        }
     }
 
     fn active_huthien_player(state: &std::sync::Arc<AppState>) -> OnlinePlayer {

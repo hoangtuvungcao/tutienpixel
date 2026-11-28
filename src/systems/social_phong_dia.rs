@@ -5,7 +5,6 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -13,6 +12,27 @@ const MAP: &str = "phong_dia";
 const RUNTIME: &str = "phong-dia";
 const DAY: i64 = 86_400_000;
 const WEEK: i64 = 7 * DAY;
+
+#[derive(Debug)]
+struct TerritoryCommitError {
+    published: bool,
+    error: anyhow::Error,
+}
+
+impl std::fmt::Display for TerritoryCommitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.error, f)
+    }
+}
+
+impl From<anyhow::Error> for TerritoryCommitError {
+    fn from(error: anyhow::Error) -> Self {
+        Self {
+            published: false,
+            error,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Schedule {
@@ -70,19 +90,23 @@ pub struct TerritoryRegistry {
 }
 
 impl TerritoryRegistry {
-    pub fn load(dir: &Path) -> anyhow::Result<Self> {
-        match std::fs::read(dir.join("phong_dia.json")) {
-            Ok(raw) => Ok(serde_json::from_slice(&raw)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
-        }
+    #[cfg(test)]
+    pub fn load(state: &AppState) -> anyhow::Result<Self> {
+        Ok(state
+            .runtime_document("territory")
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default())
     }
-    fn persist(&self, state: &AppState) -> anyhow::Result<()> {
-        crate::state::atomic_write_json(
-            &state.data_dir.join("phong_dia.json"),
-            &serde_json::to_string(self)?,
-        )?;
-        Ok(())
+
+    fn persist(&self, state: &AppState) -> Result<(), TerritoryCommitError> {
+        let document = serde_json::to_value(self).map_err(anyhow::Error::from)?;
+        state
+            .save_runtime_document("territory", &document)
+            .map_err(|error| TerritoryCommitError {
+                published: state.runtime_document("territory").as_ref() == Some(&document),
+                error,
+            })
     }
     fn ensure(&mut self, now: i64) {
         if self
@@ -200,12 +224,10 @@ pub fn enemy_snapshot(room: &MapRoom, enemy: &EnemyInstance, now: i64) -> Value 
     value
 }
 
-fn apply_operations(state: &AppState, reg: &mut TerritoryRegistry) -> anyhow::Result<()> {
-    let ops = reg.operations.clone();
+fn stage_operations(sects: &mut [SectRecord], ops: &[SectOp]) -> anyhow::Result<()> {
     for op in ops {
-        let Some(mut sect) = state.sects.get_mut(&op.sect) else {
+        let Some(sect) = sects.iter_mut().find(|sect| sect.id == op.sect) else {
             // A dissolved sect has no treasury or territory to pay back into.
-            reg.operations.retain(|o| o.receipt != op.receipt);
             continue;
         };
         let already = sect.co["phongDiaReceipts"]
@@ -215,22 +237,28 @@ fn apply_operations(state: &AppState, reg: &mut TerritoryRegistry) -> anyhow::Re
             if !sect.co.is_object() {
                 sect.co = json!({});
             }
-            if op.stones < 0 && sect.quy < op.stones.saturating_neg() {
-                anyhow::bail!("Quỹ tông không đủ trả cọc đã ghi nhận.");
+            if op.stones < 0 {
+                let debit = op
+                    .stones
+                    .checked_neg()
+                    .ok_or_else(|| anyhow::anyhow!("Cọc Phong Địa vượt giới hạn."))?;
+                if sect.quy < debit {
+                    anyhow::bail!("Quỹ tông không đủ trả cọc đã ghi nhận.");
+                }
             }
             sect.quy = sect
                 .quy
                 .checked_add(op.stones)
                 .ok_or_else(|| anyhow::anyhow!("Quỹ tông vượt giới hạn."))?;
-            if let Some(rank) = op.rank {
+            if let Some(rank) = &op.rank {
                 if !sect.co["phongDia"].is_object() {
                     sect.co["phongDia"] = json!({});
                 }
-                let total = sect.co["phongDia"][&rank]
+                let total = sect.co["phongDia"][rank]
                     .as_u64()
                     .unwrap_or(0)
                     .saturating_add(1);
-                sect.co["phongDia"][&rank] = json!(total);
+                sect.co["phongDia"][rank] = json!(total);
             }
             let mut receipts = sect.co["phongDiaReceipts"]
                 .as_array()
@@ -239,12 +267,46 @@ fn apply_operations(state: &AppState, reg: &mut TerritoryRegistry) -> anyhow::Re
             receipts.push(json!(op.receipt));
             sect.co["phongDiaReceipts"] = json!(receipts);
         }
-        drop(sect);
-        // Receipt and balance are one sect snapshot; replay after a crash is safe.
-        state.try_save_sects()?;
-        reg.operations.retain(|o| o.receipt != op.receipt);
     }
-    reg.persist(state)
+    Ok(())
+}
+
+/// Caller holds territory and market locks. The registry, treasury changes and
+/// replay receipts become visible together, including legacy journal recovery.
+fn apply_operations(
+    state: &AppState,
+    reg: &mut TerritoryRegistry,
+) -> Result<(), TerritoryCommitError> {
+    let mut committed = reg.clone();
+    committed.operations.clear();
+    let document = serde_json::to_value(&committed).map_err(anyhow::Error::from)?;
+    match state.transact_sect_document_state(
+        "territory",
+        &document,
+        |sects| match stage_operations(sects, &reg.operations) {
+            Ok(()) => (json!({"ok":true}), true),
+            Err(error) => (json!({"ok":false,"why":error.to_string()}), false),
+        },
+    ) {
+        Ok(result) if result["ok"] == true => {
+            *reg = committed;
+            Ok(())
+        }
+        Ok(result) => Err(anyhow::anyhow!(
+            "{}",
+            result["why"].as_str().unwrap_or("Không lưu được quỹ tông.")
+        )
+        .into()),
+        Err(error) => {
+            if error.published {
+                *reg = committed;
+            }
+            Err(TerritoryCommitError {
+                published: error.published,
+                error: anyhow::anyhow!(error),
+            })
+        }
+    }
 }
 
 fn entry_code(
@@ -402,8 +464,11 @@ pub async fn handle(
     // All treasury users share this lock; reserve the deposit before another
     // sect action can spend the balance checked below.
     let _treasury_guard = state.market_lock.lock().await;
-    if let Err(error) = apply_operations(state, &mut reg) {
-        return json!({"ok":false,"why":format!("Cọc đang chờ lưu bền vững: {error}")});
+    if !reg.operations.is_empty() {
+        if let Err(error) = apply_operations(state, &mut reg) {
+            return json!({"ok":false,"applied":error.published,"pending":error.published,
+                "why":format!("Cọc đang chờ lưu bền vững: {error}")});
+        }
     }
     let Some(sect) = member(state, id) else {
         return fail(state, "khong_tong");
@@ -488,12 +553,14 @@ pub async fn handle(
         },
         rank: None,
     });
-    if let Err(error) = reg.persist(state) {
-        *reg = before;
-        return json!({"ok":false,"why":format!("Không lưu được cọc Phong Địa: {error}")});
-    }
     if let Err(error) = apply_operations(state, &mut reg) {
-        return json!({"ok":false,"why":format!("Cọc đang chờ lưu bền vững: {error}"),"st":packet(state,&reg,&p,now)});
+        if !error.published {
+            *reg = before;
+        }
+        return json!({"ok":false,"applied":error.published,"pending":error.published,
+            "why":if error.published {"Thao tác đã ghi nhận; đang đồng bộ lưu trữ. Hãy mở lại Phong Địa.".to_owned()}
+                else {format!("Không lưu được cọc Phong Địa: {error}")},
+            "st":packet(state,&reg,&p,now)});
     }
     json!({"ok":true,"toast":if cmd.ends_with("huy"){"Đã rút và hoàn đủ cọc."}else{"Đã ghi danh Phong Địa."},"st":packet(state,&reg,&p,now)})
 }
@@ -889,8 +956,10 @@ pub async fn ack_warp(state: &Arc<AppState>, id: &str, expected: &Value) -> bool
         return false;
     }
     let warp = reg.warps.remove(id).unwrap();
-    if reg.persist(state).is_err() {
-        reg.warps.insert(id.into(), warp);
+    if let Err(error) = reg.persist(state) {
+        if !error.published {
+            reg.warps.insert(id.into(), warp);
+        }
         return false;
     }
     true
@@ -1017,8 +1086,11 @@ pub async fn tick(state: &Arc<AppState>, now: i64) {
         }
     }
     if serde_json::to_string(&*reg).ok() != serde_json::to_string(&before).ok() {
-        if let Err(error) = reg.persist(state) {
-            *reg = before;
+        let _treasury_guard = state.market_lock.lock().await;
+        if let Err(error) = apply_operations(state, &mut reg) {
+            if !error.published {
+                *reg = before;
+            }
             tracing::error!(%error,"Cannot persist Phong Địa state");
             return;
         }
@@ -1042,12 +1114,6 @@ pub async fn tick(state: &Arc<AppState>, now: i64) {
             let inert = json!({"hp":rule(state,"HP"),"hm":rule(state,"HP")});
             room.enemies
                 .insert("pd_bia".into(), beacon_enemy(state, &inert));
-        }
-    }
-    if !reg.operations.is_empty() {
-        let _treasury_guard = state.market_lock.lock().await;
-        if let Err(error) = apply_operations(state, &mut reg) {
-            tracing::error!(%error,"Cannot persist Phong Địa escrow");
         }
     }
     if now - reg.last_send >= 1000 {
@@ -1146,6 +1212,30 @@ mod tests {
                 .insert("rival".into(), player(&state, "rival", Some("beta")));
             r.players
                 .insert("outsider".into(), player(&state, "outsider", None));
+            for p in r.players.values() {
+                state.accounts.insert(
+                    p.user_id.clone(),
+                    crate::state::AccountRecord {
+                        user_id: p.user_id.clone(),
+                        username: p.name.clone(),
+                        email: String::new(),
+                        linked_email: None,
+                        linked_email_verified: false,
+                        recovery_code: None,
+                        password_hash: String::new(),
+                        token: format!("territory-test-{}", p.id),
+                        guest: true,
+                        has_char: true,
+                        appearance: p.appearance.clone(),
+                        save: p.persisted_save(),
+                        map_id: p.map_id.clone(),
+                        khu: p.khu,
+                        x: p.x,
+                        y: p.y,
+                        dir: p.dir,
+                    },
+                );
+            }
         }
         (state, room)
     }
@@ -1293,14 +1383,12 @@ mod tests {
             "da_khoa"
         );
         assert_eq!(state.sects.get("alpha").unwrap().quy, 80_000);
-        let persisted: Vec<SectRecord> =
-            serde_json::from_slice(&std::fs::read(state.data_dir.join("sects.json")).unwrap())
-                .unwrap();
+        let persisted: Vec<SectRecord> = crate::state::test_support::saved_sects(&state);
         assert_eq!(
             persisted.iter().find(|s| s.id == "alpha").unwrap().quy,
             80_000
         );
-        assert!(TerritoryRegistry::load(&state.data_dir)
+        assert!(TerritoryRegistry::load(&state)
             .unwrap()
             .operations
             .is_empty());
@@ -1331,13 +1419,294 @@ mod tests {
         assert_ne!(a["ok"], b["ok"]);
         assert_eq!(state.sects.get("alpha").unwrap().quy, 80_000);
         let (broken, room) = ready().await;
-        std::fs::create_dir(broken.data_dir.join("phong_dia.json")).unwrap();
+        crate::state::test_support::fail_document(&broken, "territory", true);
         assert_eq!(
             register(&broken, &room, "test-player", 1).await["ok"],
             false
         );
         assert_eq!(broken.sects.get("alpha").unwrap().quy, 100_000);
         assert!(broken.territory.lock().await.operations.is_empty());
+    }
+
+    #[tokio::test]
+    async fn signup_and_cancellation_commit_registry_treasury_and_receipt_together() {
+        for fail_snapshot in [true, false] {
+            let (state, room) = ready().await;
+            tick(&state, before()).await;
+            state.try_save_sects().unwrap();
+            let original_registry = state.runtime_document("territory").unwrap();
+            let fail = |enabled| {
+                if fail_snapshot {
+                    test_support::fail_writes(&state, enabled);
+                } else {
+                    test_support::fail_document(&state, "territory", enabled);
+                }
+            };
+            fail(true);
+            let rejected = register(&state, &room, "test-player", 1).await;
+            assert_eq!(rejected["ok"], false, "{rejected}");
+            assert_eq!(rejected["applied"], false);
+            assert_eq!(state.sects.get("alpha").unwrap().quy, 100_000);
+            assert!(state.sects.get("alpha").unwrap().co["phongDiaReceipts"].is_null());
+            assert_eq!(
+                state.runtime_document("territory"),
+                Some(original_registry.clone())
+            );
+            assert_eq!(
+                serde_json::to_value(&*state.territory.lock().await).unwrap(),
+                original_registry
+            );
+            let restarted = test_support::restart(&state);
+            assert_eq!(restarted.sects.get("alpha").unwrap().quy, 100_000);
+            assert!(restarted
+                .territory
+                .lock()
+                .await
+                .current
+                .as_ref()
+                .unwrap()
+                .entries
+                .is_empty());
+
+            fail(false);
+            assert_eq!(register(&state, &room, "test-player", 1).await["ok"], true);
+            let registered = state.runtime_document("territory").unwrap();
+            assert_eq!(state.sects.get("alpha").unwrap().quy, 80_000);
+            assert_eq!(
+                state.sects.get("alpha").unwrap().co["phongDiaReceipts"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1
+            );
+            fail(true);
+            let rejected = handle(
+                &state,
+                &room,
+                "test-player",
+                "phongdia.huy",
+                &json!({"khu":1}),
+                before(),
+            )
+            .await;
+            assert_eq!(rejected["ok"], false, "{rejected}");
+            assert_eq!(rejected["applied"], false);
+            assert_eq!(state.sects.get("alpha").unwrap().quy, 80_000);
+            assert_eq!(
+                state.runtime_document("territory"),
+                Some(registered.clone())
+            );
+            assert_eq!(
+                serde_json::to_value(&*state.territory.lock().await).unwrap(),
+                registered
+            );
+            let restarted = test_support::restart(&state);
+            assert_eq!(restarted.sects.get("alpha").unwrap().quy, 80_000);
+            assert_eq!(
+                restarted
+                    .territory
+                    .lock()
+                    .await
+                    .current
+                    .as_ref()
+                    .unwrap()
+                    .entries[&1]
+                    .len(),
+                1
+            );
+
+            fail(false);
+            assert_eq!(
+                handle(
+                    &state,
+                    &room,
+                    "test-player",
+                    "phongdia.huy",
+                    &json!({"khu":1}),
+                    before(),
+                )
+                .await["ok"],
+                true
+            );
+            let restarted = test_support::restart(&state);
+            assert_eq!(restarted.sects.get("alpha").unwrap().quy, 100_000);
+            assert!(restarted
+                .territory
+                .lock()
+                .await
+                .current
+                .as_ref()
+                .unwrap()
+                .entries[&1]
+                .is_empty());
+            assert_eq!(
+                restarted.sects.get("alpha").unwrap().co["phongDiaReceipts"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn legacy_escrow_batch_failure_never_publishes_partial_treasury_or_receipts() {
+        let (state, _) = ready().await;
+        state.try_save_sects().unwrap();
+        let mut reg = TerritoryRegistry::default();
+        reg.ensure(before());
+        reg.operations = vec![
+            SectOp {
+                receipt: "legacy-credit".into(),
+                sect: "alpha".into(),
+                stones: 10_000,
+                rank: Some("thuong".into()),
+            },
+            SectOp {
+                receipt: "legacy-debit".into(),
+                sect: "beta".into(),
+                stones: -20_000,
+                rank: None,
+            },
+        ];
+        reg.persist(&state).unwrap();
+        let before = serde_json::to_value(&reg).unwrap();
+        test_support::fail_writes(&state, true);
+        assert!(!apply_operations(&state, &mut reg).unwrap_err().published);
+        assert_eq!(serde_json::to_value(&reg).unwrap(), before);
+        assert_eq!(state.runtime_document("territory"), Some(before.clone()));
+        for id in ["alpha", "beta"] {
+            assert_eq!(state.sects.get(id).unwrap().quy, 100_000);
+            assert!(state.sects.get(id).unwrap().co["phongDiaReceipts"].is_null());
+        }
+        test_support::fail_writes(&state, false);
+        let restarted = test_support::restart(&state);
+        let mut recovered = TerritoryRegistry::load(&restarted).unwrap();
+        apply_operations(&restarted, &mut recovered).unwrap();
+        assert!(recovered.operations.is_empty());
+        assert_eq!(restarted.sects.get("alpha").unwrap().quy, 110_000);
+        assert_eq!(
+            restarted.sects.get("alpha").unwrap().co["phongDia"]["thuong"],
+            1
+        );
+        assert_eq!(restarted.sects.get("beta").unwrap().quy, 80_000);
+        // A stale registry from before the successful commit can safely replay.
+        apply_operations(&restarted, &mut reg).unwrap();
+        assert_eq!(restarted.sects.get("alpha").unwrap().quy, 110_000);
+        assert_eq!(
+            restarted.sects.get("alpha").unwrap().co["phongDia"]["thuong"],
+            1
+        );
+        assert_eq!(restarted.sects.get("beta").unwrap().quy, 80_000);
+        assert!(TerritoryRegistry::load(&restarted)
+            .unwrap()
+            .operations
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn invalid_legacy_debit_rolls_back_the_entire_staged_batch() {
+        for invalid in [-100_001, i64::MIN, 1] {
+            let (state, _) = ready().await;
+            if invalid == 1 {
+                state.sects.get_mut("beta").unwrap().quy = i64::MAX;
+            }
+            state.try_save_sects().unwrap();
+            let baseline = test_support::saved_sects(&state);
+            let mut reg = TerritoryRegistry::default();
+            reg.operations = vec![
+                SectOp {
+                    receipt: "staged-credit".into(),
+                    sect: "alpha".into(),
+                    stones: 10_000,
+                    rank: Some("ha".into()),
+                },
+                SectOp {
+                    receipt: "invalid-amount".into(),
+                    sect: "beta".into(),
+                    stones: invalid,
+                    rank: None,
+                },
+            ];
+            reg.persist(&state).unwrap();
+            let before = serde_json::to_value(&reg).unwrap();
+            assert!(!apply_operations(&state, &mut reg).unwrap_err().published);
+            assert_eq!(serde_json::to_value(&reg).unwrap(), before);
+            assert_eq!(state.runtime_document("territory"), Some(before));
+            for expected in baseline {
+                assert_eq!(
+                    serde_json::to_value(state.sects.get(&expected.id).unwrap().value()).unwrap(),
+                    serde_json::to_value(expected).unwrap()
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn snapshot_failure_at_settlement_preserves_owner_rank_refund_and_retry() {
+        let (state, room, times) = battle().await;
+        {
+            let mut r = room.write().await;
+            capture(&state, &mut r, &times);
+        }
+        let registry = state.runtime_document("territory").unwrap();
+        let sects = test_support::saved_sects(&state);
+        test_support::fail_writes(&state, true);
+        tick(&state, times.ends).await;
+        assert_eq!(state.runtime_document("territory"), Some(registry.clone()));
+        assert_eq!(
+            serde_json::to_value(&*state.territory.lock().await).unwrap(),
+            registry
+        );
+        for expected in sects {
+            assert_eq!(
+                serde_json::to_value(state.sects.get(&expected.id).unwrap().value()).unwrap(),
+                serde_json::to_value(expected).unwrap()
+            );
+        }
+        {
+            let r = room.read().await;
+            assert_eq!(r.social_runtime[RUNTIME]["holder"], "alpha");
+            assert_eq!(
+                r.social_runtime[RUNTIME]["history"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1
+            );
+        }
+        let restarted = test_support::restart(&state);
+        assert_eq!(restarted.sects.get("beta").unwrap().quy, 80_000);
+        assert!(restarted.sects.get("alpha").unwrap().co["phongDia"]["thuong"].is_null());
+        assert!(
+            !restarted
+                .territory
+                .lock()
+                .await
+                .current
+                .as_ref()
+                .unwrap()
+                .finished
+        );
+
+        test_support::fail_writes(&state, false);
+        tick(&state, times.ends + 1).await;
+        tick(&state, times.ends + 2).await;
+        let restarted = test_support::restart(&state);
+        assert_eq!(restarted.sects.get("alpha").unwrap().quy, 80_000);
+        assert_eq!(restarted.sects.get("beta").unwrap().quy, 90_000);
+        assert_eq!(
+            restarted.sects.get("alpha").unwrap().co["phongDia"]["thuong"],
+            1
+        );
+        let reg = restarted.territory.lock().await;
+        assert_eq!(reg.owners[&1].sect, "alpha");
+        assert!(reg.current.as_ref().unwrap().schedule.starts > times.ends);
+        assert!(reg.operations.is_empty());
+        assert_eq!(
+            reg.history.iter().filter(|h| h["loai"] == "thang").count(),
+            1
+        );
     }
 
     #[tokio::test]
@@ -1554,7 +1923,7 @@ mod tests {
             state.sects.get("alpha").unwrap().co["phongDia"]["thuong"],
             1
         );
-        let registry = TerritoryRegistry::load(&state.data_dir).unwrap();
+        let registry = TerritoryRegistry::load(&state).unwrap();
         assert_eq!(registry.owners[&1].sect, "alpha");
         assert!(registry.operations.is_empty());
         assert!(entry_error(
@@ -1576,7 +1945,7 @@ mod tests {
         tick(&state, times.ends).await;
         assert_eq!(state.sects.get("alpha").unwrap().quy, 90_000);
         assert_eq!(state.sects.get("beta").unwrap().quy, 90_000);
-        let mut reg = TerritoryRegistry::load(&state.data_dir).unwrap();
+        let mut reg = TerritoryRegistry::load(&state).unwrap();
         assert!(!reg.owners.contains_key(&1));
         let receipt = format!("pd:loss:{}:1:alpha", times.starts);
         reg.operations.push(SectOp {
@@ -1586,7 +1955,7 @@ mod tests {
             rank: None,
         });
         reg.persist(&state).unwrap();
-        let mut recovered = TerritoryRegistry::load(&state.data_dir).unwrap();
+        let mut recovered = TerritoryRegistry::load(&state).unwrap();
         apply_operations(&state, &mut recovered).unwrap();
         assert_eq!(state.sects.get("alpha").unwrap().quy, 90_000);
         assert!(recovered.operations.is_empty());
@@ -1669,10 +2038,7 @@ mod tests {
             capture(&state, &mut r, &times);
             assert_eq!(r.social_runtime[RUNTIME]["holder"], "alpha");
         }
-        let path = state.data_dir.join("phong_dia.json");
-        let backup = state.data_dir.join("phong_dia.test-backup.json");
-        std::fs::rename(&path, &backup).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "territory", true);
         tick(&state, times.ends).await;
         {
             let r = room.read().await;
@@ -1686,11 +2052,10 @@ mod tests {
             );
         }
         assert_eq!(state.sects.get("beta").unwrap().quy, 80_000);
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::rename(&backup, &path).unwrap();
+        crate::state::test_support::fail_document(&state, "territory", false);
         tick(&state, times.ends + 1).await;
         tick(&state, times.ends + 2).await;
-        let reg = TerritoryRegistry::load(&state.data_dir).unwrap();
+        let reg = TerritoryRegistry::load(&state).unwrap();
         assert_eq!(reg.owners[&1].sect, "alpha");
         assert_eq!(reg.history.iter().filter(|h| h["loai"] == "giu").count(), 1);
         assert_eq!(
@@ -1714,23 +2079,16 @@ mod tests {
             reg.persist(&state).unwrap();
         }
         assert_eq!(pending_warp(&state, "outsider").await, Some(warp.clone()));
-        *state.territory.lock().await = TerritoryRegistry::load(&state.data_dir).unwrap();
+        *state.territory.lock().await = TerritoryRegistry::load(&state).unwrap();
         assert_eq!(pending_warp(&state, "outsider").await, Some(warp.clone()));
         assert!(!ack_warp(&state, "outsider", &json!({"map":"wrong"})).await);
-        let path = state.data_dir.join("phong_dia.json");
-        let backup = state.data_dir.join("phong_dia.warp-backup.json");
-        std::fs::rename(&path, &backup).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::state::test_support::fail_document(&state, "territory", true);
         assert!(!ack_warp(&state, "outsider", &warp).await);
         assert_eq!(pending_warp(&state, "outsider").await, Some(warp.clone()));
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::rename(&backup, &path).unwrap();
+        crate::state::test_support::fail_document(&state, "territory", false);
         assert!(ack_warp(&state, "outsider", &warp).await);
         assert!(pending_warp(&state, "outsider").await.is_none());
-        assert!(TerritoryRegistry::load(&state.data_dir)
-            .unwrap()
-            .warps
-            .is_empty());
+        assert!(TerritoryRegistry::load(&state).unwrap().warps.is_empty());
     }
 
     #[tokio::test]

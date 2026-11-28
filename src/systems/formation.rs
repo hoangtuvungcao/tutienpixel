@@ -14,6 +14,7 @@ const REQUEST_TTL_MS: i64 = 120_000;
 const ACTION_RATE_MS: i64 = 800;
 const MAX_ROOM_FORMATIONS: usize = 8;
 const DURABLE_REQUESTS: &str = "formation_requests";
+const DURABLE_FORMATION: &str = "active_formation";
 
 fn catalog(state: &AppState) -> Option<&Value> {
     state.game_data.get("Formations")
@@ -136,6 +137,7 @@ fn broadcast_epoch_packets(room: &MapRoom, packet: &Value) {
 
 fn persistence_pending(formation: &Value) -> bool {
     formation["persistencePending"].as_bool().unwrap_or(false)
+        || formation["recoveredDormant"].as_bool().unwrap_or(false)
 }
 
 fn send_pending(state: &AppState, p: &mut OnlinePlayer, request_id: Option<&str>, applied: bool) {
@@ -181,6 +183,261 @@ fn remember_begin(
         "request":request,"formationId":formation_id,"mapId":player.map_id,
         "khu":player.khu,"ep":player.map_epoch,
     });
+}
+
+fn store_active_formation(
+    player: &mut OnlinePlayer,
+    map_id: &str,
+    khu: u32,
+    room_revision: u64,
+    formation: &Value,
+) {
+    if !player.save["flags"].is_object() {
+        player.save["flags"] = json!({});
+    }
+    let mut formation = formation.clone();
+    if let Some(object) = formation.as_object_mut() {
+        object.remove("persistencePending");
+        object.remove("pendingAct");
+        object.remove("pendingDebitApplied");
+        object.remove("pendingEndWhy");
+        object.remove("recoveredDormant");
+    }
+    player.save["flags"][DURABLE_FORMATION] = json!({
+        "version": 1,
+        "mapId": map_id,
+        "khu": khu,
+        "roomRevision": room_revision,
+        "formation": formation,
+    });
+}
+
+fn clear_active_formation(player: &mut OnlinePlayer, formation_id: &str) {
+    let saved_id = player.save["flags"][DURABLE_FORMATION]["formation"]["formationId"].as_str();
+    if saved_id == Some(formation_id) {
+        player.save["flags"]
+            .as_object_mut()
+            .unwrap()
+            .remove(DURABLE_FORMATION);
+    }
+    if let Some(upkeep) = player.save["flags"]["formation_upkeep"].as_object_mut() {
+        upkeep.remove(formation_id);
+    }
+}
+
+/// Roll back a command-staged save after a failed travel without undoing a
+/// formation transaction that may already have been published.
+pub(crate) fn restore_save_after_failed_transfer(player: &mut OnlinePlayer, mut save: Value) {
+    let current_flags = player.save.get("flags").and_then(Value::as_object);
+    let active_formation = current_flags
+        .and_then(|flags| flags.get(DURABLE_FORMATION))
+        .cloned();
+    let upkeep = current_flags
+        .and_then(|flags| flags.get("formation_upkeep"))
+        .cloned();
+    if !save["flags"].is_object() {
+        save["flags"] = json!({});
+    }
+    let flags = save["flags"].as_object_mut().unwrap();
+    match active_formation {
+        Some(value) => {
+            flags.insert(DURABLE_FORMATION.to_owned(), value);
+        }
+        None => {
+            flags.remove(DURABLE_FORMATION);
+        }
+    }
+    match upkeep {
+        Some(value) => {
+            flags.insert("formation_upkeep".into(), value);
+        }
+        None => {
+            flags.remove("formation_upkeep");
+        }
+    }
+    player.save = save;
+}
+
+fn persist_formation_snapshot(
+    state: &AppState,
+    room: &mut MapRoom,
+    formation_id: &str,
+    room_revision: u64,
+) -> Result<(), (bool, String)> {
+    let Some(mut formation) = room.formations.get(formation_id).cloned() else {
+        return Ok(());
+    };
+    let owner_id = formation["ownerId"].as_str().unwrap_or("").to_owned();
+    let map_id = room.map_id.clone();
+    let khu = room.khu;
+    let staged = room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED);
+    formation["revision"] = json!(room_revision);
+    let Some(owner) = room.players.get_mut(&owner_id) else {
+        return Err((false, "Formation owner is not in the room".into()));
+    };
+    // Legacy or test-only room entities without an activation receipt have no
+    // durable snapshot to advance; their room state remains authoritative.
+    if owner.save["flags"][DURABLE_FORMATION]["formation"]["formationId"].as_str()
+        != Some(formation_id)
+    {
+        return Ok(());
+    }
+    if staged {
+        store_active_formation(owner, &map_id, khu, room_revision, &formation);
+        return Ok(());
+    }
+    state
+        .transact_player_state(owner, |owner| {
+            store_active_formation(owner, &map_id, khu, room_revision, &formation);
+            (json!({"ok":true}), true)
+        })
+        .map(|_| ())
+        .map_err(|error| (error.published, error.to_string()))
+}
+
+fn recovered_formation(
+    state: &AppState,
+    owner_id: &str,
+    save: &Value,
+    map_id: &str,
+    khu: u32,
+    now_ms: i64,
+) -> Option<(Value, u64)> {
+    let saved = save.get("flags")?.get(DURABLE_FORMATION)?;
+    if saved["version"].as_u64() != Some(1)
+        || saved["mapId"].as_str() != Some(map_id)
+        || saved["khu"].as_u64() != Some(u64::from(khu))
+    {
+        return None;
+    }
+    let mut formation = saved.get("formation")?.clone();
+    let id = formation.get("formationId")?.as_str()?;
+    let def_id = formation.get("defId")?.as_str()?;
+    let request_id = formation.pointer("/request/requestId")?.as_str()?;
+    let receipt = save.get("flags")?.get(DURABLE_REQUESTS)?.get(request_id)?;
+    let x = formation.get("x")?.as_f64()?;
+    let y = formation.get("y")?.as_f64()?;
+    let radius = formation.get("radius")?.as_f64()?;
+    let hp = formation.get("hp")?.as_f64()?;
+    let hp_max = formation.get("hpMax")?.as_f64()?;
+    let power = formation.get("power")?.as_f64()?;
+    let budget = formation.get("upkeepBudget")?.as_i64()?;
+    let spent = formation.get("budgetSpent")?.as_i64()?;
+    let expires = formation.get("expiresAt")?.as_i64()?;
+    let room_revision = saved.get("roomRevision")?.as_u64()?;
+    if !valid_id(id)
+        || formation.get("ownerId")?.as_str()? != owner_id
+        || def(state, def_id).is_none()
+        || ![x, y, radius, hp, hp_max, power]
+            .iter()
+            .all(|value| value.is_finite())
+        || radius <= 0.0
+        || hp <= 0.0
+        || hp > hp_max
+        || budget < spent
+        || spent < 0
+        || expires <= now_ms
+        || receipt.get("formationId")?.as_str()? != id
+        || receipt.get("request")? != formation.get("request")?
+        || receipt.get("mapId")?.as_str()? != map_id
+        || receipt.get("khu")?.as_u64()? != u64::from(khu)
+    {
+        return None;
+    }
+    formation["recoveredDormant"] = json!(true);
+    Some((formation, room_revision))
+}
+
+pub(crate) fn restore_room(state: &AppState, room: &mut MapRoom, now_ms: i64) {
+    let owners: Vec<_> = state
+        .accounts
+        .iter()
+        .filter_map(|account| {
+            let account = account.value();
+            (account.map_id == room.map_id && account.khu == room.khu)
+                .then(|| {
+                    recovered_formation(
+                        state,
+                        &account.user_id,
+                        &account.save,
+                        &room.map_id,
+                        room.khu,
+                        now_ms,
+                    )
+                })
+                .flatten()
+        })
+        .collect();
+    for (formation, revision) in owners {
+        if room.formations.len() >= MAX_ROOM_FORMATIONS
+            || room
+                .formations
+                .contains_key(formation["formationId"].as_str().unwrap_or_default())
+            || room
+                .formations
+                .values()
+                .any(|existing| existing["ownerId"] == formation["ownerId"])
+        {
+            continue;
+        }
+        room.formation_rev = room.formation_rev.max(revision);
+        room.formations.insert(
+            formation["formationId"].as_str().unwrap().to_owned(),
+            formation,
+        );
+    }
+}
+
+pub fn restore_owner(state: &AppState, room: &mut MapRoom, owner_id: &str, now_ms: i64) {
+    let ids: Vec<_> = room
+        .formations
+        .iter()
+        .filter(|(_, formation)| {
+            formation["ownerId"].as_str() == Some(owner_id) && formation["recoveredDormant"] == true
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in ids {
+        let Some((owner_downed, owner_epoch)) = room
+            .players
+            .get(owner_id)
+            .map(|owner| (owner.downed, owner.map_epoch))
+        else {
+            continue;
+        };
+        if let Some(why) = room.formations[&id]
+            .get("pendingEndWhy")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        {
+            end_formation(state, room, &id, &why, now_ms);
+            continue;
+        }
+        let expired = room.formations[&id]["expiresAt"]
+            .as_i64()
+            .is_none_or(|expires| expires <= now_ms);
+        if expired || owner_downed {
+            end_formation(
+                state,
+                room,
+                &id,
+                if expired { "expired" } else { "downed" },
+                now_ms,
+            );
+            continue;
+        }
+        let Some(formation) = room.formations.get_mut(&id) else {
+            continue;
+        };
+        formation
+            .as_object_mut()
+            .unwrap()
+            .remove("recoveredDormant");
+        formation["ownerEpoch"] = json!(owner_epoch);
+        let formation = formation.clone();
+        let packet = active_packet(state, room, &formation, now_ms);
+        broadcast_epoch_packets(room, &packet);
+    }
 }
 
 fn map_blocked(state: &AppState, map_id: &str, x: f64, y: f64) -> Option<bool> {
@@ -338,11 +595,77 @@ fn next_revision(room: &mut MapRoom) -> u64 {
 }
 
 fn end_formation(state: &AppState, room: &mut MapRoom, id: &str, why: &str, now_ms: i64) {
-    let Some(formation) = room.formations.remove(id) else {
+    let Some(formation) = room.formations.get(id).cloned() else {
         return;
     };
     let owner_id = formation["ownerId"].as_str().unwrap_or("").to_string();
     let def_id = formation["defId"].as_str().unwrap_or("").to_string();
+    let cooldown = def(state, &def_id)
+        .and_then(|d| d.get("cooldownMs"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(0);
+    let staged = room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED);
+    let mut offline_save = None;
+    let commit = if let Some(owner) = room.players.get_mut(&owner_id) {
+        let until = now_ms.saturating_add(cooldown);
+        let mutate = |owner: &mut OnlinePlayer| {
+            owner.skill_ready_at.insert(cooldown_key(&def_id), until);
+            clear_active_formation(owner, id);
+            (json!({"ok":true}), true)
+        };
+        if staged { Some(Ok(mutate(owner).0)) } else { Some(state.transact_player_state(owner, mutate)) }
+    } else if let Some(owner) = room.formation_disconnects.get_mut(&owner_id) {
+        let until = now_ms.saturating_add(cooldown);
+        let mutate = |owner: &mut OnlinePlayer| {
+            owner.skill_ready_at.insert(cooldown_key(&def_id), until);
+            clear_active_formation(owner, id);
+            (json!({"ok":true}), true)
+        };
+        if staged {
+            let result = mutate(owner).0;
+            offline_save = Some((owner.user_id.clone(),json!({
+                "formationExpectedId":id,"formationCooldownKey":cooldown_key(&def_id),
+                "formationCooldownUntil":until,
+            })));
+            Some(Ok(result))
+        } else { Some(state.transact_player_state(owner, mutate)) }
+    } else {
+        None
+    };
+    if let Some((id,save)) = offline_save {
+        let saves = room.social_runtime.entry("__combat_offline_saves".into()).or_insert_with(|| json!({}));
+        saves[id] = save;
+    }
+    if commit.is_none() {
+        if let Some(active) = room.formations.get_mut(id) {
+            active["recoveredDormant"] = json!(true);
+            active["pendingEndWhy"] = json!(why);
+        }
+        return;
+    }
+    if let Some(Err(error)) = commit {
+        tracing::error!(%error, "Formation end persistence pending");
+        if let Some(active) = room.formations.get_mut(id) {
+            active["persistencePending"] = json!(true);
+            active["pendingEndWhy"] = json!(why);
+        }
+        if let Some(owner) = room.players.get_mut(&owner_id) {
+            send_pending(state, owner, None, error.published);
+        }
+        broadcast_state(state, room, now_ms);
+        return;
+    }
+    if room.formations.remove(id).is_none() {
+        return;
+    }
+    if !room
+        .formations
+        .values()
+        .any(|active| active["ownerId"].as_str() == Some(owner_id.as_str()))
+    {
+        room.formation_disconnects.remove(&owner_id);
+    }
     let revision = next_revision(room);
     let owner_epoch = room
         .players
@@ -356,32 +679,11 @@ fn end_formation(state: &AppState, room: &mut MapRoom, id: &str, why: &str, now_
     });
     broadcast_epoch_packets(room, &packet);
     if let Some(owner) = room.players.get_mut(&owner_id) {
-        let cooldown = def(state, &def_id)
-            .and_then(|d| d.get("cooldownMs"))
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-            .max(0);
-        let until = now_ms.saturating_add(cooldown);
-        let result = state.transact_player_state(owner, |owner| {
-            owner.skill_ready_at.insert(cooldown_key(&def_id), until);
-            (json!({"ok":true}), true)
-        });
-        match result {
-            Ok(_) => {
-                push_player_state(owner, "formation", None);
-                send_to_player(
-                    owner,
-                    &json!({"op":"formation","act":"balance","protocol":protocol(state).unwrap_or(1),"ep":owner.map_epoch,"defId":def_id,"cooldownMs":cooldown}),
-                );
-            }
-            Err(error) => {
-                // The field is gone in either case. Before publication the
-                // complete player rollback retains its longer activation
-                // expiry+cooldown, never a free early reactivation.
-                tracing::error!(%error, "Formation ended; cooldown checkpoint is pending");
-                send_pending(state, owner, None, error.published);
-            }
-        }
+        push_player_state(owner, "formation", None);
+        send_to_player(
+            owner,
+            &json!({"op":"formation","act":"balance","protocol":protocol(state).unwrap_or(1),"ep":owner.map_epoch,"defId":def_id,"cooldownMs":cooldown}),
+        );
     }
 }
 
@@ -393,7 +695,7 @@ pub fn remove_owner_formations(
     owner: &str,
     why: &str,
     now: i64,
-) {
+) -> bool {
     let ids: Vec<String> = room
         .formations
         .iter()
@@ -405,6 +707,42 @@ pub fn remove_owner_formations(
     }
     room.combat_effects
         .retain(|_, fx| fx["ownerId"].as_str() != Some(owner));
+    room.formations
+        .values()
+        .any(|formation| formation["ownerId"].as_str() == Some(owner))
+}
+
+/// Remove a disconnected player from simulation while retaining its transaction
+/// context if a formation end still needs a durable retry.
+pub fn detach_disconnected_owner(room: &mut MapRoom, owner: &str) -> Option<OnlinePlayer> {
+    let player = room.players.remove(owner)?;
+    room.formation_disconnects
+        .insert(owner.to_owned(), player.clone());
+    Some(player)
+}
+
+fn finish_deferred_disconnects(state: &AppState, room: &mut MapRoom) {
+    let owners: Vec<_> = room.formation_disconnects.keys().cloned().collect();
+    for owner_id in owners {
+        if room
+            .formations
+            .values()
+            .any(|formation| formation["ownerId"].as_str() == Some(owner_id.as_str()))
+        {
+            continue;
+        }
+        let Some(player) = room.formation_disconnects.get_mut(&owner_id) else {
+            continue;
+        };
+        match state.transact_player_state(player, |_| (json!({"ok":true}), true)) {
+            Ok(_) => {
+                room.formation_disconnects.remove(&owner_id);
+            }
+            Err(error) => {
+                tracing::warn!(%error, player=%owner_id,"Deferred disconnect save will retry");
+            }
+        }
+    }
 }
 
 fn active_packet(state: &AppState, room: &MapRoom, formation: &Value, now_ms: i64) -> Value {
@@ -504,12 +842,19 @@ pub async fn handle(
             let same_context = receipt["mapId"].as_str() == Some(p.map_id.as_str())
                 && receipt["khu"].as_u64() == Some(u64::from(p.khu))
                 && receipt["ep"].as_u64() == Some(u64::from(p.map_epoch));
-            let current = room.formations.get_mut(formation_id).filter(|f| {
-                same_context && f["ownerId"] == player_id && f.get("request") == Some(msg)
-            });
-            if let Some(active) = current {
-                let was_pending = persistence_pending(active);
-                if was_pending && active["pendingAct"] == "update" {
+            let current = room
+                .formations
+                .get(formation_id)
+                .filter(|f| {
+                    same_context && f["ownerId"] == player_id && f.get("request") == Some(msg)
+                })
+                .cloned();
+            if let Some(active_snapshot) = current {
+                let was_pending = persistence_pending(&active_snapshot);
+                if was_pending
+                    && active_snapshot["pendingAct"] == "update"
+                    && active_snapshot["pendingDebitApplied"] != true
+                {
                     // Recovering the journal is not payment of an upkeep
                     // debit that failed before publication. Only tick may
                     // retry that debit and resume this paused field.
@@ -521,7 +866,26 @@ pub async fn handle(
                     );
                     return;
                 }
-                active["persistencePending"] = json!(false);
+                if was_pending {
+                    let revision = active_snapshot["revision"]
+                        .as_u64()
+                        .unwrap_or(room.formation_rev);
+                    if persist_formation_snapshot(state, &mut room, formation_id, revision).is_err()
+                    {
+                        send_pending(
+                            state,
+                            room.players.get_mut(player_id).unwrap(),
+                            Some(request_id),
+                            true,
+                        );
+                        return;
+                    }
+                }
+                let Some(active) = room.formations.get_mut(formation_id) else {
+                    send_deny(state, &p, Some(request_id), "commit_failed");
+                    return;
+                };
+                active.as_object_mut().unwrap().remove("persistencePending");
                 active.as_object_mut().unwrap().remove("pendingAct");
                 let mut active = active.clone();
                 if was_pending {
@@ -699,6 +1063,33 @@ pub async fn handle(
         let expiry = now_ms.saturating_add(duration);
         let cooldown_until = expiry.saturating_add(cooldown);
         let reusable = d.get("reusable").and_then(Value::as_bool).unwrap_or(false);
+        let mut formation = json!({
+            "formationId":formation_id,
+            "ownerId":p.id,
+            "ownerName":p.name,
+            "defId":def_id,
+            "x":x,
+            "y":y,
+            "radius":d["radius"],
+            "hp":hp,
+            "hpMax":hp,
+            "revision":revision,
+            "durationMs":duration,
+            "remainingMs":duration,
+            "budgetSpent":min_budget,
+            "eyes":eyes,
+            "expiresAt":expiry,
+            "nextUpkeepAt":now_ms.saturating_add(catalog(state).and_then(|f| f.get("UPKEEP_MS")).and_then(Value::as_i64).unwrap_or(1000)),
+            "upkeepBudget":budget,
+            "upkeepStones":min_budget,
+            "createdAt":now_ms,
+            "ownerEpoch":p.map_epoch,
+            "power":p.skill_power,
+            "nextEffectAt":now_ms.saturating_add(int(&d,"windupMs").unwrap_or_else(||int(&d,"effectIntervalMs").unwrap_or(1000))),
+            "effectIndex":0,"stacks":0,"request":msg
+        });
+        let room_map_id = room.map_id.clone();
+        let room_khu = room.khu;
         let player = room
             .players
             .get_mut(player_id)
@@ -714,6 +1105,7 @@ pub async fn handle(
                 .skill_ready_at
                 .insert(def_cooldown_key, cooldown_until);
             remember_begin(player, request_id, msg, &formation_id);
+            store_active_formation(player, &room_map_id, room_khu, revision, &formation);
             (json!({"ok":true}), true)
         });
         let pending = match committed {
@@ -732,6 +1124,10 @@ pub async fn handle(
                 true
             }
         };
+        if pending {
+            formation["persistencePending"] = json!(true);
+            formation["pendingAct"] = json!("begin");
+        }
         if !pending {
             push_player_state(player, "formation", None);
             send_to_player(
@@ -739,36 +1135,7 @@ pub async fn handle(
                 &json!({"op":"you","hp":player.hp.round() as i32,"mp":player.mp.round() as i32,"sp":player.sp.round() as i32,"bp":player.bp.round() as i32}),
             );
         }
-        let mut formation = json!({
-            "formationId":formation_id,
-            "ownerId":player.id,
-            "ownerName":player.name,
-            "defId":def_id,
-            "x":x,
-            "y":y,
-            "radius":d["radius"],
-            "hp":hp,
-            "hpMax":hp,
-            "revision":revision,
-            "durationMs":duration,
-            "remainingMs":duration,
-            "budgetSpent":min_budget,
-            "eyes":eyes,
-            "expiresAt":expiry,
-            "nextUpkeepAt":now_ms.saturating_add(catalog(state).and_then(|f| f.get("UPKEEP_MS")).and_then(Value::as_i64).unwrap_or(1000)),
-            "upkeepBudget":budget,
-            "upkeepStones":min_budget,
-            "createdAt":now_ms,
-            "ownerEpoch":player.map_epoch,
-            "power":player.skill_power,
-            "nextEffectAt":now_ms.saturating_add(int(&d,"windupMs").unwrap_or_else(||int(&d,"effectIntervalMs").unwrap_or(1000))),
-            "effectIndex":0,"stacks":0,"request":msg
-        });
         room.formation_rev = revision;
-        if pending {
-            formation["persistencePending"] = json!(true);
-            formation["pendingAct"] = json!("active");
-        }
         room.formations
             .insert(formation_id.clone(), formation.clone());
         room.formation_requests.insert(
@@ -831,6 +1198,13 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
         let Some(snapshot) = room.formations.get(&id).cloned() else {
             continue;
         };
+        if let Some(why) = snapshot.get("pendingEndWhy").and_then(Value::as_str) {
+            end_formation(state, room, &id, why, now_ms);
+            continue;
+        }
+        if snapshot["recoveredDormant"] == true {
+            continue;
+        }
         let owner_id = snapshot["ownerId"].as_str().unwrap_or("").to_string();
         let def_id = snapshot["defId"].as_str().unwrap_or("").to_string();
         let Some(owner) = room.players.get(&owner_id) else {
@@ -851,16 +1225,23 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
         }
         let resumed = persistence_pending(&snapshot);
         if resumed {
-            let result = state
-                .transact_player_state(room.players.get_mut(&owner_id).unwrap(), |_| {
-                    (json!({"ok":true}), false)
-                });
-            if result.is_err() {
-                continue;
-            }
-            if let Some(formation) = room.formations.get_mut(&id) {
-                formation["persistencePending"] = json!(false);
-                formation.as_object_mut().unwrap().remove("pendingAct");
+            let pending_act = snapshot["pendingAct"].as_str().unwrap_or("");
+            if pending_act != "update" || snapshot["pendingDebitApplied"] == true {
+                let revision = snapshot["revision"].as_u64().unwrap_or(room.formation_rev);
+                if persist_formation_snapshot(state, room, &id, revision).is_err() {
+                    continue;
+                }
+                if let Some(formation) = room.formations.get_mut(&id) {
+                    formation.as_object_mut().unwrap().remove("pendingAct");
+                    formation
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("persistencePending");
+                    formation
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("pendingDebitApplied");
+                }
             }
         }
         let interval = catalog(state)
@@ -892,6 +1273,13 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
         }
         let charged = total_spent > spent;
         if charged {
+            let revision = room.formation_rev.saturating_add(1);
+            let mut durable_formation = snapshot.clone();
+            durable_formation["budgetSpent"] = json!(total_spent);
+            durable_formation["nextUpkeepAt"] = json!(next);
+            durable_formation["revision"] = json!(revision);
+            let map_id = room.map_id.clone();
+            let khu = room.khu;
             let owner = room.players.get_mut(&owner_id).unwrap();
             let result = state.transact_player_state(owner, |owner| {
                 add_stones(&mut owner.save, -(total_spent - spent));
@@ -903,6 +1291,7 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
                 }
                 owner.save["flags"]["formation_upkeep"][&id] =
                     json!({"budgetSpent":total_spent,"nextUpkeepAt":next});
+                store_active_formation(owner, &map_id, khu, revision, &durable_formation);
                 (json!({"ok":true}), true)
             });
             let pending = match result {
@@ -913,9 +1302,12 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
                     if let Some(formation) = room.formations.get_mut(&id) {
                         formation["persistencePending"] = json!(true);
                         formation["pendingAct"] = json!("update");
+                        formation["pendingDebitApplied"] = json!(error.published);
                         if error.published {
                             formation["budgetSpent"] = json!(total_spent);
                             formation["nextUpkeepAt"] = json!(next);
+                            formation["revision"] = json!(revision);
+                            room.formation_rev = revision;
                         }
                     }
                     true
@@ -927,11 +1319,20 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
                 broadcast_state(state, room, now_ms);
                 continue;
             }
-            let revision = next_revision(room);
+            room.formation_rev = revision;
             if let Some(formation) = room.formations.get_mut(&id) {
                 formation["budgetSpent"] = json!(total_spent);
                 formation["nextUpkeepAt"] = json!(next);
                 formation["revision"] = json!(revision);
+                formation.as_object_mut().unwrap().remove("pendingAct");
+                formation
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("persistencePending");
+                formation
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("pendingDebitApplied");
             }
             if let Some(owner) = room.players.get_mut(&owner_id) {
                 push_player_state(owner, "formation", None);
@@ -958,6 +1359,7 @@ pub fn tick(state: &Arc<AppState>, room: &mut MapRoom, now_ms: i64) {
         // validated room mutations, never by the packet supplied by the client.
         let _ = def_id;
     }
+    finish_deferred_disconnects(state, room);
 }
 
 /// Tứ Tượng stops attacks that cross its wall, including outside-to-outside
@@ -995,8 +1397,14 @@ pub(crate) fn blocks_walls(walls: &[(f64, f64, f64)], x: f64, y: f64, tx: f64, t
     })
 }
 
-fn publish_core(state: &AppState, room: &mut MapRoom, id: &str, eye: Option<usize>) {
-    let revision = next_revision(room);
+fn publish_core_at(
+    state: &AppState,
+    room: &mut MapRoom,
+    id: &str,
+    eye: Option<usize>,
+    revision: u64,
+) {
+    room.formation_rev = revision;
     let Some(f) = room.formations.get_mut(id) else {
         return;
     };
@@ -1058,7 +1466,30 @@ pub fn damage_core(
         f["hp"] = json!((f["hp"].as_f64().unwrap_or(0.0) - damage).max(0.0));
     }
     let destroyed = f["hp"].as_f64().unwrap_or(0.0) <= 0.0;
-    publish_core(state, room, id, eye);
+    let revision = room.formation_rev.saturating_add(1);
+    f["revision"] = json!(revision);
+    match persist_formation_snapshot(state, room, id, revision) {
+        Ok(()) => publish_core_at(state, room, id, eye, revision),
+        Err((published, error)) => {
+            tracing::error!(%error, published, "Formation core persistence pending");
+            if !published {
+                room.formations.insert(id.to_owned(), snapshot);
+                return false;
+            }
+            room.formation_rev = revision;
+            if let Some(formation) = room.formations.get_mut(id) {
+                formation["persistencePending"] = json!(true);
+                formation["revision"] = json!(revision);
+                if destroyed {
+                    formation["pendingEndWhy"] = json!("destroyed");
+                }
+            }
+            if let Some(owner) = room.players.get_mut(owner) {
+                send_pending(state, owner, None, true);
+            }
+            return true;
+        }
+    }
     if destroyed {
         end_formation(state, room, id, "destroyed", now);
     }
@@ -1114,6 +1545,17 @@ pub fn attack_nearest_core(
 /// Advance the six public formations. Delayed quẻ impacts use the room effect
 /// queue, so moving away from the marked point can avoid the explosion.
 pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
+    if room.social_runtime.contains_key(crate::systems::combat::COMBAT_STAGED) {
+        tick_effects_uncommitted(state,room,now).await;
+        return;
+    }
+    if !crate::systems::combat::flush_pending_combat(state,room) { return; }
+    let mut draft = crate::systems::combat::CombatDraft::new(room);
+    tick_effects_uncommitted(state,&mut draft.room,now).await;
+    draft.publish(state,room,"formation.effects");
+}
+
+async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
     use crate::systems::combat::{
         allied_in_room, effect_fx, enqueue, hit_target, number, target_position, targets_in_radius,
     };
@@ -1152,9 +1594,60 @@ pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
             .filter(|p| allied_in_room(state, room, &caster, p, now))
             .map(|p| p.id.clone())
             .collect();
-        if let Some(f) = room.formations.get_mut(&id) {
-            f["nextEffectAt"] = json!(now + interval);
-            f["effectIndex"] = json!(index + 1);
+        let core_update = d["effect"] == "tu_tuong";
+        let revision = if core_update {
+            room.formation_rev.saturating_add(1)
+        } else {
+            snapshot["revision"].as_u64().unwrap_or(room.formation_rev)
+        };
+        let mut next_formation = snapshot.clone();
+        next_formation["nextEffectAt"] = json!(now + interval);
+        next_formation["effectIndex"] = json!(index + 1);
+        if core_update {
+            next_formation["revision"] = json!(revision);
+            let eye = (index % 4) as usize;
+            let max_stacks = d["maxStacks"].as_u64().unwrap_or(12);
+            let stacks = snapshot["stacks"].as_u64().unwrap_or(0).min(max_stacks);
+            if snapshot["eyes"][eye].as_f64().unwrap_or(0.0) > 0.0 {
+                next_formation["stacks"] = json!((stacks + 1).min(max_stacks));
+            }
+            let seconds = interval as f64 / 1000.0;
+            let regen = number(&d, "eyeRegen") * seconds;
+            let mut total_hp = 0.0;
+            if let Some(eyes) = next_formation["eyes"].as_array_mut() {
+                for eye_hp in eyes {
+                    let current = eye_hp.as_f64().unwrap_or(0.0);
+                    let updated = if current > 0.0 {
+                        (current + regen).min(number(&d, "coreHp"))
+                    } else {
+                        0.0
+                    };
+                    *eye_hp = json!(updated);
+                    total_hp += updated;
+                }
+            }
+            next_formation["hp"] = json!(total_hp);
+        }
+        room.formations.insert(id.clone(), next_formation);
+        if let Err((published, error)) = persist_formation_snapshot(state, room, &id, revision) {
+            tracing::error!(%error, published, "Formation effect checkpoint pending");
+            if !published {
+                room.formations.insert(id.clone(), snapshot);
+                continue;
+            }
+            if core_update {
+                room.formation_rev = revision;
+            }
+            if let Some(formation) = room.formations.get_mut(&id) {
+                formation["persistencePending"] = json!(true);
+            }
+            if let Some(owner) = room.players.get_mut(&owner) {
+                send_pending(state, owner, None, true);
+            }
+            continue;
+        }
+        if core_update {
+            room.formation_rev = revision;
         }
         match d["effect"].as_str().unwrap_or("") {
             "restore_mp" => {
@@ -1216,10 +1709,7 @@ pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
                 let Some(eye_def) = definitions.get(eye) else {
                     continue;
                 };
-                let stacks = snapshot["stacks"]
-                    .as_u64()
-                    .unwrap_or(0)
-                    .min(d["maxStacks"].as_u64().unwrap_or(12));
+                let stacks = snapshot["stacks"].as_u64().unwrap_or(0);
                 if eyes[eye].as_f64().unwrap_or(0.0) > 0.0 {
                     let damage = (power
                         * number(&d, "coef")
@@ -1244,10 +1734,6 @@ pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
                         )
                         .await;
                     }
-                    if let Some(f) = room.formations.get_mut(&id) {
-                        f["stacks"] =
-                            json!((stacks + 1).min(d["maxStacks"].as_u64().unwrap_or(12)));
-                    }
                     effect_fx(
                         room,
                         &owner,
@@ -1255,19 +1741,6 @@ pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
                     );
                 }
                 let seconds = interval as f64 / 1000.0;
-                let regen = number(&d, "eyeRegen") * seconds;
-                if let Some(f) = room.formations.get_mut(&id) {
-                    if let Some(eyes) = f["eyes"].as_array_mut() {
-                        for hp in eyes.iter_mut() {
-                            let h = hp.as_f64().unwrap_or(0.0);
-                            if h > 0.0 {
-                                *hp = json!((h + regen).min(number(&d, "coreHp")));
-                            }
-                        }
-                        let total: f64 = eyes.iter().filter_map(Value::as_f64).sum();
-                        f["hp"] = json!(total);
-                    }
-                }
                 for p in room.players.values_mut() {
                     if !p.downed && allies.contains(&p.id) && (p.x - x).hypot(p.y - y) <= r {
                         p.hp = (p.hp
@@ -1280,7 +1753,7 @@ pub async fn tick_effects(state: &Arc<AppState>, room: &mut MapRoom, now: i64) {
                         send_to_player(p, &json!({"op":"you","hp":p.hp.round(),"mp":p.mp.round()}));
                     }
                 }
-                publish_core(state, room, &id, None);
+                publish_core_at(state, room, &id, None, revision);
             }
             "dao_gia" | "cuu_u" => {
                 let key = if d["effect"] == "dao_gia" {
@@ -1343,6 +1816,7 @@ mod tests {
             formations: HashMap::new(),
             combat_effects: HashMap::new(),
             social_runtime: HashMap::new(),
+            formation_disconnects: HashMap::new(),
             formation_rev: 0,
             formation_action_at: HashMap::new(),
             formation_requests: HashMap::new(),
@@ -1467,6 +1941,91 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn active_formation_restores_dormant_after_restart_without_charging_twice() {
+        let state = test_support::state();
+        let mut p = eligible_player(&state);
+        p.id = p.user_id.clone();
+        let id = p.id.clone();
+        let user_id = p.user_id.clone();
+        let room = Arc::new(RwLock::new(make_room(p)));
+        let request = request(1, "restart-formation");
+        handle(&state, &room, &id, &request).await;
+        let due = room.read().await.formations.values().next().unwrap()["nextUpkeepAt"]
+            .as_i64()
+            .unwrap();
+        {
+            let mut room = room.write().await;
+            tick(&state, &mut room, due);
+        }
+        let mut before_restart = {
+            let room = room.read().await;
+            room.formations.values().next().unwrap().clone()
+        };
+        before_restart
+            .as_object_mut()
+            .unwrap()
+            .remove("persistencePending");
+        assert_eq!(before_restart["budgetSpent"], 2);
+        assert_eq!(
+            state.accounts.get(&user_id).unwrap().save["flags"][DURABLE_FORMATION]["formation"],
+            before_restart
+        );
+        let restarted = crate::state::test_support::restart(&state);
+        let room = restarted.get_or_create_room("tan_vien", 1);
+        let mut visibility_player = test_support::player(&restarted);
+        visibility_player.id = user_id.clone();
+        {
+            let restored_room = room.read().await;
+            assert!(state_packet(
+                &restarted,
+                &restored_room,
+                &visibility_player,
+                AppState::now_ms()
+            )["formations"]
+                .as_array()
+                .unwrap()
+                .is_empty());
+        }
+        let formation_id = {
+            let room = room.read().await;
+            let (formation_id, formation) = room.formations.iter().next().unwrap();
+            assert_eq!(formation["recoveredDormant"], true);
+            assert_eq!(
+                formation["formationId"].as_str(),
+                Some(formation_id.as_str())
+            );
+            formation_id.clone()
+        };
+        let account = restarted.accounts.get(&user_id).unwrap().clone();
+        assert_eq!(account.save["stones"], 96);
+        assert_eq!(account.save["_serverRuntime"]["mp"], 90.0);
+        let mut reconnect = test_support::player(&restarted);
+        reconnect.id = user_id.clone();
+        reconnect.user_id = user_id.clone();
+        reconnect.map_id = account.map_id.clone();
+        reconnect.khu = account.khu;
+        reconnect.map_epoch = 2;
+        reconnect.name = account.appearance["name"]
+            .as_str()
+            .unwrap_or("Restored")
+            .into();
+        reconnect.save = account.save.clone();
+        reconnect.mp = account.save["_serverRuntime"]["mp"].as_f64().unwrap();
+        {
+            let mut room = room.write().await;
+            room.players.insert(user_id.clone(), reconnect);
+            restore_owner(&restarted, &mut room, &user_id, AppState::now_ms());
+            assert_eq!(
+                room.formations[&formation_id]["recoveredDormant"],
+                Value::Null
+            );
+            assert_eq!(room.formations[&formation_id]["ownerEpoch"], 2);
+            tick(&restarted, &mut room, due);
+            assert_eq!(room.players[&user_id].save["stones"], 96);
+        }
+    }
+
+    #[tokio::test]
     async fn unauthenticated_begin_cannot_publish_a_field_or_debit() {
         let state = test_support::state();
         let mut p = eligible_player(&state);
@@ -1513,8 +2072,7 @@ mod tests {
             &id,
             json!({"kind":"impact","formationId":formation_id,"nextAt":due+1000}),
         );
-        let journal_path = state.data_dir.join("market_transaction.json");
-        std::fs::create_dir(&journal_path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         tick(&state, &mut room, due);
         assert_eq!(room.players[&id].save["stones"], 97);
         assert_eq!(room.formations[&formation_id]["budgetSpent"], 1);
@@ -1532,7 +2090,7 @@ mod tests {
         assert!(!packets
             .iter()
             .any(|p| p["act"] == "update" || p["act"] == "active" || p["op"] == "you"));
-        std::fs::remove_dir(&journal_path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
         drop(room);
         // Recovery now succeeds, but the previous upkeep was never paid.
         // Replaying the activation cannot bypass tick's owed debit.
@@ -1553,10 +2111,8 @@ mod tests {
         assert!(room.formation_rev > visible_revision);
         tick(&state, &mut room, due);
         assert_eq!(room.players[&id].save["stones"], 96);
-        let disk: Vec<crate::state::AccountRecord> = serde_json::from_str(
-            &std::fs::read_to_string(state.data_dir.join("accounts.json")).unwrap(),
-        )
-        .unwrap();
+        let disk: Vec<crate::state::AccountRecord> =
+            crate::state::test_support::saved_accounts(&state);
         assert_eq!(
             disk.iter()
                 .find(|a| a.user_id == room.players[&id].user_id)
@@ -1566,9 +2122,10 @@ mod tests {
         );
         while rx.try_recv().is_ok() {}
         let original_cooldown = room.players[&id].skill_ready_at[&cooldown_key("tu_linh")];
-        std::fs::create_dir(&journal_path).unwrap();
+        crate::state::test_support::fail_writes(&state, true);
         end_formation(&state, &mut room, &formation_id, "dismissed", due + 1);
-        assert!(room.formations.is_empty());
+        assert!(room.formations.contains_key(&formation_id));
+        assert_eq!(room.formations[&formation_id]["pendingEndWhy"], "dismissed");
         assert_eq!(
             room.players[&id].skill_ready_at[&cooldown_key("tu_linh")],
             original_cooldown
@@ -1577,9 +2134,13 @@ mod tests {
         let packets: Vec<Value> = std::iter::from_fn(|| rx.try_recv().ok())
             .map(|raw| serde_json::from_str(&raw).unwrap())
             .collect();
-        assert!(packets.iter().any(|p| p["act"] == "end"));
+        assert!(!packets.iter().any(|p| p["act"] == "end"));
+        assert!(packets.iter().any(|p| p["why"] == "persistence_pending"));
         assert!(!packets.iter().any(|p| p["act"] == "balance"));
-        std::fs::remove_dir(journal_path).unwrap();
+        crate::state::test_support::fail_writes(&state, false);
+        tick(&state, &mut room, due + 2);
+        assert!(room.formations.is_empty());
+        assert!(room.players[&id].skill_ready_at[&cooldown_key("tu_linh")] < original_cooldown);
     }
 
     #[tokio::test]
@@ -1729,12 +2290,15 @@ mod tests {
         p.party_id = Some("party".into());
         let mut ally = p.clone();
         ally.id = "ally".into();
+        ally.user_id = state.create_or_get_guest("formation-ally",&Default::default()).user_id;
         ally.x += 20.0;
         let mut outsider = p.clone();
         outsider.id = "outsider".into();
+        outsider.user_id = state.create_or_get_guest("formation-outsider",&Default::default()).user_id;
         outsider.party_id = None;
         let mut distant = p.clone();
         distant.id = "distant".into();
+        distant.user_id = state.create_or_get_guest("formation-distant",&Default::default()).user_id;
         distant.x += 200.0;
         let mut room = make_room(p);
         room.players.insert(ally.id.clone(), ally);
@@ -1750,6 +2314,37 @@ mod tests {
         assert_eq!(room.players["test-player"].mp, 8.0);
         tick_effects(&state, &mut room, 2000).await;
         assert_eq!(room.players["test-player"].mp, 16.0);
+    }
+
+    #[tokio::test]
+    async fn formation_effect_clock_and_restoration_commit_together_or_retry_unchanged() {
+        let state=test_support::state();
+        let mut p=eligible_player(&state);
+        p.mp=0.0;
+        let (tx,mut rx)=tokio::sync::mpsc::unbounded_channel();
+        p.tx=tx;
+        let mut room=make_room(p);
+        insert_effect(&state,&mut room,"tu_linh",1000);
+        let formation=room.formations["field"].clone();
+        let revision=room.formation_rev;
+        let owner=room.players.get_mut("test-player").unwrap();
+        store_active_formation(owner,"tan_vien",1,revision,&formation);
+        state.transact_player_state(owner,|_|(json!({"ok":true}),true)).unwrap();
+        let before=owner.persisted_save();
+        test_support::fail_writes(&state,true);
+        tick_effects(&state,&mut room,1000).await;
+        assert_eq!(room.players["test-player"].persisted_save(),before);
+        assert_eq!(room.formations["field"]["effectIndex"],0);
+        assert!(rx.try_recv().is_err());
+        test_support::fail_writes(&state,false);
+        tick_effects(&state,&mut room,1000).await;
+        assert_eq!(room.players["test-player"].mp,8.0);
+        let owner=&room.players["test-player"];
+        let restarted=test_support::restart(&state);
+        let saved=&restarted.accounts.get(&owner.user_id).unwrap().save;
+        assert_eq!(saved["_serverRuntime"]["mp"],8.0);
+        assert_eq!(saved["flags"][DURABLE_FORMATION]["formation"]["effectIndex"],1);
+        assert!(rx.try_recv().is_ok());
     }
 
     #[tokio::test]

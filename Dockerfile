@@ -1,18 +1,16 @@
 # syntax=docker/dockerfile:1.7
 
 FROM rust:1.93-bookworm AS builder
-WORKDIR /src
+WORKDIR /src/tutienpixel
 
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock database.sql ./
 COPY src ./src
-COPY migrations ./migrations
-COPY data/game_data.json data/world_data.json ./data/
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
+    --mount=type=cache,target=/src/tutienpixel/target \
     cargo build --locked --release --bin tutienpixel-server && \
-    install -D /src/target/release/tutienpixel-server /out/tutienpixel-server
+    install -D /src/tutienpixel/target/release/tutienpixel-server /out/tutienpixel-server
 
 FROM debian:bookworm-slim AS runtime
 
@@ -27,16 +25,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 game \
     && useradd --system --uid 10001 --gid game --home-dir /nonexistent --shell /usr/sbin/nologin game \
-    && install -d -o 10001 -g 10001 /app/data /app/web /app/migrations /opt/tutienpixel-seed-data
+    && install -d -o 10001 -g 10001 /app/data /app/web
 
 COPY --from=builder --chown=10001:10001 /out/tutienpixel-server /usr/local/bin/tutienpixel-server
-COPY --from=builder --chown=10001:10001 /src/migrations/ /app/migrations/
 COPY --chown=10001:10001 web/ /app/web/
-COPY --chown=10001:10001 data/game_data.json data/world_data.json data/server_config.json data/giftcodes.json /opt/tutienpixel-seed-data/
 COPY --chown=10001:10001 deploy/entrypoint.sh /usr/local/bin/tutienpixel-entrypoint
 
 RUN chmod 0555 /usr/local/bin/tutienpixel-server /usr/local/bin/tutienpixel-entrypoint \
-    && chmod -R a=rX /app/web /app/migrations /opt/tutienpixel-seed-data \
+    && chmod -R a=rX /app/web \
     && chown -R 10001:10001 /app/data
 
 WORKDIR /app

@@ -4,9 +4,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const root = path.join(__dirname, '../..');
-const data = JSON.parse(fs.readFileSync(path.join(root, 'data/game_data.json'), 'utf8'));
-const world = JSON.parse(fs.readFileSync(path.join(root, 'data/world_data.json'), 'utf8'));
+const sqlSeed = require('./sql-seed.cjs');
+const data = sqlSeed('game_data');
+const world = sqlSeed('world_data');
 const source = fs.readFileSync(path.join(__dirname, '../src/engine/09_hud_and_modal_controllers.js'), 'utf8');
 
 function functionSource(name) {

@@ -32,16 +32,5 @@ if [ -z "${DATABASE_URL:-}" ]; then
     export DATABASE_URL
 fi
 
-data_dir="${GAME_BASE_DIR:-/app}/data"
-seed_dir=/opt/tutienpixel-seed-data
-mkdir -p "$data_dir"
-
-# Populate only immutable defaults into a fresh data volume. Account, market,
-# session, journal, and operator files are never copied into the image.
-for name in game_data.json world_data.json server_config.json giftcodes.json; do
-    if [ ! -e "$data_dir/$name" ]; then
-        cp "$seed_dir/$name" "$data_dir/$name"
-    fi
-done
-
+# The server initializes its SQL schema and seeds from the embedded bundle.
 exec /usr/local/bin/tutienpixel-server "$@"
