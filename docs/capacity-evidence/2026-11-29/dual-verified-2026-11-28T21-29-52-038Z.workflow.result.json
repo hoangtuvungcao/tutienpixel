@@ -1,0 +1,22 @@
+{
+  "startedAt": "2026-11-28T21:29:52.038Z",
+  "experiments": [
+    {
+      "name": "smoke",
+      "prefix": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-29-52-038Z.smoke",
+      "labName": "game2-final-capacity-1795901392038-smoke",
+      "startedAt": "2026-11-28T21:29:52.038Z",
+      "stages": {
+        "provenance-before": {
+          "exitCode": 1,
+          "error": "Command failed: /home/vantrong/.nvm/versions/node/v22.23.4/bin/node scripts/fingerprint-final-capacity.mjs capture /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-29-52-038Z.smoke.provenance-before.json /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T21-05-58-086Z.result.json /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T21-16-59-580Z.result.json\n"
+        }
+      },
+      "pass": false,
+      "error": "Provenance capture failed",
+      "finishedAt": "2026-11-28T21:29:52.262Z"
+    }
+  ],
+  "pass": false,
+  "finishedAt": "2026-11-28T21:29:52.262Z"
+}

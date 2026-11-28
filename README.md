@@ -14,6 +14,8 @@ Các hệ thống gồm khám phá bản đồ, nhiệm vụ/tu luyện, kỹ n�
 
 Repo có thể build và chạy độc lập. [`database.sql`](database.sql) cùng cấp README chứa schema `pixel`, catalog và cấu hình mặc định an toàn; không chứa tài khoản hoặc trạng thái người chơi đã chuyển từ môi trường cũ. Source Rust nhúng file này bằng `include_str!("../database.sql")` từ `src/`, nên không cần thư mục workspace cha hoặc repo khác.
 
+**Trạng thái kiểm chứng ngày 29/11/2026:** frontend `frontend-current14` đạt **229/229 test**, typecheck, production build và staging web/mobile, 97 đầu vào không đổi lúc **05:32:20–05:33:07**. Backend `current15` đạt **844/844**, PostgreSQL thật **2/2**, release và cả ba bước browser/assets, basic, admin/browser trên cùng 112 đầu vào/source `ee836a69…`. Release SHA256 `0c349ae70a314594ca89890d40c0a974fe161dba4e4323cfa467c043e3dd37f6` giữ nguyên khi tích hợp lúc **05:39:06–05:39:58**. Tooling/mobile đạt riêng **91/91**. [Bài tải đồng thời](docs/capacity-dual-2026-11-29.md) đạt workload **5 H5 + 10 Pixel / 180 giây**, có restart/nạp lại đủ 15 nhân vật và provenance không đổi; kết quả này chưa phải trần CCU production. Xem [phạm vi và bằng chứng từng gate](docs/VERIFICATION.md).
+
 ## Chạy và kiểm tra
 
 Yêu cầu Node.js 22.12 trở lên, npm, Rust/Cargo và PostgreSQL. Chạy từ thư mục repo `tutienpixel/`:
@@ -27,7 +29,7 @@ make run
 
 Tạo database và tài khoản PostgreSQL tương ứng trước khi chạy, rồi thay URL ví dụ bằng thông tin local. Game ở `http://127.0.0.1:3001/?choi`; trang quản trị ở `http://127.0.0.1:3001/admin`. Mặc định server chỉ bind loopback. API quản trị yêu cầu `ADMIN_TOKEN` ít nhất 32 ký tự.
 
-Server yêu cầu `DATABASE_URL` cho mọi môi trường. SQL đã nhúng được tự áp dụng trong transaction lúc khởi động; database mới không có người chơi hoặc trạng thái gameplay cũ. Chạy `make test` để kiểm tra source hiện tại; [báo cáo xác minh ngày 29/11](docs/VERIFICATION.md) ghi rõ các snapshot test/build/SQL/browser đã đạt, lượt retry và phần source bổ sung cần đối chiếu. [Bài tải đồng thời hai game đúng ngân sách](docs/capacity-dual-2026-11-29.md) đang được kiểm chứng, chưa có CCU an toàn để công bố. [Báo cáo sức tải ngày 28/11](docs/capacity-2026-11-28.md) chỉ áp dụng cho executable/workload và giới hạn được ghi tại đó. Có thể chuẩn bị SQL thủ công trước khi chạy server, từ thư mục repo:
+Server yêu cầu `DATABASE_URL` cho mọi môi trường. SQL đã nhúng được tự áp dụng trong transaction lúc khởi động; database mới không có người chơi hoặc trạng thái gameplay cũ. Chạy `make test` để kiểm tra source hiện tại; [báo cáo xác minh ngày 29/11](docs/VERIFICATION.md) ghi rõ các snapshot test/build/SQL/browser đã đạt, lượt retry và phần source bổ sung cần đối chiếu. [Bài tải đồng thời hai game đúng ngân sách](docs/capacity-dual-2026-11-29.md) đã đạt workload 5 H5 + 10 Pixel trong 180 giây; đây chưa phải trần CCU production. [Báo cáo sức tải ngày 28/11](docs/capacity-2026-11-28.md) chỉ áp dụng cho executable/workload và giới hạn được ghi tại đó. Có thể chuẩn bị SQL thủ công trước khi chạy server, từ thư mục repo:
 
 ```sh
 psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --single-transaction --file database.sql
@@ -41,6 +43,7 @@ Chạy lại seed giữ runtime, catalog và cấu hình đang có. Sao lưu dat
 - `frontend/`: React/TypeScript, test frontend và engine JavaScript trong `frontend/src/engine/`.
 - `web/`: tài nguyên web được server phân phối; build frontend cập nhật output.
 - `database.sql`: schema `pixel`, seed catalog và cấu hình mặc định của game. SQL được nhúng vào binary khi build và áp dụng trong giao dịch khi server khởi động.
+- `data/vetnut_public.json`: dữ liệu tĩnh công khai của năm bản đồ Vết Nứt, được nhúng vào binary khi build; Docker chỉ đưa riêng catalog này vào build context. Đây không phải dữ liệu người chơi hoặc kho lưu runtime.
 - PostgreSQL dùng schema `pixel`. Bản triển khai đi kèm dùng database, user và volume riêng với H5. Accounts, nhân vật, chợ và tông môn được ghi bằng giao dịch SQL. Catalog/cấu hình và document gameplay linh hoạt được lưu trong `JSONB` của PostgreSQL.
 
 Một số catalog đánh dấu `LOCAL_RULES`: đây là luật của dự án, xây dựng từ các tương tác client public. Các thao tác kinh tế dùng giao dịch, kiểm tra quyền phiên và mã yêu cầu để xử lý gửi lại; lỗi lưu không được báo thành công giả.
@@ -71,7 +74,7 @@ Lệnh tạo khóa từ chối ghi đè file đã có; giữ nguyên khóa Postg
 
 Sửa `CORS_ALLOWED_ORIGINS` trong `.env` thành origin HTTPS thật. Đặt `WS_MAX_CONNECTIONS` sau khi đo đúng release, PostgreSQL Pixel riêng và VPS đích; chưa có phép đo đó thì chưa mở production. Compose đặt project mặc định `tutienpixel`, chỉ publish game server lên `127.0.0.1:3001`; database, network, volume và secret riêng với H5. Đặt reverse proxy TLS phía trước, giữ PostgreSQL trên mạng nội bộ và không đưa `.env`/`.secrets/` vào Git. Sao lưu PostgreSQL bằng `pg_dump` và thử khôi phục; volume không thay thế backup off-host. `pixel-runtime-data` là thư mục bổ trợ tương thích cho asset/tooling, không chứa trạng thái game. Khi bind-mount thư mục bổ trợ thay cho named volume, cấp quyền ghi cho UID/GID `10001`. Dùng `docker compose down` để dừng; không xóa volumes nếu cần giữ dữ liệu.
 
-Nếu hai game cùng chạy trên VPS **2 vCPU / 2 GiB**, có thể áp dụng ngân sách riêng bằng `docker compose -f compose.yaml -f compose.vps-small.yaml up --detach --wait`. Mỗi game giới hạn 0,75 CPU/512 MiB và PostgreSQL riêng 0,25 CPU/256 MiB, không swap; tổng hai stack là 2 CPU/1.536 MiB, còn 512 MiB cho host và TLS. Đây là giới hạn phân bổ tài nguyên, không phải số CCU đã được đo. Build image trên máy build/CI rồi chuyển lên VPS nhỏ. [Bài tải đồng thời đúng ngân sách ngày 29/11](docs/capacity-dual-2026-11-29.md) còn đang kiểm chứng; chỉ chọn giới hạn người chơi sau khi có kết quả cho đúng bản phát hành và VPS đích.
+Nếu hai game cùng chạy trên VPS **2 vCPU / 2 GiB**, có thể áp dụng ngân sách riêng bằng `docker compose -f compose.yaml -f compose.vps-small.yaml up --detach --wait`. Mỗi game giới hạn 0,75 CPU/512 MiB và PostgreSQL riêng 0,25 CPU/256 MiB, không swap; tổng hai stack là 2 CPU/1.536 MiB, còn 512 MiB dự trù cho host và TLS. [Workload đồng thời ngày 29/11](docs/capacity-dual-2026-11-29.md) đã đạt 5 H5 + 10 Pixel trong 180 giây trên đúng release; chưa chứng minh trần CCU hoặc phần dự trù host trên VPS đích. Build image trên máy build/CI rồi chuyển lên VPS nhỏ; chọn giới hạn người chơi sau khi đo trên cấu hình vận hành thực tế.
 
 Thế giới có 39 map độc lập, 250 điểm spawn tĩnh và 13 điểm boss; alias không được tính thành map mới. `node scripts/audit-world-content.mjs` kiểm tra tham chiếu, vị trí, đường đi và việc bảo toàn catalog do admin chỉnh. Báo cáo tải ghi riêng cùng khu, nhiều khu và phép đo hai game cùng dùng một ngân sách CPU/RAM khi có kết quả.
 

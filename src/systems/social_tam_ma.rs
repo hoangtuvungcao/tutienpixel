@@ -139,6 +139,7 @@ struct Game {
     hound_enabled: bool,
     ferry: Option<advanced::Ferry>,
     hound: Option<advanced::Hound>,
+    environment: environment::Environment,
     sabotage_at: i64,
     bell_at: i64,
     sabotage: Option<Sabotage>,
@@ -249,6 +250,7 @@ impl Game {
             hound_enabled: false,
             ferry: None,
             hound: None,
+            environment: environment::Environment::default(),
             sabotage_at: 0,
             bell_at: 0,
             sabotage: None,
@@ -320,6 +322,7 @@ impl Game {
 
     fn view(&self, id: &str, now: i64) -> Value {
         let mut out = packet("st", now);
+        self.environment_fields(&mut out, now);
         out["gd"] = json!(self.phase);
         out["cai"] = self.settings();
         out["caiHoTro"] =
@@ -405,6 +408,9 @@ impl Game {
     fn publish(&self, state: &AppState, now: i64) {
         for p in self.members.iter().filter(|p| !p.left) {
             self.send(&p.id, &self.view(&p.id, now));
+            if let Some(footprints) = self.footprint_packet(state, p, now) {
+                self.send(&p.id, &footprints);
+            }
             if let Some(lamps) = self.lamps(state, p, now) {
                 self.send(&p.id, &lamps);
             }
@@ -581,6 +587,7 @@ impl Game {
         self.journal.clear();
         self.ferry = self.advanced.then(|| advanced::Ferry::new(now + 4_000));
         self.hound = None;
+        self.environment = environment::Environment::default();
         for p in &self.members {
             self.send_role(&p.id, now);
         }
@@ -595,6 +602,7 @@ impl Game {
         self.until = now + 14_000;
         self.meeting = None;
         self.sabotage = None;
+        self.environment = environment::Environment::default();
         for p in self.members.iter_mut().filter(|p| !p.left) {
             p.completion_pending = true;
             p.disguise = None;
@@ -888,6 +896,7 @@ impl Game {
             self.meeting = None;
             self.ferry = None;
             self.hound = None;
+            self.environment = environment::Environment::default();
         }
         if self.phase == "cho" && self.random {
             if self.active_count() >= 10 {
@@ -901,6 +910,7 @@ impl Game {
                 self.auto_start = 0;
             }
         }
+        self.advance_environment(state, now);
     }
 
     fn apply(&mut self, state: &AppState, id: &str, cmd: &str, args: &Value, now: i64) -> Value {
@@ -1192,10 +1202,18 @@ impl Game {
                 ) || !self.members[target].in_room
                     || self.members[i].boat_seat.is_some()
                         != self.members[target].boat_seat.is_some()
+                    || (self.advanced
+                        && !self.environment_sees(
+                            state,
+                            &self.members[i],
+                            &self.members[target],
+                            now,
+                        ))
                 {
                     return deny("xa", "Đứng gần mục tiêu hơn.");
                 }
                 self.break_disguise(i, now);
+                let cooldown = self.kill_cooldown(now);
                 if self.members[target].guardian_shield || self.members[target].talisman_shield {
                     // A round-bound guardian shield absorbs before the
                     // personal match-bound talisman; never consume both.
@@ -1204,7 +1222,7 @@ impl Game {
                     } else {
                         self.members[target].talisman_shield = false;
                     }
-                    self.members[i].kill_at = now + 25_000;
+                    self.members[i].kill_at = now + cooldown;
                     let mut event = packet("doi", now);
                     event["x"] = json!(self.members[target].x);
                     event["y"] = json!(self.members[target].y);
@@ -1219,7 +1237,7 @@ impl Game {
                 victim.mirror = false;
                 victim.tasks.iter_mut().for_each(|t| t.opened = None);
                 let (victim_id, mask, x, y) = (victim.id.clone(), victim.mask, victim.x, victim.y);
-                self.members[i].kill_at = now + 25_000;
+                self.members[i].kill_at = now + cooldown;
                 let mut corpse = packet("xac", now);
                 corpse["id"] = json!(victim_id);
                 corpse["mat"] = json!(mask);
@@ -1278,6 +1296,9 @@ impl Game {
             "tamma.kiep" => {
                 if !self.members[i].ma {
                     return deny("khong_phai_ma", "Đạo hữu không phải Tâm Ma.");
+                }
+                if self.blood_moon_active(now) {
+                    return deny("huyet_nguyet", "Huyết Nguyệt — không phá được.");
                 }
                 if self.sabotage.is_some() {
                     return deny("dang_kiep", "Đang có kiếp nạn.");
@@ -1687,6 +1708,7 @@ async fn mark_room(state: &AppState, game: &mut Game) {
             .cloned()
             .unwrap_or_default();
         room.social_runtime.insert("tamma".into(),json!({"phase":game.phase,
+            "environment":game.environment_runtime(),
             "dead":game.members.iter().filter(|p|!p.alive||p.left).map(|p|p.id.clone()).collect::<Vec<_>>(),
             "disguises":disguises,"cutTiles":cut,
             "passengers":game.members.iter().filter(|p|!p.left && p.boat_seat.is_some()).map(|p|p.id.clone()).collect::<Vec<_>>(),
@@ -2273,6 +2295,10 @@ pub(super) fn visible_in_world(room: &MapRoom, p: &OnlinePlayer) -> bool {
 #[path = "social_tam_ma_advanced.rs"]
 mod advanced;
 pub(super) use advanced::{cut_tiles, transport_locked, world_player};
+
+#[path = "social_tam_ma_environment.rs"]
+mod environment;
+pub(super) use environment::visible_to;
 
 #[cfg(test)]
 #[path = "social_tam_ma_tests.rs"]

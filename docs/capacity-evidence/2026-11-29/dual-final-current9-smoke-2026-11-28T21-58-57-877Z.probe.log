@@ -1,0 +1,14 @@
+{
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "server_error_logs"
+    ]
+  },
+  "h5": 1,
+  "pixel": 1,
+  "seconds": 30.001027366999995,
+  "fatalError": null,
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.report.json"
+}
+COMMON measurement: H5=1, Pixel=1, 30s, 2 CPU/1536 MiB total

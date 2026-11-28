@@ -254,6 +254,7 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
                             .collect();
                         let result = crate::systems::social_activities::start_party_activity(
                             state,
+                            &mut room,
                             &mut players,
                             now,
                         );

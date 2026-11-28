@@ -1,0 +1,37 @@
+   Compiling thiendaoh5-server v1.0.2 (/home/vantrong/Downloads/game2/thiendaoh5)
+error[E0433]: failed to resolve: could not find `vault` in `systems`
+   --> src/systems/social_activities.rs:782:24
+    |
+782 |     if crate::systems::vault::tick(state, room_arc, now).await {
+    |                        ^^^^^ could not find `vault` in `systems`
+
+error[E0425]: cannot find value `now_ms` in this scope
+   --> src/systems/companion_home.rs:626:73
+    |
+626 |                 crate::systems::consumables_identity::expire_titles(ch, now_ms);
+    |                                                                         ^^^^^^ not found in this scope
+
+error[E0425]: cannot find value `now_ms` in this scope
+   --> src/systems/companion_home.rs:628:89
+    |
+628 |                     "title" => crate::systems::consumables_identity::owns_title(ch, id, now_ms),
+    |                                                                                         ^^^^^^ not found in this scope
+
+warning: unused import: `anyhow`
+ --> src/systems/hoang_lang_secret.rs:6:14
+  |
+6 | use anyhow::{anyhow, ensure, Context, Result};
+  |              ^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `reject_action`
+ --> src/systems/thuong_hoi.rs:8:61
+  |
+8 | use crate::ws::{character_matches_room, commit_room_change, reject_action, send_room_msg};
+  |                                                             ^^^^^^^^^^^^^
+
+Some errors have detailed explanations: E0425, E0433.
+For more information about an error, try `rustc --explain E0425`.
+warning: `thiendaoh5-server` (bin "thiendaoh5-server" test) generated 2 warnings
+error: could not compile `thiendaoh5-server` (bin "thiendaoh5-server" test) due to 3 previous errors; 2 warnings emitted

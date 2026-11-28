@@ -703,10 +703,42 @@ pub(super) fn handle(
     if matches!(cmd, "hacthi.xem" | "hacthi.tayNai" | "hacthi.dauGia") {
         return handle_uncommitted(state, p, cmd, payload, now);
     }
-    Some(super::commit_gameplay(state, p, cmd, payload, |p| {
-        handle_uncommitted(state, p, cmd, payload, now)
-            .unwrap_or_else(|| fail("Thao tác chợ không hợp lệ."))
-    }))
+    let mut result = super::commit_gameplay(state, p, cmd, payload, |p| {
+        // The durable sentence is also a pending prison admission. A failed
+        // location write may be retried with a new socket RID/request ID,
+        // without handing in the book or awarding its money again.
+        let mut result = if cmd == "hacthi.giaoSo"
+            && payload["nhanh"] == "B"
+            && p.save["flags"][flag(state, "NHANH")] == "B"
+            && p.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > now
+        {
+            snapshot(state, &p.save, now)
+        } else {
+            handle_uncommitted(state, p, cmd, payload, now)
+                .unwrap_or_else(|| fail("Thao tác chợ không hợp lệ."))
+        };
+        // Receipts describe the committed reward, not a stale instruction to
+        // teleport again. Derive any outstanding admission after the commit.
+        if let Some(object) = result.as_object_mut() {
+            object.remove("_serverWarp");
+        }
+        result
+    });
+    // Old durable receipts may predate the private-instruction policy.
+    if let Some(object) = result.as_object_mut() {
+        object.remove("_serverWarp");
+    }
+    if result["ok"] == true
+        && cmd == "hacthi.giaoSo"
+        && p.save["flags"][flag(state, "NHANH")] == "B"
+        && p.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > now
+        && !movement_allowed(state, &p.save, &p.map_id, p.x, p.y, now)
+    {
+        // The same durable jail state is enforced by reconnect initialization.
+        result["_serverWarp"] = json!({"map":text(state,"MAP_LAO"),
+            "tx":cfg(state)["O_LAO"]["tx"],"ty":cfg(state)["O_LAO"]["ty"]});
+    }
+    Some(result)
 }
 
 #[cfg(test)]

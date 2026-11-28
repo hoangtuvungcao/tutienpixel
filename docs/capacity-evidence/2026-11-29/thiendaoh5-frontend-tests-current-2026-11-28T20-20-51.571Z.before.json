@@ -1,0 +1,4336 @@
+{
+  "scope": "H5 frontend source/tests/config/lockfile; excludes generated/native/public/assets/dependencies and files over 8 MiB",
+  "excludedDirs": [
+    ".cache",
+    ".git",
+    ".vite",
+    "android",
+    "assets",
+    "coverage",
+    "dist",
+    "ios",
+    "native-validation-20261128",
+    "node_modules",
+    "public",
+    "release"
+  ],
+  "excludedLargeFiles": [],
+  "sha256": "280aba42997431e612ef26d2e97dbe26f4aa4c4b3a8dab7f66b5ca5d0e24ed8f",
+  "entries": [
+    {
+      "path": "admin.html",
+      "bytes": 2969,
+      "sha256": "45e4fd7a1184d12b282323ae72e59c18d97a8165a9b590613614fcf71048c315"
+    },
+    {
+      "path": "build/checkDistClosure.mjs",
+      "bytes": 3683,
+      "sha256": "1a918f9e49f0e4ab19a7107c0088017d19af091b23d3ffb3cbae611eb88ca5a6"
+    },
+    {
+      "path": "build/screenArtPlugin.mjs",
+      "bytes": 1710,
+      "sha256": "2f91c93a296ce48c12e5c376a192a13fb57f6fcedf2de25a245aaec69deb8d99"
+    },
+    {
+      "path": "capacitor.config.json",
+      "bytes": 572,
+      "sha256": "8dc73f3479868c82f14736c998ca89ac91818447ac323e0a085e93a86375feb9"
+    },
+    {
+      "path": "capacitor.config.ts",
+      "bytes": 192,
+      "sha256": "5300f8a59a37d4fbac2eead297b9baad4d6508c872b6d41efbf4bbd3f3fc6d7c"
+    },
+    {
+      "path": "electron-main.cjs",
+      "bytes": 2276,
+      "sha256": "edf238b2b48ca48428d813902d0694d47028b1e0dffc264acca67c1552371a16"
+    },
+    {
+      "path": "index.html",
+      "bytes": 8470,
+      "sha256": "975dbc92c5f216b8171258b97df7796a005b728e17be8908b076da0f72ce43fe"
+    },
+    {
+      "path": "mobile-server-config.cjs",
+      "bytes": 1169,
+      "sha256": "f8ad8ab734b5d2c4424776104be8567264a86f017d93d1223547e2ab5dec91e5"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 216472,
+      "sha256": "40e056e5631e02b83a770c43ed120d93fcdf9923ef71edfa1114a038d33843b1"
+    },
+    {
+      "path": "package.json",
+      "bytes": 2643,
+      "sha256": "95a4c80dd10ab07f3ea9198b5e190c621149901383811a2f343cab5ec38f790b"
+    },
+    {
+      "path": "src/admin/admin.css",
+      "bytes": 39672,
+      "sha256": "dcffe63ed2eb3de2d230f670c4b00bd5aca81bd7dacb15ef473b6af994ce1fba"
+    },
+    {
+      "path": "src/admin/adminMain.jsx",
+      "bytes": 706,
+      "sha256": "568bbe81f69949040dafd5e1c936e81644705876582653966e3cfd39efc4d4b5"
+    },
+    {
+      "path": "src/admin/adminUtils.js",
+      "bytes": 6546,
+      "sha256": "5370d8b7d5d2683f3cbc39f75bde52e4f0bc565978dfab1cd1ad41e407eba1db"
+    },
+    {
+      "path": "src/App.jsx",
+      "bytes": 1733,
+      "sha256": "9e3b8214152b16661e2dbaacd4cbd0a199ce458db4779e04995402e15af0715a"
+    },
+    {
+      "path": "src/components/ReactAdminModal.jsx",
+      "bytes": 73052,
+      "sha256": "a6342d07e2f73dbbf62997fd8998a41cea93ba31263ea68d1b6a69885ea397b1"
+    },
+    {
+      "path": "src/components/ReactQuickAdminDock.jsx",
+      "bytes": 5674,
+      "sha256": "df0b45751f41bc219606c4e27881311fb6e8ade7ba8c0c6efd39a10de417a663"
+    },
+    {
+      "path": "src/game/core/act.js",
+      "bytes": 12707,
+      "sha256": "e8ea42b6a8186e230021c3cc0fac78fc3d00c37aa19463cde2aecd3d6d64e323"
+    },
+    {
+      "path": "src/game/core/applicationBootstrap.js",
+      "bytes": 6428,
+      "sha256": "4b9707cf85ee915d870880b5bab3f73e9968c802b9de8817c2645b621b826ee2"
+    },
+    {
+      "path": "src/game/core/art.js",
+      "bytes": 8602,
+      "sha256": "2a7f3acb28e73ecba1361aa9b08de847d62218cc2b08ed1a367ee579d80003c9"
+    },
+    {
+      "path": "src/game/core/art.kd.js",
+      "bytes": 11386,
+      "sha256": "45dbd0033751cc3c00d0d2f08ea2d5779529030656a10016e49f2475c1a62259"
+    },
+    {
+      "path": "src/game/core/art.kd2.js",
+      "bytes": 81,
+      "sha256": "5dc09916f1d8c2f6a9c25762f5f8bdfd8a9421cbfb732f539eda5b1150457933"
+    },
+    {
+      "path": "src/game/core/art.v2.js",
+      "bytes": 125,
+      "sha256": "a6ee4faefcc18eb6abd1af950ca8e589061da509557261bf34f7580658519b3b"
+    },
+    {
+      "path": "src/game/core/art.v3.js",
+      "bytes": 14387,
+      "sha256": "e541cc353b50eca6e489cc095949e766e07e9eb8dfab44e8bc8bad66362b0ffb"
+    },
+    {
+      "path": "src/game/core/assetDownload.js",
+      "bytes": 83580,
+      "sha256": "f9c6a5e0ba068b0f3f17317d2bdf1bd7bf0a32d1677132149dbb69dd6bf4b658"
+    },
+    {
+      "path": "src/game/core/assets.js",
+      "bytes": 24777,
+      "sha256": "32e9256afc750a9b15884a4023407e22325fb7a92785da7e49107cf48ca322d9"
+    },
+    {
+      "path": "src/game/core/assets.kd.js",
+      "bytes": 24544,
+      "sha256": "6ba0b4c2036165423f8740006344df0ab159540f0cc171ba9515713626420096"
+    },
+    {
+      "path": "src/game/core/assets.v2.js",
+      "bytes": 24121,
+      "sha256": "f237a632afbdc705a25f1abdd199b598d07fc7750adef0fa2549b7d5f91fc3ca"
+    },
+    {
+      "path": "src/game/core/assets.v3.js",
+      "bytes": 23076,
+      "sha256": "a57f9f059863b87cd518b55a133e9eceae3bf2e75be437743d3396caa5492692"
+    },
+    {
+      "path": "src/game/core/audio.js",
+      "bytes": 96,
+      "sha256": "7d45e3439752e4b4073279644e264bb57188d07f87dcd9c29a030fd517dd7ed8"
+    },
+    {
+      "path": "src/game/core/audioUrl.js",
+      "bytes": 244,
+      "sha256": "eb48a4137fd76d2c6dbb74c2588745646c576c4ae70a27507808e1324d60d6fe"
+    },
+    {
+      "path": "src/game/core/audioUrl.v2.js",
+      "bytes": 250,
+      "sha256": "6516bde733fdf14534c2898c10511b3113ceedf381513c3a0f62ff780241ce68"
+    },
+    {
+      "path": "src/game/core/audioUrl.v3.js",
+      "bytes": 250,
+      "sha256": "6d7d7eb949faccf186736b9ae95252a778e538cc12f82b28d7941e3ddd741746"
+    },
+    {
+      "path": "src/game/core/brands.js",
+      "bytes": 110894,
+      "sha256": "a6b7f30ac0894ce9e38f5b587cb4bcf1e8ef5acf82c4fe91a98d270669802cab"
+    },
+    {
+      "path": "src/game/core/brands.kd.js",
+      "bytes": 110897,
+      "sha256": "7da56d37ada66de20a445060a1eadc119bf76dc0e4c85952f9ad182c6ecef3c5"
+    },
+    {
+      "path": "src/game/core/changelog.js",
+      "bytes": 1647,
+      "sha256": "e41c7ee9a27937b7cc02fe296d75345b4afe400a98c785f9853b39c024e6a057"
+    },
+    {
+      "path": "src/game/core/characterLabels.js",
+      "bytes": 572161,
+      "sha256": "0b5986d4ebc91e5afac595eea74037be513498d78cd1060432e29f66e845c951"
+    },
+    {
+      "path": "src/game/core/client.js",
+      "bytes": 80202,
+      "sha256": "eabac05eedb635f5e2c38b002b0fa40e414165fd0694e532fe34a957df0c2a26"
+    },
+    {
+      "path": "src/game/core/client.kd.js",
+      "bytes": 83,
+      "sha256": "85e57ed7d0d93adcc3c1665ee7f4a7f75429a3ad8940eb4589c496ca4c56a009"
+    },
+    {
+      "path": "src/game/core/clientHotReload.js",
+      "bytes": 946,
+      "sha256": "f38559a3971ede7e795d6575cd9ae1e8bfc6260f0ca744f717f76b85197d6276"
+    },
+    {
+      "path": "src/game/core/coach.js",
+      "bytes": 402,
+      "sha256": "bf3eb3d23f8516f6cacc6645355eed9b3cc75db6126aa05baa5850ad7dd1b3f6"
+    },
+    {
+      "path": "src/game/core/combat.js",
+      "bytes": 9916,
+      "sha256": "8209eee4e6011788daf0d36435ecead993e34816511b2929e906c89e6cac346a"
+    },
+    {
+      "path": "src/game/core/combo.js",
+      "bytes": 1875,
+      "sha256": "3ab0cbe38b4f89a98026e67cfb0bdadcc1dab1524b77915d880ac37e5fb173e4"
+    },
+    {
+      "path": "src/game/core/common.js",
+      "bytes": 27797,
+      "sha256": "f5ae85c40546bc677e58ab55ef0ae894b86d01157b4b1f68e24079a6107dbc09"
+    },
+    {
+      "path": "src/game/core/common.kd.js",
+      "bytes": 28074,
+      "sha256": "a36b47d897731426dcec0cc4b3e5e2dfa6cb30d04f2cc0da961994679d6b553a"
+    },
+    {
+      "path": "src/game/core/common.kd2.js",
+      "bytes": 23351,
+      "sha256": "203bc5988dcfffe9b93a74aa7f50e0e66a1f579561fc625e83fde75401b97b51"
+    },
+    {
+      "path": "src/game/core/common.v2.js",
+      "bytes": 22968,
+      "sha256": "a64aa0097f3d2c96587f880222f5058dbf7e66a3e03d872c0966449168c9c0bc"
+    },
+    {
+      "path": "src/game/core/common.v3.js",
+      "bytes": 28074,
+      "sha256": "1babf071d4310e3d1c69202f1727fa5dbaf546bcb2552fd9c25f0b2d1dfd46d9"
+    },
+    {
+      "path": "src/game/core/common.v4.js",
+      "bytes": 27640,
+      "sha256": "3eb6563294f38cce4604a17bbda9de9612ad119877d7aa73440119a725e857ba"
+    },
+    {
+      "path": "src/game/core/community.js",
+      "bytes": 326,
+      "sha256": "351a3cddbe5a0909cc03904b6c723b3b3b5865d1fff9d3f04a38826b0ae968cf"
+    },
+    {
+      "path": "src/game/core/create.js",
+      "bytes": 45281,
+      "sha256": "552d9854113322cf4675bdfde0ab9dd4213efe53598d81d5ec0b3e96b47b7f50"
+    },
+    {
+      "path": "src/game/core/dist.js",
+      "bytes": 10693,
+      "sha256": "a11abe59f06d4704c8071bc41805b17971cd73d104aebd811e8d5cae6752e47e"
+    },
+    {
+      "path": "src/game/core/dist.kd.js",
+      "bytes": 10696,
+      "sha256": "61eea7385dc6538144836d97cd0474f1d22163a7b6234414f7a53118ac621671"
+    },
+    {
+      "path": "src/game/core/divine.js",
+      "bytes": 901,
+      "sha256": "e2635f1f1d0b0017e5cc48af9fcaa7abe8ea85b828f46bd82fa6e2aaec6741cb"
+    },
+    {
+      "path": "src/game/core/divine.kd.js",
+      "bytes": 898,
+      "sha256": "46420aeb5e9237be2db300ce2e896a843c724bb94a3940f1d675c41d480f81e5"
+    },
+    {
+      "path": "src/game/core/esm.js",
+      "bytes": 284,
+      "sha256": "8a11eddfc24fa8f69dafad4b31bbebbe85fd29f4a64828d3dc20f8f6cab9dd95"
+    },
+    {
+      "path": "src/game/core/esm.kd.js",
+      "bytes": 293,
+      "sha256": "4a083fb3cde685e73bf927f7c353f24f54c70e9feee7d5081e88d2c48f95c8b4"
+    },
+    {
+      "path": "src/game/core/evPage.js",
+      "bytes": 10317,
+      "sha256": "5ca7125552c453aa5efa2a0ac16b346514a03607189efeff01296530860a5946"
+    },
+    {
+      "path": "src/game/core/evScene.js",
+      "bytes": 5599,
+      "sha256": "e3ae1691cc79f8fc224dc7e687879d092a13dd3c72b308d3ad8f141bdf3d2042"
+    },
+    {
+      "path": "src/game/core/festival.js",
+      "bytes": 65631,
+      "sha256": "f7b31a69661837c48216571e82cf0de854ca5f8243683aefca4d72ac4a457096"
+    },
+    {
+      "path": "src/game/core/figure.js",
+      "bytes": 2471,
+      "sha256": "12d0e1fc5e70e0e05910153e7e17dff58683412de004e7ec35985c38c70866b5"
+    },
+    {
+      "path": "src/game/core/forge.js",
+      "bytes": 13062,
+      "sha256": "52e80eb70385d39c286421bca8067f19fb09b3139200481c72cde6ae2507d81d"
+    },
+    {
+      "path": "src/game/core/forge.kd.js",
+      "bytes": 13034,
+      "sha256": "da81963feaa169077f38a2f280072565a9b7bbc9f1736be32cc2faed1c568623"
+    },
+    {
+      "path": "src/game/core/friends.js",
+      "bytes": 5948,
+      "sha256": "5195ec1e6134ffd1c4cf0e53eea2885c3a5ef933eada526df0360d4b46e04cbb"
+    },
+    {
+      "path": "src/game/core/gameSessionStore.js",
+      "bytes": 1799,
+      "sha256": "18fac38b0b967cc99b4a768c8088967c6ea3675308bff4a5e81a4fe62017afb5"
+    },
+    {
+      "path": "src/game/core/gameWorldController.js",
+      "bytes": 294764,
+      "sha256": "f2f9224af9b406dc446f1e85c4250939e802000001e9695068718c0cced342f0"
+    },
+    {
+      "path": "src/game/core/garden.js",
+      "bytes": 18737,
+      "sha256": "7f4066aeb07a714f6d7346b3e1f66a9611d4ad54d02cc75fe70fb161de2d442e"
+    },
+    {
+      "path": "src/game/core/gem.js",
+      "bytes": 17549,
+      "sha256": "37168b01b50664263b31a6233f5eda4cd8930afeb6e5490013842ff482e4b3ba"
+    },
+    {
+      "path": "src/game/core/guildEmblem.js",
+      "bytes": 1524,
+      "sha256": "865ad179de00908dc154ef0783284f03fc0a78167cba5a87ac95bbddc5363694"
+    },
+    {
+      "path": "src/game/core/guildEmblem.kd.js",
+      "bytes": 1527,
+      "sha256": "96071f17e4218721bb49a72209031474121895116459f32d38b33c079f39f60d"
+    },
+    {
+      "path": "src/game/core/hubSurface.js",
+      "bytes": 649,
+      "sha256": "ead22a08b0e136bbaabf003c1378aeee227a9631daf34879f26e1721edb811b5"
+    },
+    {
+      "path": "src/game/core/hudSurface.js",
+      "bytes": 467,
+      "sha256": "e4c9adc60fdb626d857b8f6bd6a6bb0be58e52953188588b570aa7ebc790429d"
+    },
+    {
+      "path": "src/game/core/i18nTranslator.js",
+      "bytes": 7607,
+      "sha256": "6f5dd2b9599b0c35b970c2e1a4b50ef627c029d8cb7ace7413e4dd79c7b51a59"
+    },
+    {
+      "path": "src/game/core/indexClient.js",
+      "bytes": 4479,
+      "sha256": "f3d9e97c9f257c7f6ae6d4e75500355b6a999f31d32a0b93ba60857b1d6f955a"
+    },
+    {
+      "path": "src/game/core/indexClient.kd.js",
+      "bytes": 93,
+      "sha256": "2833a52762825d02eb498ac46070e66725a3f2d73e51ad72302c438cb139b338"
+    },
+    {
+      "path": "src/game/core/info.js",
+      "bytes": 61634,
+      "sha256": "48236459db6472d3c631937d6c737f31032d9f0b9cc6005c5271d08504101b07"
+    },
+    {
+      "path": "src/game/core/inkScanWorker.js",
+      "bytes": 2086,
+      "sha256": "e0c78b747f36a03a312fca43d1f3a220af7c5dc718f07046596efa4047f6d2cd"
+    },
+    {
+      "path": "src/game/core/kd.js",
+      "bytes": 13423,
+      "sha256": "69efeba1bbd134768c37de94b4baaa057aace384fa0333e3f9d03854874c9fee"
+    },
+    {
+      "path": "src/game/core/kd.kd.js",
+      "bytes": 13571,
+      "sha256": "6ad8b116acbc07edcc6e83f8ad260e86670d8da48b66c5117079c24a8a4082b2"
+    },
+    {
+      "path": "src/game/core/lackFind.js",
+      "bytes": 2645,
+      "sha256": "2618c7a05670798bd1e2cd123cd2b882a534a7ea226a7afc23ac536f59d757d9"
+    },
+    {
+      "path": "src/game/core/loadingMaps.js",
+      "bytes": 209,
+      "sha256": "324beff6e75f34e9756180282b97519b14aca24e2be841269d6112f52296f7ce"
+    },
+    {
+      "path": "src/game/core/localGemPreview.js",
+      "bytes": 2100,
+      "sha256": "c40f63f220b9ffb1dca49973f343819b4d084196209beb2e4393a73cb0b477a0"
+    },
+    {
+      "path": "src/game/core/log.js",
+      "bytes": 17949,
+      "sha256": "b1c6df7dff646308cfa11910d61bac22e4b180fe80a6a15074d9f4fcab82f6a0"
+    },
+    {
+      "path": "src/game/core/login.js",
+      "bytes": 88089,
+      "sha256": "b7f01141c47badcad0cea95cad5fa3bb525cacbdfae1f363c66706dda96d9709"
+    },
+    {
+      "path": "src/game/core/ltThuong.js",
+      "bytes": 4288,
+      "sha256": "f4582de8cd5f7f46b6eac763d49e013b63cfc9881065aebf3e0c424fdd7e9f7d"
+    },
+    {
+      "path": "src/game/core/map.js",
+      "bytes": 26227,
+      "sha256": "e7b59a3ed1684169aefd162eb9251adca8aaca9a0f9d8560d209b05926c30c61"
+    },
+    {
+      "path": "src/game/core/mau.js",
+      "bytes": 4083,
+      "sha256": "c2592224dddcad59aec1f8bd6c2bc4d14cef33da441920596a3fa40cc0983cb8"
+    },
+    {
+      "path": "src/game/core/mau.kd.js",
+      "bytes": 4061,
+      "sha256": "25eba2df8652bd3a81f41a574b7f6eb5f4855810a62f8ebe85bfdc17d8484a1d"
+    },
+    {
+      "path": "src/game/core/memory.js",
+      "bytes": 624,
+      "sha256": "4adcffdcfdffb46c5340b60341cc1c115f1149df5061354f0836e5e83c6f074c"
+    },
+    {
+      "path": "src/game/core/ml.js",
+      "bytes": 8292,
+      "sha256": "5f1196c0a1338d531fdf2867ab9024c08240751926eb7b5fc907d952108f55cd"
+    },
+    {
+      "path": "src/game/core/ml.kd.js",
+      "bytes": 8912,
+      "sha256": "81a8ee489f6bf8d727355b68c248a645c41fcb520b7c6c9998148bb6789b695e"
+    },
+    {
+      "path": "src/game/core/modulepreloadPolyfill.js",
+      "bytes": 912,
+      "sha256": "1b57962a304659066c207b55a63944b1f118f483d8814a527cfba0372dd54fbe"
+    },
+    {
+      "path": "src/game/core/moment.js",
+      "bytes": 1957,
+      "sha256": "295551a3b0665d287cc1c671213fe3bc6cdb3a14beefc4f75020c31b8f8e3066"
+    },
+    {
+      "path": "src/game/core/moment.kd.js",
+      "bytes": 1936,
+      "sha256": "76a237a71f263f3ea243ed4dda3d85a3f17779ab2bb69162cd6e1d0993df0220"
+    },
+    {
+      "path": "src/game/core/nav.js",
+      "bytes": 22517,
+      "sha256": "938b925ac5b730934263ffa5521b0c94256645070bcdcf1852a55ff091178ef7"
+    },
+    {
+      "path": "src/game/core/nav.kd.js",
+      "bytes": 23074,
+      "sha256": "16ae59b5f8208ab014a030d812833e583504d140ee832931634291b465b6e239"
+    },
+    {
+      "path": "src/game/core/notice.js",
+      "bytes": 14853,
+      "sha256": "f061ad5712fc528ba68fda197ffb751bf54a38441d0c8fecf73eaa03a156e737"
+    },
+    {
+      "path": "src/game/core/notices.js",
+      "bytes": 5241,
+      "sha256": "4f7b734c41b4600d9b2c0ab3982c68e6a3d6febea066eeeb6250ec82f00ed4e8"
+    },
+    {
+      "path": "src/game/core/notices.kd.js",
+      "bytes": 94,
+      "sha256": "03007d6598231df1383e3e916dbf6314b6d3e9e5d502264d8b5f4a21d5147cbb"
+    },
+    {
+      "path": "src/game/core/notices.v2.js",
+      "bytes": 5247,
+      "sha256": "8d035fd0afa720766ede71c627a9ea66dd54b7c8a3ad4bd4ca633c4b77a5a167"
+    },
+    {
+      "path": "src/game/core/orientation.js",
+      "bytes": 2012,
+      "sha256": "d44d22dcb58dad4e9d54e8b1c339cc585ce5bf0f46ecf629d831c60a5aaf7c27"
+    },
+    {
+      "path": "src/game/core/ornament.js",
+      "bytes": 389,
+      "sha256": "ef47d86bb0632262cc46c71c46c2668b193d45602f6074522c83eca510d910ab"
+    },
+    {
+      "path": "src/game/core/overlays.js",
+      "bytes": 5893,
+      "sha256": "6d0d272e42d46f7a65f4ceb7353171de36ad36f2d208095322cd6fb840f795fa"
+    },
+    {
+      "path": "src/game/core/palette.js",
+      "bytes": 1269,
+      "sha256": "f42cf542eb0e4ae8f37314b1b6fe94a0e64f4e02160fc9d99518b8ab20b9ac4b"
+    },
+    {
+      "path": "src/game/core/password.js",
+      "bytes": 977,
+      "sha256": "edade7e5a0f715f614b3a5a2f6842c9d0c219bc962a8b90f325225786eedd437"
+    },
+    {
+      "path": "src/game/core/pet.js",
+      "bytes": 9407,
+      "sha256": "d3cee531cfb8b541b44a0fa11476cb1b5b327760bb524e22b5d6c119fe0ca590"
+    },
+    {
+      "path": "src/game/core/petDivine.js",
+      "bytes": 842,
+      "sha256": "9c266de3ff9af6d7fa4d83a424ff4424fe952da13378fc82caecbb3c43558d33"
+    },
+    {
+      "path": "src/game/core/petDivine.v2.js",
+      "bytes": 17551,
+      "sha256": "bcb44d234a0735210e25621e4505eb2f06e2ab8abdddfd417f028f3351527c4e"
+    },
+    {
+      "path": "src/game/core/phaserSceneBridge.js",
+      "bytes": 3095,
+      "sha256": "64ac17a6af7783df8e9c773bc9c17793b3aca19205b3145fe8f2232f07e1599e"
+    },
+    {
+      "path": "src/game/core/pickGlow.js",
+      "bytes": 2915,
+      "sha256": "1694f9652223b2bdef3ddc2a54ad218d424dc3d4faca4ae140e168155e9d1424"
+    },
+    {
+      "path": "src/game/core/playerActs.js",
+      "bytes": 7626,
+      "sha256": "0a673350249520749ed1ad2d6c5459d400bf1577ce9881ae8bdff4c263d4ab6b"
+    },
+    {
+      "path": "src/game/core/pops.js",
+      "bytes": 19563,
+      "sha256": "8f7b5ee9185be15b561a42540ae358e07ac8c6cad6f1a0e144c69b633976b144"
+    },
+    {
+      "path": "src/game/core/pops.kd.js",
+      "bytes": 23678,
+      "sha256": "d2cd7b2d7924f823ee51cfc144ed7b3d3c99e8fd8e6c6f2bcd342bc1311c50cb"
+    },
+    {
+      "path": "src/game/core/preloadHelper.js",
+      "bytes": 416268,
+      "sha256": "c0309520ead4e0ef711106f107af282435ad087b2c32459a7021379a71ffecd2"
+    },
+    {
+      "path": "src/game/core/preloadHelper.kd.js",
+      "bytes": 1723,
+      "sha256": "c543eea2950dc992d9e0676a00cf814d4de1daeecd065d2eb49c1b98a870e5b7"
+    },
+    {
+      "path": "src/game/core/preloadHelper.v2.js",
+      "bytes": 415302,
+      "sha256": "9fc40739b1346b20538ad2a5a95852f91fade092ddd9ca70ca1dcb10f479d14e"
+    },
+    {
+      "path": "src/game/core/preloadHelper.v3.js",
+      "bytes": 1723,
+      "sha256": "a05c2df16d45525c1c62f5c623318662d65ab062092fe6530ee91c8bde19fbd9"
+    },
+    {
+      "path": "src/game/core/preloadHelper.v4.js",
+      "bytes": 398294,
+      "sha256": "49de564f14e5f08b11cc8a7419b2a9b5aa9ceee33f737e0936c86820553a4f1a"
+    },
+    {
+      "path": "src/game/core/pushKinds.js",
+      "bytes": 209,
+      "sha256": "7c311a4cbb13187c0fff51dab77288dd24b58fc59bf1ea621b73747c3a86ba3f"
+    },
+    {
+      "path": "src/game/core/pwa.js",
+      "bytes": 1055,
+      "sha256": "7ac43a3020bc40e3d23a7bbcb5d4e909f874cb5656922bc7f8fd428ad746fa42"
+    },
+    {
+      "path": "src/game/core/questRewards.js",
+      "bytes": 1467,
+      "sha256": "2fb5013d4efa0775fb363653ece4b731f97284c3dcbd9304e0ce1e45faf13129"
+    },
+    {
+      "path": "src/game/core/rankBadge.js",
+      "bytes": 2721,
+      "sha256": "2ada5d742956e814be1606e18f09749aea9579c1317885e466be81a95e958299"
+    },
+    {
+      "path": "src/game/core/rankBadge.kd.js",
+      "bytes": 2720,
+      "sha256": "cbe8a334ddae13e496b5a570d22e1b1096ca900eda147beabd6b3341fd792362"
+    },
+    {
+      "path": "src/game/core/rankBoard.js",
+      "bytes": 1798,
+      "sha256": "a31e04ffa2de209473981d413d405ffcb3f1b12eb2b3cdd2a07af1509d0329e3"
+    },
+    {
+      "path": "src/game/core/rankRow.js",
+      "bytes": 4227,
+      "sha256": "d311e9006cdb883e1a0aca09d3a65683fca3a461b8baf87b3578622d1f67d372"
+    },
+    {
+      "path": "src/game/core/rankRow.kd.js",
+      "bytes": 4216,
+      "sha256": "20b13c616476922d5fefa90d85b418acebdae4a586892fd5d65165946053335a"
+    },
+    {
+      "path": "src/game/core/reload.js",
+      "bytes": 1414,
+      "sha256": "fb1d86a74baffbfe7b3c56753eedfefdf1bb76e9b7283326f47640bd9eaa66d1"
+    },
+    {
+      "path": "src/game/core/responsiveUiScaler.js",
+      "bytes": 4020,
+      "sha256": "ce735e6fe4b73e67ff7483bad9b588c3ca3d1c1bd300deb27050551326d68e6a"
+    },
+    {
+      "path": "src/game/core/reveal.js",
+      "bytes": 15748,
+      "sha256": "7b96806785b13a79e50e2911c8d7fed5fb7fffabbd8f75b5e2bdb2dc1f18e30e"
+    },
+    {
+      "path": "src/game/core/reveal.kd.js",
+      "bytes": 15979,
+      "sha256": "2c4860b80e547863f66257a3d89d70e21df35067e4831f460e200924e9c99d0f"
+    },
+    {
+      "path": "src/game/core/revive.js",
+      "bytes": 289,
+      "sha256": "59310e60e712a67a78c6e297fb00e5876c3f9c15ba1b26a6b20a1ec0f5e1da55"
+    },
+    {
+      "path": "src/game/core/ringed.js",
+      "bytes": 473,
+      "sha256": "162f457e5cadbdfb5fc528641550d5f0ed3ccf6bca4504c378e9229b4eceeeb4"
+    },
+    {
+      "path": "src/game/core/rolldownRuntime.js",
+      "bytes": 1022,
+      "sha256": "974bf0c6cc5d6fe9ef2b1c4c820d0517d1792c39642e3bdbe98dada9d49c2255"
+    },
+    {
+      "path": "src/game/core/rolldownRuntime.kd.js",
+      "bytes": 1025,
+      "sha256": "c14f224634201f6755054d1fe169ca383c064a5894fa1fb7037898e699e7ad4e"
+    },
+    {
+      "path": "src/game/core/screenCanvasHost.js",
+      "bytes": 4724,
+      "sha256": "e81123e73c4637674f8cb44c0c92bd753cdc13f81cb48cfbf5191056ee5962ff"
+    },
+    {
+      "path": "src/game/core/seal.js",
+      "bytes": 4392,
+      "sha256": "3f50463f72c25c8897dbecf66c90b7837cdee3cad11573b1ced485479c526041"
+    },
+    {
+      "path": "src/game/core/seatSeal.js",
+      "bytes": 1325,
+      "sha256": "65213c28f41d378428d0e819740eca47dfc8900425aaf0c1dc9056a2c857fe12"
+    },
+    {
+      "path": "src/game/core/sectTraits.js",
+      "bytes": 3403,
+      "sha256": "27f29c4ff8238cdd84e29364ceefd7babe4fdd202c102c29c904dc1384fcdbe2"
+    },
+    {
+      "path": "src/game/core/sectTraits.kd.js",
+      "bytes": 3365,
+      "sha256": "fbcd4f0e475fb7d8a946d8445295af4e90ee49751827fa029bd9b34832f5bc78"
+    },
+    {
+      "path": "src/game/core/session.js",
+      "bytes": 91,
+      "sha256": "e75dde1775fd515f2fe6b37d53fb18ed3ec7798c4ddf58b81ba555a1a74ebfdf"
+    },
+    {
+      "path": "src/game/core/settings.js",
+      "bytes": 3685,
+      "sha256": "4d3a5b3f28276e32c140048f727922e4bcc4573f52b321af74f6e643731d4d06"
+    },
+    {
+      "path": "src/game/core/settings.kd.js",
+      "bytes": 87,
+      "sha256": "358c3fb4673982ae060624cb262d4d28df51c9675ef8e95a4a7d8b31d6bc4d62"
+    },
+    {
+      "path": "src/game/core/shopExtra.js",
+      "bytes": 35664,
+      "sha256": "d4e17b07c19707f3e4ec64ad3ef43fc42782ef79dc6ff62a32e36d3a18626c2b"
+    },
+    {
+      "path": "src/game/core/shopPurchase.js",
+      "bytes": 822,
+      "sha256": "8aad91c06244c70ba63a06b5d4b513f7c48897d5d87111bc55e36adeacc79f68"
+    },
+    {
+      "path": "src/game/core/skinUpdateNov20.js",
+      "bytes": 6176,
+      "sha256": "9f7b5f2849532f42cabec48b2ab4d667e3d1c01939700a912743bfd81aa7c7d6"
+    },
+    {
+      "path": "src/game/core/soPage.js",
+      "bytes": 6780,
+      "sha256": "896018e729987ba205958cdc4f0519dcc9f87d147d1e73194f5135dc0db60701"
+    },
+    {
+      "path": "src/game/core/soPage.kd.js",
+      "bytes": 6811,
+      "sha256": "05e86a41a0cf75bf7685eb95ddc5493c47cc0c97bc0877041306c207eeb20a08"
+    },
+    {
+      "path": "src/game/core/store.js",
+      "bytes": 565,
+      "sha256": "2441bc7937386a0946e532dd57e37b4792cfe53a31d4fc5b7a694793194c5621"
+    },
+    {
+      "path": "src/game/core/store.kd.js",
+      "bytes": 568,
+      "sha256": "c4bd3b4d5058d65e91ff42696299ae90ac4c90a4db8c933b7395721c25497fb2"
+    },
+    {
+      "path": "src/game/core/sworn.js",
+      "bytes": 1159,
+      "sha256": "57de761814a1801bcfb32603944d63a2413cf28dc49466776376d9b1421d4517"
+    },
+    {
+      "path": "src/game/core/t.js",
+      "bytes": 6983,
+      "sha256": "180265ccdf6c94910dd07098bc1f90f4ab4746d1a2ea0bf838d8a07f46f92e54"
+    },
+    {
+      "path": "src/game/core/t.kd.js",
+      "bytes": 502,
+      "sha256": "90febdb1aeb33ecce612ade1ad012f6ac31b2e2f14ffebee17910d44c35b038d"
+    },
+    {
+      "path": "src/game/core/t.v2.js",
+      "bytes": 7007,
+      "sha256": "3d8d56ecde30cafd85d189239933ef76fc747a9d2c206b5e155d71b8df9139fb"
+    },
+    {
+      "path": "src/game/core/target.js",
+      "bytes": 2309,
+      "sha256": "140a4c5adb9fa7a361410327494e4de434a49d7004f7dc25c4abc614a3b662e1"
+    },
+    {
+      "path": "src/game/core/text.js",
+      "bytes": 14291,
+      "sha256": "b40d398a43d3d28b346770bc24aeea3a9b5b27136c2a3922e1cc37c6510d1ea0"
+    },
+    {
+      "path": "src/game/core/thUp.js",
+      "bytes": 6170,
+      "sha256": "a08fa46ee959b52a12c12a00ea4cc68177ac3f8f7337bd9a0a56282e8d7c77e7"
+    },
+    {
+      "path": "src/game/core/tideView.js",
+      "bytes": 2947,
+      "sha256": "f91c5db4934ae1d7e846a1a6f96be9a91b919f668f1c2f3283ce20132cb923e7"
+    },
+    {
+      "path": "src/game/core/tinhVucEnd.js",
+      "bytes": 2643,
+      "sha256": "cbcd1cd1f22eb05a9977c4be31f84c4207e93867f99a947f9b028a1d712f9ad5"
+    },
+    {
+      "path": "src/game/core/tinhVucHall.js",
+      "bytes": 2092,
+      "sha256": "f5a69f252a91b7f127c9b11ca2c3c44a723e6b0c5bfc5b65ee8ded16022a6d2f"
+    },
+    {
+      "path": "src/game/core/toastNoticeStore.js",
+      "bytes": 5390,
+      "sha256": "02ba3d687fa5c2367dfd1938f4e74090dfcf2cac163928e7cf91f27e3a3198b3"
+    },
+    {
+      "path": "src/game/core/tower.js",
+      "bytes": 1817,
+      "sha256": "5cdcca94d6bbdbde47b7c2b80a8e07ef760e08a864d91dfe30dd2f96059f13d8"
+    },
+    {
+      "path": "src/game/core/trade.js",
+      "bytes": 356,
+      "sha256": "08d6d830f5df1c7064e358fa134d8630a3caced215811968abc2daad19e4ffb4"
+    },
+    {
+      "path": "src/game/core/types.js",
+      "bytes": 1987,
+      "sha256": "f0b726a01576348ea84bb24ab54394366735695d6f345ad9528f3b0386b44623"
+    },
+    {
+      "path": "src/game/core/types.kd.js",
+      "bytes": 1990,
+      "sha256": "7885d5a8c0c4e56f2d6cbbd5a07d98744cebc36ec85d6fc74691150e6aed3b43"
+    },
+    {
+      "path": "src/game/core/uiScale.js",
+      "bytes": 3935,
+      "sha256": "2c8c895cc7169a23cd0803525d9659fefafeeaecfc908638ccb47f4aefe652ea"
+    },
+    {
+      "path": "src/game/core/uiScale.kd.js",
+      "bytes": 4008,
+      "sha256": "997d6a2837e73bfe0522c9b9c1a93eeef1db5a29e831609928897fd97c62e2ff"
+    },
+    {
+      "path": "src/game/core/uiScale.v2.js",
+      "bytes": 3941,
+      "sha256": "e7f3a725ac57d25a06cfb312de8ebfe7b8188a32844b9fb2cba9b3aaa7495f68"
+    },
+    {
+      "path": "src/game/core/userSettingsStore.js",
+      "bytes": 5796,
+      "sha256": "8f98dfe68c22ba7ce8f4b8ba17dfa3130321dcc3417970a612258012bcb07449"
+    },
+    {
+      "path": "src/game/core/version.js",
+      "bytes": 89,
+      "sha256": "0cbfedd735aca58bdb98f5a818234a71215c43b90b1bef5bf096e0172629ab80"
+    },
+    {
+      "path": "src/game/core/version.kd.js",
+      "bytes": 143,
+      "sha256": "b9a20a08a6e295ee963afab985771e12de52e69bb7e6da3d362659083ac0e55a"
+    },
+    {
+      "path": "src/game/core/version.v2.js",
+      "bytes": 92,
+      "sha256": "a864c2b92dcf21d42eed41a84420f94a672643b0c2027e2fac2fec9a37bd0d7f"
+    },
+    {
+      "path": "src/game/core/vucFlag.js",
+      "bytes": 601,
+      "sha256": "82ab22564c500b0033583a4923b43b73c2ef12ecf35f032c96fcc12e30419d32"
+    },
+    {
+      "path": "src/game/core/war.js",
+      "bytes": 4539,
+      "sha256": "1a148ff3caf20784f9e70aeddbb75a0e7a20ff0f97bda56573aabd7bb5857b99"
+    },
+    {
+      "path": "src/game/core/windowManagerStore.js",
+      "bytes": 4464,
+      "sha256": "29af93f81ec4e2be5e5d6e9e1691c5906efc09b9bfba6b9353dd347da7b3f457"
+    },
+    {
+      "path": "src/game/core/windows.js",
+      "bytes": 4417,
+      "sha256": "77ac9f6ff7bcc2e00678424e37524e9c4fa3a5284093289a501311e06c58abd5"
+    },
+    {
+      "path": "src/game/core/windows.kd.js",
+      "bytes": 358,
+      "sha256": "f41835f611a37944b2021740d5c080a1de92391b028e43fdff501e92e75b92aa"
+    },
+    {
+      "path": "src/game/core/windows.v2.js",
+      "bytes": 4420,
+      "sha256": "61910f00e1ab8234f4e59e0b3610cc7c5aec39de7ac29961362dcabcf479a5bd"
+    },
+    {
+      "path": "src/game/core/worldEntryBoot.js",
+      "bytes": 2918,
+      "sha256": "47af56eb56045e21fb9fd024dbd0e0dc849480918b0af432116673a3ffdfdccb"
+    },
+    {
+      "path": "src/game/core/worldMap.js",
+      "bytes": 4885,
+      "sha256": "3477e9a9ffd9d6abefc179922519862ddf8891f95ade1ca4ff937e331854f52f"
+    },
+    {
+      "path": "src/game/core/xam.js",
+      "bytes": 59533,
+      "sha256": "63f2d1b6c52ea4f0c8b17b9da3d9d4ebdf838b1291c5238f883d14254790744f"
+    },
+    {
+      "path": "src/game/core/xam.kd.js",
+      "bytes": 69455,
+      "sha256": "aebd84e30c986a3517e874f6247dc9ab00553b4667f5f57b6953594102f47671"
+    },
+    {
+      "path": "src/game/data/activityArt.js",
+      "bytes": 514,
+      "sha256": "108704f479e11bfc50dbedcbb83d0e4823294bd539231a2d7c4c17e425a05e40"
+    },
+    {
+      "path": "src/game/data/activityArt.kd.js",
+      "bytes": 517,
+      "sha256": "f09d7d4676def15374ff0a509d15fa10745e97286682916e8dbc3f2da8b378ab"
+    },
+    {
+      "path": "src/game/data/activityArt.v2.js",
+      "bytes": 514,
+      "sha256": "2d96c284e1aea881ee8d2a0fd1452f3ae8a9fa6d8b6b48ce5d5adbc2866fd69c"
+    },
+    {
+      "path": "src/game/data/activityDrops.js",
+      "bytes": 71638,
+      "sha256": "52a7db35f400791fc0defce22a0b528649ed3cbc3bff04962778ae0f5748399d"
+    },
+    {
+      "path": "src/game/data/activityDrops.kd.js",
+      "bytes": 63001,
+      "sha256": "a7247f6f9b480d7e51af7ce40d14b1401270a4ef2762d9f82c4a12129a2c2452"
+    },
+    {
+      "path": "src/game/data/activityDrops.v2.js",
+      "bytes": 70118,
+      "sha256": "15ce1551de44faec4a8a426534c151eb1387e9629fa352e46243a23181e54bdc"
+    },
+    {
+      "path": "src/game/data/activityDrops.v3.js",
+      "bytes": 69644,
+      "sha256": "115303a1ca6bd495f4416348c1efdfc1e3e6607a3f7b0439d968823e64208f35"
+    },
+    {
+      "path": "src/game/data/activityDrops.v4.js",
+      "bytes": 62932,
+      "sha256": "64bde3a37a02107ba92e15fd6d54cdf43358020080b1533376a55849059feef9"
+    },
+    {
+      "path": "src/game/data/activityDrops.v5.js",
+      "bytes": 69170,
+      "sha256": "ffec3807f13275612b961751cb60232c6a9af703386069a8fad5c62dfe866cd7"
+    },
+    {
+      "path": "src/game/data/artIndex.js",
+      "bytes": 372270,
+      "sha256": "49bf1afd6d51bae45ad24066264073c02e293eebd324d6cfaca61a08e9295e0f"
+    },
+    {
+      "path": "src/game/data/artIndex.kd.js",
+      "bytes": 424907,
+      "sha256": "03ea9d82ce631ccc9521fc7f852441698389d772a8c626fd9c1d3c8932f78656"
+    },
+    {
+      "path": "src/game/data/artIndex.v2.js",
+      "bytes": 370214,
+      "sha256": "ce2326441688386be408afcf2d9bd708f3a7329d19b70a2dfa744c47900ac383"
+    },
+    {
+      "path": "src/game/data/artIndex.v3.js",
+      "bytes": 369843,
+      "sha256": "24bd80fc6056db5ba1918274e11ea8d7f22fd3e8122d1a3837aa83417955813f"
+    },
+    {
+      "path": "src/game/data/artIndex.v4.js",
+      "bytes": 371688,
+      "sha256": "127118aea2a2448a8e644a8cbf800c46f178115d0cbcae5327b0d3a911e8844f"
+    },
+    {
+      "path": "src/game/data/bestiary.js",
+      "bytes": 1424,
+      "sha256": "d3c55e4fc02e88679e1956d720aa482f273264d836b3f47971c7b8bb9ab5464e"
+    },
+    {
+      "path": "src/game/data/bestiary.kd.js",
+      "bytes": 1433,
+      "sha256": "f74992a8a3257b0ad524ea0b26105849279912df0f434fd20a5d46bf13e09d08"
+    },
+    {
+      "path": "src/game/data/biNgan.js",
+      "bytes": 1035,
+      "sha256": "649b44d2cc7b2a506098b013344771f4c59b79fe38a48748c37e35c487e227d2"
+    },
+    {
+      "path": "src/game/data/characterPowerGrowthAdvisor.js",
+      "bytes": 14562,
+      "sha256": "94557a2b0b4429d90835ed8ba090974ac71650f3e8818be6b394c6122fa46c13"
+    },
+    {
+      "path": "src/game/data/collection.js",
+      "bytes": 8010,
+      "sha256": "d64273d7542d20417b14510acfa9ff6a2501b93edcbdfe8228fcfc6db7237ec1"
+    },
+    {
+      "path": "src/game/data/collection.kd.js",
+      "bytes": 7995,
+      "sha256": "775f889bc6de31aaf93d2bc1ffa6417271b9be459395436fbd3509c1702e30bd"
+    },
+    {
+      "path": "src/game/data/companion.js",
+      "bytes": 47780,
+      "sha256": "7ac251648729f4120f33bdc2fe1ac38a880e3dc8a52be420b962199579277827"
+    },
+    {
+      "path": "src/game/data/companion.kd.js",
+      "bytes": 48547,
+      "sha256": "8183808ccdb83dd68be91f881978eb48c8e1fe315bbb36193082b54b3336c826"
+    },
+    {
+      "path": "src/game/data/companion.v2.js",
+      "bytes": 16678,
+      "sha256": "600e11a67faa6330e7d060395d5951be0e886c15edfcb7b8b8e26843d4937ffc"
+    },
+    {
+      "path": "src/game/data/companion.v3.js",
+      "bytes": 16224,
+      "sha256": "c7ba38fecea5f0b13b599fd7894767d6c185d714262b1d5223dc8bbaa284bccb"
+    },
+    {
+      "path": "src/game/data/companion.v4.js",
+      "bytes": 16203,
+      "sha256": "40992d30a1ee85795c76e7e6846dbfcbe18dbcd585cda7344b180a86f66762b3"
+    },
+    {
+      "path": "src/game/data/companion.v5.js",
+      "bytes": 16222,
+      "sha256": "4b3dced72bd7b098bdc91dc8e03251b1565231a41c85ddca701369ea78a6cecf"
+    },
+    {
+      "path": "src/game/data/companion.v6.js",
+      "bytes": 16683,
+      "sha256": "36cf39718cd43a7074ef9c87075eaa75e873deb53f9e4eb72f02dd149ce303ed"
+    },
+    {
+      "path": "src/game/data/contentRef.js",
+      "bytes": 41104,
+      "sha256": "e63092f89ecac4e0361f902b9bef0e146a0ab555e4114a2eabdc899091f7e430"
+    },
+    {
+      "path": "src/game/data/contentRef.kd.js",
+      "bytes": 41090,
+      "sha256": "2e09da44249e02069c6fe4444cbd61ec3e80751038b8e8a97ad19b785569a1db"
+    },
+    {
+      "path": "src/game/data/contentRef.v2.js",
+      "bytes": 40872,
+      "sha256": "1204ad4ea04594f170ee9e2c864b6e46a9c99e3dd59202c9d8ae5e2e6a01c6c3"
+    },
+    {
+      "path": "src/game/data/contentRef.v3.js",
+      "bytes": 40870,
+      "sha256": "e66a5b50e80e70c6858995e76d853119d15eb832882b5f78f89ff8320fc9e55c"
+    },
+    {
+      "path": "src/game/data/cosmetic.js",
+      "bytes": 5476,
+      "sha256": "58631835e32824f4a0ca46aa01e9fb70ba4c21fd795c1ab61f3dd7e611827609"
+    },
+    {
+      "path": "src/game/data/cosmeticQuality.js",
+      "bytes": 3522,
+      "sha256": "62409ada4ce805f59932bea42b7b995b0436fbbbe74d886ec22cddc1e0cf9d42"
+    },
+    {
+      "path": "src/game/data/cosmeticQuality.kd.js",
+      "bytes": 3587,
+      "sha256": "28b9c9ce7eda0a215a19547456cebbd0c262356d9e00ff9ba7cfca0322bbeb08"
+    },
+    {
+      "path": "src/game/data/cosmeticQuality.v2.js",
+      "bytes": 3528,
+      "sha256": "c384b8f1bd42b05b85bdc3abc9c04d88fa2c5ba56d5388ba722a8d20c13856fe"
+    },
+    {
+      "path": "src/game/data/cultivate.js",
+      "bytes": 70953,
+      "sha256": "40053d76edbe80d9a0928d7064d4748c5301a3032cb73b8dfede946d571f433e"
+    },
+    {
+      "path": "src/game/data/cultivationFormulasCatalog.js",
+      "bytes": 72165,
+      "sha256": "98eb243c1f26222e5af8e9a8707a3fe376f0862d355a83ac0514b7f4fe99c6a2"
+    },
+    {
+      "path": "src/game/data/farm.js",
+      "bytes": 807,
+      "sha256": "c94825d7380dae9a81b5d5b6a4169fcf7507e1c868f6e098f52ef73b79c36f28"
+    },
+    {
+      "path": "src/game/data/farm.kd.js",
+      "bytes": 813,
+      "sha256": "587b02b336186cd8785957c3aa9953c67d7d08b98cb88e622472be38539a3f61"
+    },
+    {
+      "path": "src/game/data/farm.v2.js",
+      "bytes": 833,
+      "sha256": "051e0dfd020c5cd9348c6066f8dd07945d83308d9d9575fa8bc82c89a92a6765"
+    },
+    {
+      "path": "src/game/data/farm.v3.js",
+      "bytes": 813,
+      "sha256": "a2bc90bf9b0f9b22f257b0e2aaa1a1379a95c9ed9518ef33df3fb662d53f2878"
+    },
+    {
+      "path": "src/game/data/farm.v4.js",
+      "bytes": 813,
+      "sha256": "7048c7173fb430feaa04917bcd2805c49449e63ac6597ec64c0330a68d17371b"
+    },
+    {
+      "path": "src/game/data/farm.v5.js",
+      "bytes": 813,
+      "sha256": "528e91ef520af43503189c439c04c11af0c39cdfb64fcf207fbc74782fd7f2b7"
+    },
+    {
+      "path": "src/game/data/growth.js",
+      "bytes": 14524,
+      "sha256": "5aa1b7c89eb526ea8efe0c28f40b46270c28da7941aa0c009f17122742e0b1e5"
+    },
+    {
+      "path": "src/game/data/hoangLang.js",
+      "bytes": 4276,
+      "sha256": "bc501f88d7afd5214a2f0f24d0ca3cec2bd426daa9c3d4febc13a1b86cd76e38"
+    },
+    {
+      "path": "src/game/data/hoangLang.kd.js",
+      "bytes": 4288,
+      "sha256": "275a8df9bb8bf732a16631d440e770196678e297a0403023731c32fc018ad169"
+    },
+    {
+      "path": "src/game/data/hoangLang.v2.js",
+      "bytes": 4294,
+      "sha256": "30e6990092ce697fe645f0f3f6b755f9298d0f78972b83adcdb4295978e63579"
+    },
+    {
+      "path": "src/game/data/hoangLang.v3.js",
+      "bytes": 4297,
+      "sha256": "c9d6a011bd63eecb32abc99e27cbbf00058fcda013c8f2e2b482f2bc3f8ab8ab"
+    },
+    {
+      "path": "src/game/data/hoangLang.v4.js",
+      "bytes": 4297,
+      "sha256": "c14c85543ae8f0c30173bb7286dc29316873b547b1f0b4699011d55226806f7b"
+    },
+    {
+      "path": "src/game/data/item.js",
+      "bytes": 109222,
+      "sha256": "43f61079a75817084c77c417d6b9ac83d7ebeedec1b1c4ccb1d619922de3c75c"
+    },
+    {
+      "path": "src/game/data/item.kd.js",
+      "bytes": 223573,
+      "sha256": "a71166bdbe5da6cdb0dec05fd6ba34669c741358cfe44ead9872b660704612b5"
+    },
+    {
+      "path": "src/game/data/itemsAndEquipmentCatalog.js",
+      "bytes": 220326,
+      "sha256": "3084bd13c130e1d8b67cfa694f2b88e00344e70772e6d8e99cb6b5d36cdfa91b"
+    },
+    {
+      "path": "src/game/data/kyDuyen.js",
+      "bytes": 10852,
+      "sha256": "aaaf845aa5049287d13c819f74f85c97e0959b9d29d2335d4b8b15c2d5202f39"
+    },
+    {
+      "path": "src/game/data/kyDuyen.kd.js",
+      "bytes": 677,
+      "sha256": "70992369f1b652a7818281c99b4b644e33da42ce1e23e886e2e03dbec030379b"
+    },
+    {
+      "path": "src/game/data/kyDuyen.v2.js",
+      "bytes": 9987,
+      "sha256": "612dec5e81e4b7387b844427ca2aec0f7b1cafb9b4fc758c56bd16778974d062"
+    },
+    {
+      "path": "src/game/data/kyDuyen.v3.js",
+      "bytes": 9984,
+      "sha256": "74f1cb0a93c64e6f08c5361de9be8ae24e9b27de4aa99dcbd74d4a0dd8972829"
+    },
+    {
+      "path": "src/game/data/liveContent.js",
+      "bytes": 77885,
+      "sha256": "972f8071cd3dfb6305a1fe3e62c5ee092fc0579e8637809ed20964182c821533"
+    },
+    {
+      "path": "src/game/data/liveContent.kd.js",
+      "bytes": 77220,
+      "sha256": "f5cee9a49ccd3e2c4e70dcbc7600767832a4d3e21f6fc3f5cfd0d90fe9bb0d91"
+    },
+    {
+      "path": "src/game/data/liveContent.v2.js",
+      "bytes": 76887,
+      "sha256": "ad20bf4424691556310e969479831fadaccf66bc20af3eca8ef5fd7a5da95ed3"
+    },
+    {
+      "path": "src/game/data/liveContent.v3.js",
+      "bytes": 76890,
+      "sha256": "f7d6746a8f06b0ba6e85a403aa3386dba4cb35c06add1062f68713cdb4accec1"
+    },
+    {
+      "path": "src/game/data/liveContent.v4.js",
+      "bytes": 76363,
+      "sha256": "ddacd7dcb92ff4334f126a0c20c1178196809a87501cdc29fa82d4ed133bcaab"
+    },
+    {
+      "path": "src/game/data/liveHero.js",
+      "bytes": 431815,
+      "sha256": "6f932caa951cfd5240c6af5dd4e57d7394ebcd9e04ac4f00d6c37829db716f8d"
+    },
+    {
+      "path": "src/game/data/liveHero.kd.js",
+      "bytes": 126,
+      "sha256": "161417d3ceae482bde3639bc19c1ada653792a9eda3f69cc7b106a6b3f1c4ff9"
+    },
+    {
+      "path": "src/game/data/liveHero.kd2.js",
+      "bytes": 434513,
+      "sha256": "fc47fec1ef8886fac346f281a83f602cd22322470dc4cfa392ada402eabc4cfa"
+    },
+    {
+      "path": "src/game/data/liveops.js",
+      "bytes": 49146,
+      "sha256": "8b3038f64a3b7c01c4c373dd4d6bcf8d30d6cf3043540658ba4cc146f5997233"
+    },
+    {
+      "path": "src/game/data/liveops.v2.js",
+      "bytes": 54559,
+      "sha256": "7db8bec3b90155ffb0aa0f704de023076f9c5821f44f215803463520ab7f9c03"
+    },
+    {
+      "path": "src/game/data/liveops.v3.js",
+      "bytes": 54562,
+      "sha256": "5c976ed73fee46a7baa3edb4e058e01f4f665a0a02a74c74449954d4b39fa076"
+    },
+    {
+      "path": "src/game/data/liveops.v4.js",
+      "bytes": 54375,
+      "sha256": "ff498a8a36eb114e332a4cd141719f592ee4c3ee6df4daa96a235d498b043f2b"
+    },
+    {
+      "path": "src/game/data/mainAndSideQuestsCatalog.js",
+      "bytes": 4315,
+      "sha256": "26f52b407924ccd97b9ecf601548ac45c65af55e251d30f3da13a552a1268425"
+    },
+    {
+      "path": "src/game/data/maps.js",
+      "bytes": 1378293,
+      "sha256": "e50d3c3bdcc787dfe9951175bc8715c629ef3d484fa85675cadf61b05e234f43"
+    },
+    {
+      "path": "src/game/data/maps.kd.js",
+      "bytes": 1388275,
+      "sha256": "2030ed576b5242e7a6e678b9bbc2969ec281db4841dbd41b4e127c6b01b9f6ca"
+    },
+    {
+      "path": "src/game/data/maps.v2.js",
+      "bytes": 1355152,
+      "sha256": "074c03fb92c3bd20f8f431bc6916fea88cac85cd7417872f33d801d3d1b460f8"
+    },
+    {
+      "path": "src/game/data/maps.v3.js",
+      "bytes": 1354869,
+      "sha256": "57e06f0818b1b440f3e52d4c36fc0057e90d1a08355e47c2b1f3887b4ac3c458"
+    },
+    {
+      "path": "src/game/data/maps.v4.js",
+      "bytes": 1291107,
+      "sha256": "5add12991a745012073d3e479ba0f9f4c7c2814017289a84b5dc3f87bfca1054"
+    },
+    {
+      "path": "src/game/data/maps.v5.js",
+      "bytes": 1366094,
+      "sha256": "e6de57da8419e12b4092128bba859858e86c9119a15d0227e19fe10d5118bfb4"
+    },
+    {
+      "path": "src/game/data/mentor.js",
+      "bytes": 1777,
+      "sha256": "3db91e63143ee5e27b3cf501d9d4d9102cf8bf7ba452f9022e3007ea921c6151"
+    },
+    {
+      "path": "src/game/data/mentor.kd.js",
+      "bytes": 1786,
+      "sha256": "15d59a406cd3b6db150252274c0d8a877c3a2b9dcf1083cd5d9ba74b9034609b"
+    },
+    {
+      "path": "src/game/data/money.js",
+      "bytes": 660,
+      "sha256": "e30af7b708d54347f68bcda39038d9c20e3545186d622931e536917c61183808"
+    },
+    {
+      "path": "src/game/data/money.kd.js",
+      "bytes": 643,
+      "sha256": "11a7e1b9ad1ffc464093c624060031d86f1c4c6ee534b2b563378e6c6b4ee597"
+    },
+    {
+      "path": "src/game/data/money.v2.js",
+      "bytes": 637,
+      "sha256": "70318f40bee927e677f18fff7ed6c92c1d31aff90c07cd0256e67298f74ce9c6"
+    },
+    {
+      "path": "src/game/data/names.js",
+      "bytes": 9422,
+      "sha256": "ec1ae7962d0639f1ec50573fec85465acc0e2411b336d7ba347fc03ba00651e7"
+    },
+    {
+      "path": "src/game/data/names.kd.js",
+      "bytes": 9604,
+      "sha256": "056853a17e566670411fb322dd73c376279748823ca3d20880072dac3577bc22"
+    },
+    {
+      "path": "src/game/data/names.v2.js",
+      "bytes": 9431,
+      "sha256": "aa5b282bd714e3527ffb53958cb3a95c60bcf02b6230138030e7bd58e1da19f8"
+    },
+    {
+      "path": "src/game/data/nguThi.js",
+      "bytes": 412,
+      "sha256": "74bdb2a7c3e458f2499e69ce0fd78de90f3a597a94a79aae29e7549a839ffe2b"
+    },
+    {
+      "path": "src/game/data/nguThi.kd.js",
+      "bytes": 415,
+      "sha256": "a39681d5c64cce7c7346fe960b9f3a6b8eeb8b81a5ab6d4efa2370f68d4be281"
+    },
+    {
+      "path": "src/game/data/nguyenThan.js",
+      "bytes": 54316,
+      "sha256": "89561b75d2cbece1565728f84ac8c52c42833610a1d243aa89acc3e77c2cf88e"
+    },
+    {
+      "path": "src/game/data/nguyenThan.kd.js",
+      "bytes": 91,
+      "sha256": "c7c3b803723c0f37af9babf769d9e65e5f7760c2229cc90d2de19af8fefc5d8f"
+    },
+    {
+      "path": "src/game/data/prizes.js",
+      "bytes": 6427,
+      "sha256": "575518d991d0bdb5e2caafa3d18612f01c314d46d83f3eece77ba62bbad837eb"
+    },
+    {
+      "path": "src/game/data/rankScope.js",
+      "bytes": 563,
+      "sha256": "e660eca19eb2d04267893ed209ce526a5b05f5c3e29ac3e516509c13da4700db"
+    },
+    {
+      "path": "src/game/data/reward.js",
+      "bytes": 5967,
+      "sha256": "a9a46c9b458772d3f9a02e10dd1fbc5e187a81d69d8200d48bce18b61ae07c78"
+    },
+    {
+      "path": "src/game/data/reward.kd.js",
+      "bytes": 144,
+      "sha256": "aee3b97ba7bcbf1586420f4ad7b0d75cc4ab95a1b85331bcd61634242db7a477"
+    },
+    {
+      "path": "src/game/data/reward.kd2.js",
+      "bytes": 6117,
+      "sha256": "a38314acaa5e1c766c19d1e377a8a924ffbc7862a9b0f6d95006c4c7fa8736a6"
+    },
+    {
+      "path": "src/game/data/reward.v2.js",
+      "bytes": 5150,
+      "sha256": "e3ce16d7d609a5fd95e79f8a115fc7d4dbccacc46bc9a59583528577d308dd5c"
+    },
+    {
+      "path": "src/game/data/sectMartialSkillsCatalog.js",
+      "bytes": 15406,
+      "sha256": "99e7a14dea825ae384e7ee00a940eec44a7ba962f5e5736baa52787966c2e2a3"
+    },
+    {
+      "path": "src/game/data/shared.js",
+      "bytes": 2050,
+      "sha256": "c37032cedd4496e95bf69d35aaf2cce2ca12ab20fa4ab5b4306cb5127b964338"
+    },
+    {
+      "path": "src/game/data/shared.kd.js",
+      "bytes": 2035,
+      "sha256": "b834e36cf7ca7eadfade0d87662c075a12ede176d106f4cbe357370cdf2ccc39"
+    },
+    {
+      "path": "src/game/data/shared.v2.js",
+      "bytes": 2032,
+      "sha256": "6475c063d61dd55bba075ba06e081f4fd3981fea8ab4608289a4aba878a77b34"
+    },
+    {
+      "path": "src/game/data/shared.v3.js",
+      "bytes": 2044,
+      "sha256": "c8d8902a710e86f64367b023170a4a1b31c3bcb7baee4d6c6a21ecd56262cc76"
+    },
+    {
+      "path": "src/game/data/shopAsk.js",
+      "bytes": 2721,
+      "sha256": "b2bc7f0f377e3ef13f3c1d42fc1ea58807d2e68706a981a043958df88e1b934b"
+    },
+    {
+      "path": "src/game/data/skill.js",
+      "bytes": 15229,
+      "sha256": "2e386868ac1db2e0f12f72c1ab7e9a0fa77904acf3eb0ea02a2bc0279c4cfe52"
+    },
+    {
+      "path": "src/game/data/spar.js",
+      "bytes": 701,
+      "sha256": "5862dfadb70b982d9e2501cd8af0b9d3286d81052a6cdec86c857435b9f5b075"
+    },
+    {
+      "path": "src/game/data/thiDau.js",
+      "bytes": 5705,
+      "sha256": "99e93812647a2f5e3eb18a938b7029be8d2a6ffb9451f66e6af8fbad0fcb9a21"
+    },
+    {
+      "path": "src/game/data/thiDau.kd.js",
+      "bytes": 5714,
+      "sha256": "4e7904b14f4d9cb25f332558f0cc346955fea0b2ae80ef5e437fdb43041e20e8"
+    },
+    {
+      "path": "src/game/data/thiDau.v2.js",
+      "bytes": 5711,
+      "sha256": "9488df5e5833de42cdbad47a692b634a5758514a8e46e6d8655f84914d59b869"
+    },
+    {
+      "path": "src/game/data/thiDau.v3.js",
+      "bytes": 5711,
+      "sha256": "5cc414b214aafeb3885881cd602c64b56e59e18319aed9fd486879f22748e48f"
+    },
+    {
+      "path": "src/game/data/thiDau.v4.js",
+      "bytes": 5711,
+      "sha256": "a384991c014a03f05bcd1537d738636d7bed51718665362fb061fefbb1a8f628"
+    },
+    {
+      "path": "src/game/data/thiDau.v5.js",
+      "bytes": 5731,
+      "sha256": "2975f345c7b501f356a8d6f138eb1224401291aaa0a4d2ba986815edb4b0d5d2"
+    },
+    {
+      "path": "src/game/data/tinhVuc.js",
+      "bytes": 417173,
+      "sha256": "83e31f6afbc0c8048a580276dd76b4743342f4671dc98701b3d236a042b3f741"
+    },
+    {
+      "path": "src/game/data/tinhVuc.kd.js",
+      "bytes": 417641,
+      "sha256": "d6291ca7458d9b19c7c95e1b9e76bb2ed20a3644b903ac837a52a64fb18cb0f2"
+    },
+    {
+      "path": "src/game/data/tinhVuc.v2.js",
+      "bytes": 417624,
+      "sha256": "506e54285e79ad5a22e3a7d49b2f50de6b4d60935cd56c7ad67e7bf7a8f08a8f"
+    },
+    {
+      "path": "src/game/data/tinhVuc.v3.js",
+      "bytes": 414979,
+      "sha256": "06f53babedd8570888f2c91cfe4cbebf7dc8a27613b7c45345dc50a371c15822"
+    },
+    {
+      "path": "src/game/data/tongVan.js",
+      "bytes": 145584,
+      "sha256": "a5118810a6c4a868eb386444ff303d19a2899850659da489f52b50bdc14fffa5"
+    },
+    {
+      "path": "src/game/data/tongVan.kd.js",
+      "bytes": 228635,
+      "sha256": "7623f9c6d5dcb33eb9816ba63ced1428315da4114bca00c69cb2bfc6abebdb08"
+    },
+    {
+      "path": "src/game/data/tongVan.v2.js",
+      "bytes": 140796,
+      "sha256": "255c3a7fed0f326d2806e84340ffd91b1a8577aaf401ef81d7ea1acdc88422c7"
+    },
+    {
+      "path": "src/game/data/tongVan.v3.js",
+      "bytes": 140798,
+      "sha256": "92fbc8e485507e7bc3ca50ca5da5d46b75df41cd49629b918e4a5a0771b9cdf8"
+    },
+    {
+      "path": "src/game/data/tongVan.v4.js",
+      "bytes": 139476,
+      "sha256": "ee6387cd5c6e54ebee62d92c789fd02771c26e72415f65aae2bd09797b64c16a"
+    },
+    {
+      "path": "src/game/data/tongVan.v5.js",
+      "bytes": 228629,
+      "sha256": "6fe35f7f889df203fdf7335204a104d5d2c0af9430135b3db46a275d2e134f1d"
+    },
+    {
+      "path": "src/game/data/traits.js",
+      "bytes": 30252,
+      "sha256": "5e552e12c32613c78a2324bb59e85c61a67d2c1402a96fd3ad77030436f1c7ca"
+    },
+    {
+      "path": "src/game/data/traits.kd.js",
+      "bytes": 30278,
+      "sha256": "9b36a7c283c5bebc4e3048a593be64769004b2f5c34fac0de62554b432acadb3"
+    },
+    {
+      "path": "src/game/data/traits.v2.js",
+      "bytes": 47342,
+      "sha256": "ca757ec762f8d6dedbe4ba0f78165b2004461c7e8327e80a0a315672e98cf6dc"
+    },
+    {
+      "path": "src/game/data/traits.v3.js",
+      "bytes": 30298,
+      "sha256": "a54f7e1c26949ed918ec3ea7d0102f596fd63a36d3aa341f3d74febdedc5e5bf"
+    },
+    {
+      "path": "src/game/data/traits.v4.js",
+      "bytes": 47346,
+      "sha256": "8b8f03fbc1548b183791df08a854947dbf8d5eb493557db11b8fe77f3cc13d64"
+    },
+    {
+      "path": "src/game/data/tuLa.js",
+      "bytes": 953,
+      "sha256": "8baea1016c477f24c81820b69798768ef9bd64c77372c8dc0a94ea235dfdf962"
+    },
+    {
+      "path": "src/game/data/tuLa.kd.js",
+      "bytes": 956,
+      "sha256": "14160f0ace796a525e0f122833b23ff0f7da8a57a0a8afcebe325541bbf45319"
+    },
+    {
+      "path": "src/game/data/tuTam.js",
+      "bytes": 16838,
+      "sha256": "c8a67a98158148c31683693f70c4eb6a664c70df9e1ab8fa286e1baf4d6ef8ff"
+    },
+    {
+      "path": "src/game/data/tuTam.kd.js",
+      "bytes": 16828,
+      "sha256": "3cb7d286b388f79db1006cc10f83efa663171af927fb32e0c4c5dc0fd2a94b5d"
+    },
+    {
+      "path": "src/game/data/tuTam.v2.js",
+      "bytes": 9414,
+      "sha256": "fe822f2a42510460a8652ee1d7a45eb72ac529a64915b6e8e4c28ca2c6c69fe6"
+    },
+    {
+      "path": "src/game/data/vi.js",
+      "bytes": 214745,
+      "sha256": "7fcffaf2eba2cc8c314b52c4f7eb1983b395d8c130b17308ea85b83195f37184"
+    },
+    {
+      "path": "src/game/data/vi.v2.js",
+      "bytes": 563690,
+      "sha256": "0a2de9cd8d08b8e7c83dda25370c85ef624cfa5b17b0115cd69dd3822a28150e"
+    },
+    {
+      "path": "src/game/data/vietnameseDisplayNames.js",
+      "bytes": 9613,
+      "sha256": "4f3bbef7cabd3a97f119682818891c8323a55d9749a6d1d9cad7052cb77ed59f"
+    },
+    {
+      "path": "src/game/data/worldMapsAndMonstersCatalog.js",
+      "bytes": 1388959,
+      "sha256": "081461383670be26727d7d32695f71cb09f4ba7f5ce494275848fdb451aebd6e"
+    },
+    {
+      "path": "src/game/devSdk.js",
+      "bytes": 1733,
+      "sha256": "1912a9bf71fcabd9e4842c32846904d2dd58f5f39540dd639ce106e2a9c1a365"
+    },
+    {
+      "path": "src/game/engine/aura.js",
+      "bytes": 3031,
+      "sha256": "de00897ab43c115e3fc8c2abf98dbbbd10432a082a3b41a0a682618aef52f0fe"
+    },
+    {
+      "path": "src/game/engine/canvasFilter.js",
+      "bytes": 6137,
+      "sha256": "0f2402ab6f6769c2748cf14e540f1583a6a9dab6cd874a089ab2aed2fc7326c6"
+    },
+    {
+      "path": "src/game/engine/canvasFilter.kd.js",
+      "bytes": 6140,
+      "sha256": "f6cf278c884319bd130728cc72f1e9b5371dab22803a77b2da4a97c7e129a85c"
+    },
+    {
+      "path": "src/game/engine/cast.js",
+      "bytes": 8362,
+      "sha256": "19c09186411609e6392014d180dd39131790703cba0d3c29a3875833b718be9b"
+    },
+    {
+      "path": "src/game/engine/char.js",
+      "bytes": 33448,
+      "sha256": "6ece3c87996b870a0a61184cd796b7dfaddcca772920701d4ab7c515af4489ca"
+    },
+    {
+      "path": "src/game/engine/char.kd.js",
+      "bytes": 39236,
+      "sha256": "febc71edcf34ebe604d7c474037d37ff316b9ba54d6408108c0d8deb19c91b33"
+    },
+    {
+      "path": "src/game/engine/dpr.js",
+      "bytes": 740,
+      "sha256": "e8d3f5ca409428312ec63ab4f92282e8f0113ad612384a63a94d4cc00923b075"
+    },
+    {
+      "path": "src/game/engine/fx.js",
+      "bytes": 5847,
+      "sha256": "352ce23b0379fcf88a61d67470c96d192c4783d18f0db1307aefc99025d69465"
+    },
+    {
+      "path": "src/game/engine/fx.kd.js",
+      "bytes": 5843,
+      "sha256": "f7494975a89886af18a4228f6510c6697d30e4e239d5fbce7829f6855cc1bb51"
+    },
+    {
+      "path": "src/game/engine/geometry.js",
+      "bytes": 1075,
+      "sha256": "1ff6bc149b87804c13845f27da376bda38db56c813208949c5923b702078746e"
+    },
+    {
+      "path": "src/game/engine/geometry.kd.js",
+      "bytes": 1078,
+      "sha256": "a8c0461e2727de1aede491ec2a0cf53aa0ea899e79210500f091a07a647eaed0"
+    },
+    {
+      "path": "src/game/engine/headAxis.js",
+      "bytes": 2189,
+      "sha256": "03df3f0db832945611a5ff4d532b4769f1bf16013a72d9895e71bb57de5ce300"
+    },
+    {
+      "path": "src/game/engine/headAxis.kd.js",
+      "bytes": 2192,
+      "sha256": "aa4fb643ca1dbf6f5212bcdaf5e8131e406bc552cd60c60fc4b946e2ac97d04e"
+    },
+    {
+      "path": "src/game/engine/interp.js",
+      "bytes": 1494,
+      "sha256": "ac5747e91b88149bdbd6b45b765495a290bc4c7704dde0b8312537cc52181c78"
+    },
+    {
+      "path": "src/game/engine/motion.js",
+      "bytes": 499,
+      "sha256": "a615ace0fa84a2da7af53e184e6d7f44b0ac1b5b90d8aac3464d2729cbc0831d"
+    },
+    {
+      "path": "src/game/engine/motion.v2.js",
+      "bytes": 2872,
+      "sha256": "75236eb602eff401398859d46589cdcc70473ea4a985b2a2e14c0b9b16c44ff2"
+    },
+    {
+      "path": "src/game/engine/phaser.js",
+      "bytes": 1439457,
+      "sha256": "4d044b25d189cb6c684ec09b987ddc69bb0cb6b0de5eb8bdaa8cc7a595a46f77"
+    },
+    {
+      "path": "src/game/engine/phaser.kd.js",
+      "bytes": 85,
+      "sha256": "1b0ca9aba34e355a646a377f353589244ea5c644819138f626d570b79098f41a"
+    },
+    {
+      "path": "src/game/engine/puppets.js",
+      "bytes": 837,
+      "sha256": "2fd5cd4315f69d6efdc989752ed94f4aafaf00902d82ce47b5895b726a6f0425"
+    },
+    {
+      "path": "src/game/engine/puppets.kd.js",
+      "bytes": 846,
+      "sha256": "e419534b47c7709bcd30f9545fde54a10f86ca52cab118a11e574562fbe71cf1"
+    },
+    {
+      "path": "src/game/engine/statues.js",
+      "bytes": 638,
+      "sha256": "809102073ebcfbe3e750dfd5a644dcba0a4b25aee09185c5309584d71a3daba2"
+    },
+    {
+      "path": "src/game/engine/tex.js",
+      "bytes": 8494,
+      "sha256": "5808f222ca3b14cf51cd3f3aa2ddc5d8f085d3fd1a3899a68b84a14de50b4baf"
+    },
+    {
+      "path": "src/game/engine/tex.kd.js",
+      "bytes": 9155,
+      "sha256": "ddab5b854ea31d7855d5146b41a62cd004a4baa594fe32992628e193d160e24f"
+    },
+    {
+      "path": "src/game/engine/tex.v2.js",
+      "bytes": 5102,
+      "sha256": "9b48c089f3dbae3f5999676056f9b17810fc19cdc4d0bdfea0b62c9939f3968b"
+    },
+    {
+      "path": "src/game/engine/warmArt.js",
+      "bytes": 864,
+      "sha256": "7435e95857085f0b3a67d5414af90f6a14d2b16fcf713854c5f7e1b87b5893da"
+    },
+    {
+      "path": "src/game/engine/warmArt.v2.js",
+      "bytes": 870,
+      "sha256": "054ad3dde314c1b18ca870a9244d83de43e5a9c23c49c35b01162058c0b93bd2"
+    },
+    {
+      "path": "src/game/engine/warmArt.v3.js",
+      "bytes": 870,
+      "sha256": "bb0a59e9837cf4f1436d14d5c1c7e963deb6ffc87e6b628f13dd440608799f4e"
+    },
+    {
+      "path": "src/game/hud/ActivityAlertBannerHud.js",
+      "bytes": 11151,
+      "sha256": "36b6e4bec85f81d24eeafff3f7742b262ccc0087d0a20e92183d29aa2b9afd87"
+    },
+    {
+      "path": "src/game/hud/autoCfg.js",
+      "bytes": 2749,
+      "sha256": "189a774689d0df66d492cd5f0597c93df6378e37e50fb81bd1fc6aec155ffa96"
+    },
+    {
+      "path": "src/game/hud/AutoCombatStatusHud.js",
+      "bytes": 5858,
+      "sha256": "e332e0c96ce72b0f01b6b50ac908d1acc7398f38b9036a3a64e261537d765b05"
+    },
+    {
+      "path": "src/game/hud/autoMode.js",
+      "bytes": 1099,
+      "sha256": "bc8ce71e2afc84720ec8034df6b7fcf528ad3c1dbf6725f239fe647ace7dd016"
+    },
+    {
+      "path": "src/game/hud/autoMode.v2.js",
+      "bytes": 167,
+      "sha256": "4680076c3bf2147021cb9294ef473dd6ffd022cd45d626bf9211def6aa6d2ffa"
+    },
+    {
+      "path": "src/game/hud/AutoStatus.js",
+      "bytes": 216,
+      "sha256": "e4d9e41b6a73e6818dbc2cdadc0ae5115f700c4d13c5a301ca04bada0c06426b"
+    },
+    {
+      "path": "src/game/hud/BossDamageRankingHud.js",
+      "bytes": 16712,
+      "sha256": "967d098d6f9500c82e95d5d3ddce88a4fc763bd9c25ca57384d6176314e527e0"
+    },
+    {
+      "path": "src/game/hud/BreakthroughPillHud.js",
+      "bytes": 6619,
+      "sha256": "989adf357e057aced0951d69d058a8a968a69abe856190b7ad7513fc14d0496e"
+    },
+    {
+      "path": "src/game/hud/CastBar.js",
+      "bytes": 169,
+      "sha256": "6728e8d90f570b7fc4c56d521b289581d7273470570a2f7775ac5ee6ff8da063"
+    },
+    {
+      "path": "src/game/hud/ChannelLineSelectorHud.js",
+      "bytes": 592,
+      "sha256": "df2bbcdbad158e0ce2c38b4653473fcf8f5744c3721b45d03e012c39008a6fe3"
+    },
+    {
+      "path": "src/game/hud/ChatBar.js",
+      "bytes": 140,
+      "sha256": "57405dc695be8464028b9bc386203d159de405b69eeb15d9765c526bf18ab659"
+    },
+    {
+      "path": "src/game/hud/compose.js",
+      "bytes": 6348,
+      "sha256": "a11c9ba4b91efa8f48831b441397a2610d9eb7d5e0e104f827e5c8b9824bec57"
+    },
+    {
+      "path": "src/game/hud/dmgRank.js",
+      "bytes": 16635,
+      "sha256": "cd1de4768eaf1b97b067363769fb5315a4232a7bdf0ff5c5234cc66119d33075"
+    },
+    {
+      "path": "src/game/hud/dmgRank.kd.js",
+      "bytes": 16738,
+      "sha256": "e438a7d070f332664a5357b6ac416d4c51ce2787699de73fffbc4979b7f23daa"
+    },
+    {
+      "path": "src/game/hud/dmgRank.v2.js",
+      "bytes": 16639,
+      "sha256": "ace091fa115e498b4f906b5d7239ed0f310461a6b4d9d58cf345e4f99eb7f316"
+    },
+    {
+      "path": "src/game/hud/faces.js",
+      "bytes": 4940,
+      "sha256": "4a74122458b193e78eb9f218db51b9c85ddbbb943549200f94df4d51b02a229e"
+    },
+    {
+      "path": "src/game/hud/faces.kd.js",
+      "bytes": 4949,
+      "sha256": "b21a1c8e7384f7315681db29d26a5173dec2d997eeb61a8f238ed0dc56464e9f"
+    },
+    {
+      "path": "src/game/hud/faces.v2.js",
+      "bytes": 4949,
+      "sha256": "af409b887d9f17fa1386783334e77a6295787b430acd14b198f0fe8751b788f5"
+    },
+    {
+      "path": "src/game/hud/lines.js",
+      "bytes": 572,
+      "sha256": "5bee27b387718f246cb978fc671fd38971b4885c8c0b0bce1a380ee3d4d5ab6d"
+    },
+    {
+      "path": "src/game/hud/lines.kd.js",
+      "bytes": 616,
+      "sha256": "b420a64f2b85cb1333f15c981ae38e7ab0b918ee18df3538fa18d64210bafd98"
+    },
+    {
+      "path": "src/game/hud/lines.v2.js",
+      "bytes": 578,
+      "sha256": "d53d9ccdff3c4edf8e6e4b5b7f5a12714d294cd6f067130fe0b518ab0f182063"
+    },
+    {
+      "path": "src/game/hud/lines.v3.js",
+      "bytes": 191,
+      "sha256": "d5795d04ad4793d5901490326e405b76f112012235e0a65634d4ed19526a2f4f"
+    },
+    {
+      "path": "src/game/hud/MainActionMenuBarHud.js",
+      "bytes": 21284,
+      "sha256": "213984b44e4e43cda50c9b7ca85fe07b3fb87825625fa42aad5afc94e1bc02ef"
+    },
+    {
+      "path": "src/game/hud/MinimapNpcMarkersHud.js",
+      "bytes": 656,
+      "sha256": "522f584a0148e5ea2dba73f37aa19bef04a9eaf327da0e96ec87dfe6448c22a3"
+    },
+    {
+      "path": "src/game/hud/PartyAndTargetFramesHud.js",
+      "bytes": 4975,
+      "sha256": "24fd964cbc24e6a04bf676f729c7b809a9b7504484ffaf86b4e8bda89c2236f3"
+    },
+    {
+      "path": "src/game/hud/PkModeSelectorHud.js",
+      "bytes": 1372,
+      "sha256": "3a232381d3afa00df65e9ba844f638e5e2abf3f8579df2589459ead67c3712c0"
+    },
+    {
+      "path": "src/game/hud/SkillCastBarHud.js",
+      "bytes": 5610,
+      "sha256": "f9211c50c0dffe92256f5ceb20c412f0d63cbcb85f7d2e962e3ff1126b82814d"
+    },
+    {
+      "path": "src/game/hud/SkillShortcutBarHud.js",
+      "bytes": 6844,
+      "sha256": "65832cc15c625d48ebe38a85b221136a3be40e8d6f9a9191d35e55c3c01f1b38"
+    },
+    {
+      "path": "src/game/hud/social.js",
+      "bytes": 3111,
+      "sha256": "076d7251bfdebcbad6c3c6ad7791bc17bd327c0267b68dbbf04e3c7a69afb08b"
+    },
+    {
+      "path": "src/game/hud/social.kd.js",
+      "bytes": 82,
+      "sha256": "f19f1ea52fd1b3273ce3aabcb0a16c2bcdc74de8b51b1336273f75fbb6495da8"
+    },
+    {
+      "path": "src/game/hud/social.v2.js",
+      "bytes": 2863,
+      "sha256": "9191b73a529cbad8239369578ea45c7a6b30b74b015f771ac73746aca7e06bff"
+    },
+    {
+      "path": "src/game/hud/social.v3.js",
+      "bytes": 2866,
+      "sha256": "64957d2efd0bed11338deb0d95904d223eb0c287e9567f5830f06aa626db5403"
+    },
+    {
+      "path": "src/game/hud/Stick.js",
+      "bytes": 166,
+      "sha256": "7c72c53b982f5cdad560ac6bd23f22f97d67cd90afe31c5aed767ab5ab0a1eb5"
+    },
+    {
+      "path": "src/game/hud/VirtualJoystickHud.js",
+      "bytes": 3383,
+      "sha256": "a01d4ab4ee70079b79c4d001713e9d1b9446b8338f1c1e39bb9e3e31e391a681"
+    },
+    {
+      "path": "src/game/hud/WorldChatBarHud.js",
+      "bytes": 7333,
+      "sha256": "9c85bf2b6686205233f01b18b61092b2145dc981175b91afb32bc5f18a73fd33"
+    },
+    {
+      "path": "src/game/i18n/catalogLoaders.js",
+      "bytes": 2748,
+      "sha256": "b7bf738c45d48498bc4ed096713ab80eadabc2a62741f31ac73814629165972a"
+    },
+    {
+      "path": "src/game/i18n/en.js",
+      "bytes": 102,
+      "sha256": "6cf122182bc25f30be74b8c9ff2d3f107757aa7211a46c8cb82fb9e8788fd3d7"
+    },
+    {
+      "path": "src/game/i18n/en.v2.js",
+      "bytes": 714370,
+      "sha256": "86b32214466b791c7ff953733eeadb8ce8496ed02d21e012fd4cfb1fb5e5c601"
+    },
+    {
+      "path": "src/game/i18n/en.v3.js",
+      "bytes": 184,
+      "sha256": "d25ab36ae62d6a32c9245cadf9a9fd69ca06396b2c1bc82de03f5e244901b672"
+    },
+    {
+      "path": "src/game/i18n/en.v4.js",
+      "bytes": 392,
+      "sha256": "03cc09d354b00232673a34a0692e8ff22df61f73841521626b76fa860e075fb7"
+    },
+    {
+      "path": "src/game/i18n/en.v5.js",
+      "bytes": 715068,
+      "sha256": "51e129555d9ff0e8c0981e9b02fee62d2b6784e8825a4c1b381e018caee80a22"
+    },
+    {
+      "path": "src/game/i18n/en.v6.js",
+      "bytes": 724344,
+      "sha256": "9e70c15a5d51059878cfe977c9f24f3bd153858e8add7037657479b01aa94079"
+    },
+    {
+      "path": "src/game/i18n/id.js",
+      "bytes": 392,
+      "sha256": "042a6afe808e95e6723b0f5a7c1f8f6945fbf2b424f50d05deffa091a50ead4a"
+    },
+    {
+      "path": "src/game/i18n/id.v2.js",
+      "bytes": 187,
+      "sha256": "bf345278e0ea31fe35e89ac07d03070b389519ce763a7e813c0f5312be03eb8b"
+    },
+    {
+      "path": "src/game/i18n/id.v3.js",
+      "bytes": 751415,
+      "sha256": "0d89bab4a48aca06d8972be91efb532c633f4aca51fe5fecbc644df2939fc26b"
+    },
+    {
+      "path": "src/game/i18n/id.v4.js",
+      "bytes": 761880,
+      "sha256": "1c52a4859c850f9d6eb9bd478ea5c528369c33bf9cab63f740b32895830cd612"
+    },
+    {
+      "path": "src/game/i18n/id.v5.js",
+      "bytes": 752172,
+      "sha256": "dca21f83c85f6f6198d7ad3b656759a355fbe3602dc407ce58767e61a54d2e68"
+    },
+    {
+      "path": "src/game/i18n/id.v6.js",
+      "bytes": 102,
+      "sha256": "4cddeb10a763afba6a0109744fb3d9445488c99ce187d9d79b98f2cbd9699b0c"
+    },
+    {
+      "path": "src/game/i18n/ja.js",
+      "bytes": 786551,
+      "sha256": "744db997752383cfa74c25d38118a1c9a66189c9d4a1572f5b12366b2f7357ce"
+    },
+    {
+      "path": "src/game/i18n/ja.v2.js",
+      "bytes": 785786,
+      "sha256": "087e2baa4717d674ccf537fc4f51567ad318cf8904660153c37ba387e2798fee"
+    },
+    {
+      "path": "src/game/i18n/ja.v3.js",
+      "bytes": 395,
+      "sha256": "d3bd876317d3905a4ab6ec692afbcb3cbd2fea4e0861b17743ad7c6de387bf1c"
+    },
+    {
+      "path": "src/game/i18n/ja.v4.js",
+      "bytes": 797086,
+      "sha256": "ce49977f61ecd4cb312ab86092cdc3531ba343886f9efddc436962b3181eb344"
+    },
+    {
+      "path": "src/game/i18n/ja.v5.js",
+      "bytes": 187,
+      "sha256": "bae622a0f2ffa338aa9899e2c7440c6453dd7dae09820c8c9c0e9b668722ae2a"
+    },
+    {
+      "path": "src/game/i18n/ja.v6.js",
+      "bytes": 105,
+      "sha256": "60adebcf0805b54b2ba5598bc5b3bc9f32f899cf9781af01afa02518a112121f"
+    },
+    {
+      "path": "src/game/i18n/ko.js",
+      "bytes": 777159,
+      "sha256": "db07c0695257862340c858fe5223410129ce57d1e2a13901c43a6d44a58cc937"
+    },
+    {
+      "path": "src/game/i18n/ko.v2.js",
+      "bytes": 777885,
+      "sha256": "d01c8a438d1e1e2c25a4c7c3186a1eda9939892ea561c943e8070abdbe1127db"
+    },
+    {
+      "path": "src/game/i18n/ko.v3.js",
+      "bytes": 105,
+      "sha256": "8c6667148c3952cd30f8741816eefa06547b787ab119f61c7e28cfe88320beb8"
+    },
+    {
+      "path": "src/game/i18n/ko.v4.js",
+      "bytes": 788513,
+      "sha256": "39d1edeffe0ee2ac25269c2d8988cb669f77274d61faf555f105cbc0b7967470"
+    },
+    {
+      "path": "src/game/i18n/ko.v5.js",
+      "bytes": 187,
+      "sha256": "0e793b99f9ad17e6bbb9706da977256ce7243bdabb656fd0639ed15264525d70"
+    },
+    {
+      "path": "src/game/i18n/ko.v6.js",
+      "bytes": 395,
+      "sha256": "2f78fe41ba47bcbb9c17b099aae9c54eb6cf94e8ce23b1b0bb6a360c37aa5b23"
+    },
+    {
+      "path": "src/game/i18n/th.js",
+      "bytes": 102,
+      "sha256": "de61040f34926305a07a2ddb387acae85ae4961de7139ee3e3066075b1951aea"
+    },
+    {
+      "path": "src/game/i18n/th.v2.js",
+      "bytes": 1284628,
+      "sha256": "64cb45bcb167c4228c52499960a9b488f236aeb968bb87924788d2a224a3ed31"
+    },
+    {
+      "path": "src/game/i18n/th.v3.js",
+      "bytes": 395,
+      "sha256": "044b09ab14772ed5eb0c80cc113961e38a479eddc36e6839c165d851e3bda5c9"
+    },
+    {
+      "path": "src/game/i18n/th.v4.js",
+      "bytes": 1286056,
+      "sha256": "dd00ad50fd7fa5b8bfb8b616176f55fdaf7d6133994945a968507aa9b154b55c"
+    },
+    {
+      "path": "src/game/i18n/th.v5.js",
+      "bytes": 187,
+      "sha256": "ef8bdd04426b8a34f1cdec122a1b21124c4f45a6bd24596c7c78b9d6de26a191"
+    },
+    {
+      "path": "src/game/i18n/th.v6.js",
+      "bytes": 1302842,
+      "sha256": "a89ad6e6c69cb8541ca44597bab9d643797943074f0b9b6ab078522e88aaa9fe"
+    },
+    {
+      "path": "src/game/i18n/vi.js",
+      "bytes": 207315,
+      "sha256": "7f2a0b4515fef51d2e0a6e9ccd2df5074bc8c14bb2627a86f265166ccfc484f3"
+    },
+    {
+      "path": "src/game/i18n/vi.v2.js",
+      "bytes": 539809,
+      "sha256": "4a8778be2c4062b98a2fb6baa757cae15f5af8f5853032846d79197acbaccc6d"
+    },
+    {
+      "path": "src/game/i18n/vi.v3.js",
+      "bytes": 539043,
+      "sha256": "8cedf039ddabf1c5bb5ff6aa2bac6172c96d4efa7c77445eff9b22f588ff0870"
+    },
+    {
+      "path": "src/game/i18n/zhHans.js",
+      "bytes": 630719,
+      "sha256": "16f5a0517519b993c5e9d28293d895a4cf2d1e14b2b0ac388c1ec2c512a1b291"
+    },
+    {
+      "path": "src/game/i18n/zhHans.v2.js",
+      "bytes": 423,
+      "sha256": "78dd85c20fdbed11819d2a250940fb81b6906cf3dfa7db681064228385203139"
+    },
+    {
+      "path": "src/game/i18n/zhHans.v3.js",
+      "bytes": 199,
+      "sha256": "9aac8abf5a2cb7e0594e51f2b3299af166a19aa9d3dffc377faa216c18ac43f2"
+    },
+    {
+      "path": "src/game/i18n/zhHans.v4.js",
+      "bytes": 639344,
+      "sha256": "9f4fade60cb6d613a24ac6c2d17a59bb1c33d53acba3d0acc127886e4531373e"
+    },
+    {
+      "path": "src/game/i18n/zhHans.v5.js",
+      "bytes": 118,
+      "sha256": "ee87a7f1dde1ac1e0cb721ed364cdc439090c8df5d6b55b96508ab77d9493c92"
+    },
+    {
+      "path": "src/game/i18n/zhHans.v6.js",
+      "bytes": 630117,
+      "sha256": "9a3174af064bf1279bc9ddb7be438d96877595cfc4de2eabba9033bb21dedbf3"
+    },
+    {
+      "path": "src/game/i18n/zhHant.js",
+      "bytes": 417,
+      "sha256": "29ec2ffabea0d7e35b5a914ac1705fd66954844fe29ea2dfc0d360b92b7ddd97"
+    },
+    {
+      "path": "src/game/i18n/zhHant.v2.js",
+      "bytes": 196,
+      "sha256": "7e3db9debf26227d72a914b553a8e794c079c549a2b31c5adf31c3879dbe2bcf"
+    },
+    {
+      "path": "src/game/i18n/zhHant.v3.js",
+      "bytes": 650436,
+      "sha256": "014ab2e0d91798eb213fdaf77d6165264937095be58f005599f1426d4e91c242"
+    },
+    {
+      "path": "src/game/i18n/zhHant.v4.js",
+      "bytes": 115,
+      "sha256": "bfe60d33bc234e0703be869ac6aecf43d3aa7223fe3a3e309aa985f1f806f5cc"
+    },
+    {
+      "path": "src/game/i18n/zhHant.v5.js",
+      "bytes": 641843,
+      "sha256": "c092df28207d7b185f2531afe50896361a7b0dbd03ef753ca28f5b2c2e38f8cc"
+    },
+    {
+      "path": "src/game/i18n/zhHant.v6.js",
+      "bytes": 641226,
+      "sha256": "ecaf00282fd01d13dddaa22dd15e02061e27fb83d524fccd050ac01b7b721bc1"
+    },
+    {
+      "path": "src/game/network/api.js",
+      "bytes": 3482,
+      "sha256": "7d822ab7150ab89daa816acb6b12282b68796a44626257472692d36bcf450291"
+    },
+    {
+      "path": "src/game/network/api.kd.js",
+      "bytes": 3478,
+      "sha256": "3f5e3f1d8c1e9f460519cb5e8f793bc030cb533c4146d53444582c2344fc2e18"
+    },
+    {
+      "path": "src/game/network/api.v2.js",
+      "bytes": 3463,
+      "sha256": "c979d7d8273162733c68bc9618814a9d8fe56d119948cb1082c1dd929b03edbe"
+    },
+    {
+      "path": "src/game/network/api.v3.js",
+      "bytes": 3469,
+      "sha256": "fa5d375874d0abe903e8577a299c01e23acf55edebed055da4b7385dd099e04e"
+    },
+    {
+      "path": "src/game/network/colyseus.js",
+      "bytes": 15680,
+      "sha256": "f52db8371496467649096b7da8b0284cb09efa48501f7e268338cd56a7c80d95"
+    },
+    {
+      "path": "src/game/network/connDiag.js",
+      "bytes": 7633,
+      "sha256": "c133265ca24d46d42713ea488c18c5c5436e9f2be25d456269b58d4c5cd36837"
+    },
+    {
+      "path": "src/game/network/connDiag.kd.js",
+      "bytes": 7513,
+      "sha256": "a957177d1af59d3eb754155de73bafac05bfc777b3a8236d8d21108c56930266"
+    },
+    {
+      "path": "src/game/network/connDiag.v2.js",
+      "bytes": 7244,
+      "sha256": "04d951ca3d16b8ce7e5e137bc466f5dc258f5856bf57690106c329165d8d4036"
+    },
+    {
+      "path": "src/game/network/connDiag.v3.js",
+      "bytes": 7244,
+      "sha256": "e844a6a49127ef3af01e3c9fb19c95cfcdabee98a4b9c5bda223390ee7cdfcc0"
+    },
+    {
+      "path": "src/game/network/errReport.js",
+      "bytes": 1452,
+      "sha256": "8454f4fe957856d2b1f913fd730ce532f6997602e02bd9adb68d26f01dca599a"
+    },
+    {
+      "path": "src/game/network/errReport.kd.js",
+      "bytes": 1460,
+      "sha256": "2909105b648f624da48ac1d5e34880fa941c8c4fc5104855c2dde8a3fd33a214"
+    },
+    {
+      "path": "src/game/network/errReport.v2.js",
+      "bytes": 1464,
+      "sha256": "2e9ae37b2faa3ca82a9dd12f2bcd322dab5f673f6763a5b4c3e26cdb6f3abeb0"
+    },
+    {
+      "path": "src/game/network/net.js",
+      "bytes": 170252,
+      "sha256": "643d96d9e77b060377011d241e4346abf6e9945ab9742574a8aee72dd6c6bba9"
+    },
+    {
+      "path": "src/game/network/net.kd.js",
+      "bytes": 1295,
+      "sha256": "649afb6bd65703e69d80f065e1cf77539c44e692e97d60887faac48947cac3e1"
+    },
+    {
+      "path": "src/game/network/net.v2.js",
+      "bytes": 183017,
+      "sha256": "07a55231537b0fbefa33c2fe699c94b3b544053688b9dfb23c167ca6e3edbf8e"
+    },
+    {
+      "path": "src/game/network/net.v3.js",
+      "bytes": 217,
+      "sha256": "9689ad29a2e3dc7c65d0e371fb57efb8d3c35d2729e1e396afa07fd474334002"
+    },
+    {
+      "path": "src/game/network/net.v4.js",
+      "bytes": 220,
+      "sha256": "473f43d80884ccf307d2815c766b6c7854c5bb0f7658f0e2934287dea8ace4ad"
+    },
+    {
+      "path": "src/game/network/net.v5.js",
+      "bytes": 182941,
+      "sha256": "370d4f8eff26477aa365fe22c4ec539d9f8cc1af3a14848764c0cd82cbcf190b"
+    },
+    {
+      "path": "src/game/network/track.js",
+      "bytes": 61879,
+      "sha256": "aa4e45eb4177f7502a90ff3a96e2c7e1b6d63acfd109439f02ab378bf8ca8b05"
+    },
+    {
+      "path": "src/game/network/track.kd.js",
+      "bytes": 12121,
+      "sha256": "f3a574669d36ebb7b42f1bef4cd021342868e4ba611de53fb4ef534f745ee67d"
+    },
+    {
+      "path": "src/game/network/track.v2.js",
+      "bytes": 63936,
+      "sha256": "b3db3e939b3583729a22ad97dfda8de7f30cf147edd2e3046e4287ae7a280645"
+    },
+    {
+      "path": "src/game/network/track.v3.js",
+      "bytes": 63633,
+      "sha256": "33ecdf863d01f6656c7590f2faba843c16a124f8e97a0f2406e80e2e1acd0eb7"
+    },
+    {
+      "path": "src/game/plugins/adminEquipment.js",
+      "bytes": 6206,
+      "sha256": "562136e40cddb1ea41835c8557cfb0da744a71a0273192fbbcee4d170ace4f2b"
+    },
+    {
+      "path": "src/game/plugins/adminSepayOrders.js",
+      "bytes": 11088,
+      "sha256": "23c2d646d8728b06ac92cabdbbef750438b5c8899dd701fbd7a2946437eec067"
+    },
+    {
+      "path": "src/game/plugins/adminServer.js",
+      "bytes": 8873,
+      "sha256": "441f26f0952e8e4c73f8bebd31eda1ee95b838ce235e3fb5545f7f552ff7cf8c"
+    },
+    {
+      "path": "src/game/plugins/autoGestures.js",
+      "bytes": 2033,
+      "sha256": "fb1d7774d795ee1375680b43700c6a68b586ee821cc5c844398ce456932cbdac"
+    },
+    {
+      "path": "src/game/plugins/bagPerformance.js",
+      "bytes": 1468,
+      "sha256": "94ee7883bcd2509585fa95a2891f7cbfe1750b1350e3be6af7ba4d9bd6ae6742"
+    },
+    {
+      "path": "src/game/plugins/bagRules.js",
+      "bytes": 414,
+      "sha256": "cd9f7e0e3411911c46df29aacd22b2bca7460e08e063b4ff19d0f813e71887d1"
+    },
+    {
+      "path": "src/game/plugins/banNotice.js",
+      "bytes": 2006,
+      "sha256": "2716f29a62a847a133cd9947f6d3720434255288e9619a8a6c0e46b2ec44b426"
+    },
+    {
+      "path": "src/game/plugins/bootstrapLatest.js",
+      "bytes": 1353,
+      "sha256": "e4b18da59824f96f89e6c8e856d1aace7ced3f580803adc6a2ba5a3059982142"
+    },
+    {
+      "path": "src/game/plugins/clientUpdate.js",
+      "bytes": 2775,
+      "sha256": "cabe9d0d2543a4e5a1a4c5867718d26f5b28aa8bd0443f1ca60907b061cd2fc0"
+    },
+    {
+      "path": "src/game/plugins/customHooks.js",
+      "bytes": 555,
+      "sha256": "4b8d93dad7b834323fc4ccea4079087f943ce958ae1ce43e55267fe53590d10c"
+    },
+    {
+      "path": "src/game/plugins/gameAdminLatest.js",
+      "bytes": 51397,
+      "sha256": "6dfaf580f78b01c6449c5a6a994bdb7775cf1ce2a976312ac956c6b262069aa7"
+    },
+    {
+      "path": "src/game/plugins/gameAdminNovember.js",
+      "bytes": 51330,
+      "sha256": "306b875450e963a1769127597f47be8bb4f335c6455db9b30882b6f82eddac32"
+    },
+    {
+      "path": "src/game/plugins/nov22Content.js",
+      "bytes": 892,
+      "sha256": "306eb0ddab0108afa03e622f3676dbdfdb77838f76696f3ef22f3d636c557fc7"
+    },
+    {
+      "path": "src/game/plugins/nov22Ui.js",
+      "bytes": 8759,
+      "sha256": "1ff0ad859fd2a36874b782cb6906738b608bb9cacff3784ca13c7ef4dbde3d7e"
+    },
+    {
+      "path": "src/game/plugins/openingNotice.js",
+      "bytes": 3906,
+      "sha256": "78ffb23c5f070a50e398fa893de59bc41a7bac3317def7a79a7b105377b199b7"
+    },
+    {
+      "path": "src/game/plugins/sepayAdmin.js",
+      "bytes": 1717,
+      "sha256": "323bbd9685f4168def5a703ea615dc11cb2e799d8c9e280f2a9d652220a939d2"
+    },
+    {
+      "path": "src/game/plugins/sepayCheckout.js",
+      "bytes": 1559,
+      "sha256": "069a04d65a78c427b95a6dfa0292e71e1eed28e40e4fb89e7176b82b2f6423b3"
+    },
+    {
+      "path": "src/game/plugins/sepayWindow.js",
+      "bytes": 13868,
+      "sha256": "6b1ff137bb0c5a5fc7b7a23af07b124da3a566d487e87875991643475d667341"
+    },
+    {
+      "path": "src/game/plugins/soulPkUi.js",
+      "bytes": 1406,
+      "sha256": "0d4c4616909513e9867ce2d70962588302e6ae2f0733e4d27b3de33260e8449e"
+    },
+    {
+      "path": "src/game/plugins/soulPkWindow.js",
+      "bytes": 5568,
+      "sha256": "f347051786b42a249aec0800b4476f1acb7ce38a4842ca7dc36d5d75800c3c86"
+    },
+    {
+      "path": "src/game/plugins/testCalendar.js",
+      "bytes": 2612,
+      "sha256": "cefa049c96adb6f85056fbbf17426f3456f53e65f6653f1069c334fe4906ec25"
+    },
+    {
+      "path": "src/game/plugins/textureCache.js",
+      "bytes": 1001,
+      "sha256": "f03197e41ebca43351657a821910bc556071421a5d797b7649747d5ad80a0d82"
+    },
+    {
+      "path": "src/game/plugins/topupProclaim.js",
+      "bytes": 4904,
+      "sha256": "b04a92575110a6b5999d00398c33092e893b4d79a47dbfc4d8c11a5cc0862e51"
+    },
+    {
+      "path": "src/game/plugins/topupRewards.js",
+      "bytes": 2632,
+      "sha256": "43a7246f067a79278335bbf26556c95614c2d1f0feb17e9387f243dd9cc92864"
+    },
+    {
+      "path": "src/game/plugins/updateAuto.js",
+      "bytes": 730,
+      "sha256": "f121ecaaf97de804654dffa5b9e3ccfbf26bf094a5472ec99fd1578fd13bec6b"
+    },
+    {
+      "path": "src/game/plugins/wsPing.js",
+      "bytes": 1986,
+      "sha256": "f97995ad7f3d28a3856822eb5720d331ff75fe1aa3219ecd7a1fc26bf93a43e7"
+    },
+    {
+      "path": "src/game/screens/bootSplash.js",
+      "bytes": 2164,
+      "sha256": "63f82b4d3f56d1f6663c3e80f1b59a8279ccc3a524300d442eef7e86da0edb7d"
+    },
+    {
+      "path": "src/game/screens/CharacterCreationScreen.js",
+      "bytes": 1719,
+      "sha256": "a1de605245392f953d90ff3a2158e6613ae2275d2583b8fd36cdc45c89b1b8cc"
+    },
+    {
+      "path": "src/game/screens/crash.js",
+      "bytes": 4166,
+      "sha256": "246a75f21289878be402500fd0bfbff75d23f82b42bc4931d3667ea7c9c18c6a"
+    },
+    {
+      "path": "src/game/screens/gamota.js",
+      "bytes": 12246,
+      "sha256": "2a4e7ea23fe4d7727efe14e49e6500d9210d83be148ab86ae48f3c6ff4599f46"
+    },
+    {
+      "path": "src/game/screens/gamota.v2.js",
+      "bytes": 170,
+      "sha256": "9b349b28c2b4b7c5c0d34c9ae982c48dc0713fa54e8545bd3a6e7bbd3ff663d4"
+    },
+    {
+      "path": "src/game/screens/gamota.v3.js",
+      "bytes": 12215,
+      "sha256": "14ea81f425d7ed18d89a24f9ec78902686a71c163e336e2a5701405a7adc8cdc"
+    },
+    {
+      "path": "src/game/screens/gamota.v4.js",
+      "bytes": 12224,
+      "sha256": "e38975e3a8d3433affe419bc5af347d2cee974df63ec7ba81cebf55b6899a709"
+    },
+    {
+      "path": "src/game/screens/gate.js",
+      "bytes": 8228,
+      "sha256": "ac8be6e25b66a3ea3d904a7e3cf7a9a27588ddf02e19cb8a12b9ee670859ca18"
+    },
+    {
+      "path": "src/game/screens/gate.kd.js",
+      "bytes": 8476,
+      "sha256": "0dfba76b64d86692fb20da26cf6d81ac733cab55a5c6611aee20c1155efaae27"
+    },
+    {
+      "path": "src/game/screens/gate.v2.js",
+      "bytes": 8231,
+      "sha256": "c7e46bf81422b22113e2a989b8b2587a15fc950d6c767b06889b965f277a314a"
+    },
+    {
+      "path": "src/game/screens/handoff.js",
+      "bytes": 141,
+      "sha256": "50ad23fba80929bddfdb416b9fc227c1aaa898f4dee6387b83334791e562fcc1"
+    },
+    {
+      "path": "src/game/screens/loading.js",
+      "bytes": 183,
+      "sha256": "7c18589641721ff2250b494ebdac6eb7d63e0ca0b31484136bb31886cff0c7c1"
+    },
+    {
+      "path": "src/game/screens/LoginAndServerGateScreen.js",
+      "bytes": 8245,
+      "sha256": "10215ff2db7154e8a6176fba69fa33849aa571b25b82bb04aa0a8a6d498974d5"
+    },
+    {
+      "path": "src/game/screens/screenView.js",
+      "bytes": 322,
+      "sha256": "cc954f5bbf84e561abebdc672e13dcb16914134a40e5b9b50a84086667bc078f"
+    },
+    {
+      "path": "src/game/screens/screenView.v2.js",
+      "bytes": 328,
+      "sha256": "8d854d699e15c98a98a1d84065403978eb74520dcaf6fa9d00514d3b25a8d5fa"
+    },
+    {
+      "path": "src/game/screens/screenView.v3.js",
+      "bytes": 328,
+      "sha256": "1cadbb975c21e1441d72b1ae747b48b154aeb3e5314fea916e87229c979c1b78"
+    },
+    {
+      "path": "src/game/screens/SectShowcaseLoginScene.js",
+      "bytes": 1581,
+      "sha256": "b10bcec6ec28e348ea3ef887422538e6856b08523f19c8d9001e6fe5397405ed"
+    },
+    {
+      "path": "src/game/screens/WorldLoadingScreen.js",
+      "bytes": 18808,
+      "sha256": "8474d92a857e87b6082ae02bd5f765f7b4318db3e2814ad97f09fee330736665"
+    },
+    {
+      "path": "src/game/shared/act.js",
+      "bytes": 9584,
+      "sha256": "477a582ae7205b0c4babe281fdc6b7030c65989f62c85551791837236987c382"
+    },
+    {
+      "path": "src/game/shared/actRecord.js",
+      "bytes": 527,
+      "sha256": "0b54e5add74453d91d6b33fc429c179c11e9992e15c5d83a902698b903a57e81"
+    },
+    {
+      "path": "src/game/shared/asks.js",
+      "bytes": 110,
+      "sha256": "a2d2ea63da6eb4b5fbb9e638da4ac01e698d0dcd28718a398d27616e9e671caf"
+    },
+    {
+      "path": "src/game/shared/assetDownload.js",
+      "bytes": 137,
+      "sha256": "e4a652feae0cef0af509431783287f2e67763a5487128d38fc78fa88a2a5c03e"
+    },
+    {
+      "path": "src/game/shared/assetVariants.js",
+      "bytes": 1443,
+      "sha256": "26fb7f6b89807d9b4fb94960507a68998c0c27fbd0382065b736c12ad3fc2ca6"
+    },
+    {
+      "path": "src/game/shared/boot.js",
+      "bytes": 130,
+      "sha256": "de9df771706aa72e064ca273c7b5d616f4dbba1bc73e5a6896559b6820fee6c1"
+    },
+    {
+      "path": "src/game/shared/boot.v2.js",
+      "bytes": 133,
+      "sha256": "9c3c5e9f2e094221e4f80fb3cb84f1324d22411df6e46ddd9dad36035d84babf"
+    },
+    {
+      "path": "src/game/shared/boot.v3.js",
+      "bytes": 146,
+      "sha256": "5699be987c656a81eeb46fb496ceb3ee30f12c1c805e374d2cbf84c556c76646"
+    },
+    {
+      "path": "src/game/shared/boot.v4.js",
+      "bytes": 2265,
+      "sha256": "be68007c229ffbb0ff4ec7d3edd26b653c12779d297da5bb42b23eb79348d493"
+    },
+    {
+      "path": "src/game/shared/boot.v5.js",
+      "bytes": 2244,
+      "sha256": "f6b38f3736836d506470935643ca2f2b3234ac7c1a03d62d8155a84cc4f5fcf6"
+    },
+    {
+      "path": "src/game/shared/bootSplash.js",
+      "bytes": 1826,
+      "sha256": "782566aa3b0f8527e1241dc96d547cd54d64534068ff2056b6936f7e502a07bb"
+    },
+    {
+      "path": "src/game/shared/bootSplash.v2.js",
+      "bytes": 1821,
+      "sha256": "40b6b54d90ed391fc6193fed3cc363af06577b292568997c141d4df1a34d60da"
+    },
+    {
+      "path": "src/game/shared/bosses.js",
+      "bytes": 5951,
+      "sha256": "1a6beddfc2bdbc8cf1b86303fd651ac2fcba0b81e931599934aa88de37757f7d"
+    },
+    {
+      "path": "src/game/shared/cabinet.js",
+      "bytes": 795,
+      "sha256": "20a516b6eff3168a86a5be439a893dbd0588e16894dfa52d2fc02d28a6539ceb"
+    },
+    {
+      "path": "src/game/shared/cabinet.kd.js",
+      "bytes": 832,
+      "sha256": "905551af49584d34e30d023e0db154b4b1e566036b36a6a21912dee7be06f427"
+    },
+    {
+      "path": "src/game/shared/cabinet.v2.js",
+      "bytes": 796,
+      "sha256": "8cef78e300638de81e326dd3c682572cb406cc8e53a5df6d024fbb7399e1c79f"
+    },
+    {
+      "path": "src/game/shared/changelog.js",
+      "bytes": 117,
+      "sha256": "ab7dae90e35b2196b818f58370f83ca3ad60d9c61c645e851113268d9a2d3049"
+    },
+    {
+      "path": "src/game/shared/changelog.v2.js",
+      "bytes": 540355,
+      "sha256": "f6f3ff18e13b0052699d1f9f4e14da4e5b52eaa8e83d2af12ad5060957719fff"
+    },
+    {
+      "path": "src/game/shared/char.js",
+      "bytes": 24431,
+      "sha256": "89dceca0eb661c0fd31ed7ea88ac8e69a94ad8a0fda8c4b4d84febaa23cb6547"
+    },
+    {
+      "path": "src/game/shared/claim.js",
+      "bytes": 963,
+      "sha256": "876b88c75a79e1390c247fd3ca39e28d9b3388237f33b6bbdce722d9fee517f2"
+    },
+    {
+      "path": "src/game/shared/claims.js",
+      "bytes": 5362,
+      "sha256": "05295894ee39bb5f21edef7d293be70b6aa37259fb74f1f12483e383e5b1b7ae"
+    },
+    {
+      "path": "src/game/shared/claims.kd.js",
+      "bytes": 6264,
+      "sha256": "26baa06f16c5454a57bf51c9495c2e059c06580096fe42ffaf0d1386140f7965"
+    },
+    {
+      "path": "src/game/shared/collection.js",
+      "bytes": 5597,
+      "sha256": "e084b7816bdc9cd2c060c202ff6d0ed2a5b8307bd2794e955fbd9e580032e550"
+    },
+    {
+      "path": "src/game/shared/companion.js",
+      "bytes": 35028,
+      "sha256": "b28efceec153ea88f51bbb12abd29593afa65d6016d55fe889d9c2ad0b5c411e"
+    },
+    {
+      "path": "src/game/shared/ctx.js",
+      "bytes": 1651,
+      "sha256": "90932b338fb4a37522902decd933a305e7958780c9c1977dbd7ba52cb9acaa24"
+    },
+    {
+      "path": "src/game/shared/ctx.v2.js",
+      "bytes": 1065,
+      "sha256": "817ba1d02e267aae9fc7ba3cfb8e64ea23f4e357a793bac1bae19bb076890fc5"
+    },
+    {
+      "path": "src/game/shared/cultivate.js",
+      "bytes": 52541,
+      "sha256": "a28098fb408a426daed54652b7f9d69315b94350c402d34a33772e160f0f9176"
+    },
+    {
+      "path": "src/game/shared/definitions.js",
+      "bytes": 721,
+      "sha256": "6af27dbf0265d95304fc4f7bb6f5d94c38b21706ae59c3fae6ace64b4e848381"
+    },
+    {
+      "path": "src/game/shared/drawPop.js",
+      "bytes": 7081,
+      "sha256": "a725368ae2723ba57db993f5f04d09a40325fd3f00754bee9d97914eaaf23f0a"
+    },
+    {
+      "path": "src/game/shared/entry.js",
+      "bytes": 243,
+      "sha256": "4b694b793da4db5ba72cd8804ea02508709003c36019cae4f6d9e4ceae2218ef"
+    },
+    {
+      "path": "src/game/shared/esm.js",
+      "bytes": 102,
+      "sha256": "8743ce9d4ffeec49034e67f4d6881d7c3306ea376d486ed8f734cd85d3411a01"
+    },
+    {
+      "path": "src/game/shared/exchange.js",
+      "bytes": 20347,
+      "sha256": "514755e91ac07f18dbdcc038dfd6c86198993830a0bcfe6408e1a8399f53e62d"
+    },
+    {
+      "path": "src/game/shared/fonts.js",
+      "bytes": 667,
+      "sha256": "eb0ad12e6f0aa692951a7433c88d3a7877765fe13a7ad8cf9d1c36f0b9281f20"
+    },
+    {
+      "path": "src/game/shared/fx.js",
+      "bytes": 3948,
+      "sha256": "8c0ca582aa7be463ee470acb716989c07fb6c2b6168f9bc0e0efa6214b1cc2e8"
+    },
+    {
+      "path": "src/game/shared/gate.js",
+      "bytes": 16537,
+      "sha256": "af22717ade8f36942888eb5d2d07eec30d17dbdd614ac729d97b16585d33ae57"
+    },
+    {
+      "path": "src/game/shared/i18nEnCultivation.js",
+      "bytes": 11256,
+      "sha256": "bd569d429577a9b882944ca98a0a4b614c3261654d10afb0af30e1eea7adfaff"
+    },
+    {
+      "path": "src/game/shared/i18nEnItems.js",
+      "bytes": 899090,
+      "sha256": "f7b756884862e67689ceaf467f05621f8c2d94e4fe4e6c594c86751450e2000f"
+    },
+    {
+      "path": "src/game/shared/i18nEnItems.v2.js",
+      "bytes": 917918,
+      "sha256": "2d19675ba7ef096c4d623b45156262e7a8d1b3ded1a1c990369f1b2ac53dc65f"
+    },
+    {
+      "path": "src/game/shared/i18nEnMonsters.js",
+      "bytes": 148679,
+      "sha256": "47f42c79eaa37df2d922ab5706c5efb6bac296ef558940f5143791fddc176a01"
+    },
+    {
+      "path": "src/game/shared/i18nEnMonsters.v2.js",
+      "bytes": 149697,
+      "sha256": "16bb8b8e2c3d44e567b8d800051b22d2803769d38041e4b81fcb1de318fc0b61"
+    },
+    {
+      "path": "src/game/shared/i18nEnQuests.js",
+      "bytes": 242544,
+      "sha256": "8570835d2ae3411a66a6565869db825a1bdae03ed9b2497a2b8c75f76ce038a2"
+    },
+    {
+      "path": "src/game/shared/i18nEnQuests.v2.js",
+      "bytes": 242267,
+      "sha256": "a7fc33c0fb5d6b9719a5cde04e2123787290966aba88f4581d8c56208aebb471"
+    },
+    {
+      "path": "src/game/shared/i18nEnSystems.js",
+      "bytes": 300486,
+      "sha256": "e4e0af1c0c251112343db314c0efce327f63951712d437a095d9eab5012b5505"
+    },
+    {
+      "path": "src/game/shared/i18nEnSystems.v2.js",
+      "bytes": 310189,
+      "sha256": "be28d2c426c85459ae30580ee204e6d857989a30831ceee4e6e410951fba5a53"
+    },
+    {
+      "path": "src/game/shared/i18nEnWorld.js",
+      "bytes": 149191,
+      "sha256": "283786fb2b03032bf01ed12cbce9d699d112d3c6a51319edec789df0322cfec2"
+    },
+    {
+      "path": "src/game/shared/i18nEnWorld.v2.js",
+      "bytes": 147903,
+      "sha256": "bf22443c48b97f783e0065947f0aa7fcccf9050bfdc64f28ef4a9e415de40bad"
+    },
+    {
+      "path": "src/game/shared/i18nIdCultivation.js",
+      "bytes": 11653,
+      "sha256": "dd7474950af6e00f8bca5583db04a01bc1a8ac1fea5b7bc8edc08d1c08207a9a"
+    },
+    {
+      "path": "src/game/shared/i18nIdItems.js",
+      "bytes": 945541,
+      "sha256": "840d90e9c1d66a0a9f15b1b34be307ca44a91262d39c8844085188824304db52"
+    },
+    {
+      "path": "src/game/shared/i18nIdItems.v2.js",
+      "bytes": 966226,
+      "sha256": "c867903c50fafa33cdae2608cdfab40ce6c2c8e958c136aa18bda877d89900b5"
+    },
+    {
+      "path": "src/game/shared/i18nIdMonsters.js",
+      "bytes": 151902,
+      "sha256": "ef3ca075a308c14e433a42cd5f4bbb6eed9170fe8749129d8dcd8e21fab4d833"
+    },
+    {
+      "path": "src/game/shared/i18nIdMonsters.v2.js",
+      "bytes": 152928,
+      "sha256": "61590ccbd0adea83f20b0fd3d9c86d859ad90c26d57d5dceb46d15a381ba5c6c"
+    },
+    {
+      "path": "src/game/shared/i18nIdQuests.js",
+      "bytes": 247706,
+      "sha256": "333c7300d0adb49ac1e4b4e0d5fbf9685d7f21f200c8a3bc631b1a73a3a1ee43"
+    },
+    {
+      "path": "src/game/shared/i18nIdQuests.v2.js",
+      "bytes": 247396,
+      "sha256": "118c92b2447dcf73e82e54c40f8fef2b49ba3051ea1d2e6223d8d3097c481e2e"
+    },
+    {
+      "path": "src/game/shared/i18nIdSystems.js",
+      "bytes": 310328,
+      "sha256": "5bc929125e1fa2ff0f4030f107007751e778842a2c7044a2189e5ec9a4065a57"
+    },
+    {
+      "path": "src/game/shared/i18nIdSystems.v2.js",
+      "bytes": 319784,
+      "sha256": "dad0885ccc672c0bf8907101a87d2512e8ab128a590208d79b9df1400ece0f76"
+    },
+    {
+      "path": "src/game/shared/i18nIdWorld.js",
+      "bytes": 149472,
+      "sha256": "e7d910a6069f0b140ce3f6967d875dfa84c163094bda7312e0fc13e90a9b9535"
+    },
+    {
+      "path": "src/game/shared/i18nIdWorld.v2.js",
+      "bytes": 150628,
+      "sha256": "a139aaea0a6cc01b57ed7cd8550d28a3b7fe2db34281bc9b2dea2d2471c51ff2"
+    },
+    {
+      "path": "src/game/shared/i18nJaCultivation.js",
+      "bytes": 10789,
+      "sha256": "6a290e413235e1f00d0edc5fe351600d10c5d92e9560d32c23e6459b826ab36d"
+    },
+    {
+      "path": "src/game/shared/i18nJaItems.js",
+      "bytes": 842666,
+      "sha256": "c2f30af6427a37e15e814a9f8d672633a2a590eab4d0a5575aa37796d1245fd2"
+    },
+    {
+      "path": "src/game/shared/i18nJaItems.v2.js",
+      "bytes": 861840,
+      "sha256": "f7881ab9293ce74182dc5c4777f64a7ee3bd9a8ed48ff5f6806dbb6dd3d9094a"
+    },
+    {
+      "path": "src/game/shared/i18nJaMonsters.js",
+      "bytes": 145658,
+      "sha256": "5b4844d35fd1d7838f8c9d3fda1dd8c416e2f94a2cb03ea502ec4eba6253390d"
+    },
+    {
+      "path": "src/game/shared/i18nJaMonsters.v2.js",
+      "bytes": 146677,
+      "sha256": "c4cecbe5a14ca0377fe59f3a8c6c51daf335bc285d5f8f0f32e77e5d36177c1b"
+    },
+    {
+      "path": "src/game/shared/i18nJaQuests.js",
+      "bytes": 252611,
+      "sha256": "220e01dc86b4ed19f2164c33b8f00d64d04d71dd6398b7d0186458e487dac606"
+    },
+    {
+      "path": "src/game/shared/i18nJaQuests.v2.js",
+      "bytes": 252378,
+      "sha256": "9b03f60f47d6f3db363f66e34dd94df7d8e8c743780d87275e4e9e7d45ee4f7c"
+    },
+    {
+      "path": "src/game/shared/i18nJaSystems.js",
+      "bytes": 277045,
+      "sha256": "bc3529f6c63226da64c678b18e143e576656d2911c55f61bf997fbc8f6685084"
+    },
+    {
+      "path": "src/game/shared/i18nJaSystems.v2.js",
+      "bytes": 285891,
+      "sha256": "4d7d35b29c7e88819c328b01408f2827194d97f20a3ec8e9d3ed33daf06749d9"
+    },
+    {
+      "path": "src/game/shared/i18nJaWorld.js",
+      "bytes": 134696,
+      "sha256": "92ec6803838a6f0ae3e0bf17c8bb15e0eea8750555fb2bfed7b4f5fbdd119e1e"
+    },
+    {
+      "path": "src/game/shared/i18nJaWorld.v2.js",
+      "bytes": 135740,
+      "sha256": "74fa106fb8b2af85bfcc12ab70a646a74c9476265037b803186c90fa42ae0824"
+    },
+    {
+      "path": "src/game/shared/i18nKoCultivation.js",
+      "bytes": 11382,
+      "sha256": "ed612bbf4166eb6e7ab94d9ef49359867391b864a8108a6d9411e5f1b1bb1d69"
+    },
+    {
+      "path": "src/game/shared/i18nKoItems.js",
+      "bytes": 896652,
+      "sha256": "ee93f83f41acd7404fb6244f2d75b6eadae5d652c45da7d545ec00d17116848c"
+    },
+    {
+      "path": "src/game/shared/i18nKoItems.v2.js",
+      "bytes": 916834,
+      "sha256": "0129bd08e3f0bc8eaae67536a7963ef732d27642fd33df2dc021e8dbbecc6eb3"
+    },
+    {
+      "path": "src/game/shared/i18nKoMonsters.js",
+      "bytes": 146909,
+      "sha256": "7c410572bb78d790d8c04e09e2bdcd063d90fc25611623759246a7ea6642941c"
+    },
+    {
+      "path": "src/game/shared/i18nKoMonsters.v2.js",
+      "bytes": 147985,
+      "sha256": "182865cecfba49d9070bf0b19284565bb7b25919eea7e95f0c3aaafbb7ca4e59"
+    },
+    {
+      "path": "src/game/shared/i18nKoQuests.js",
+      "bytes": 255737,
+      "sha256": "5691182d01d043a51a7ec32f501ac371e550b0e8d290be6858f7f390731017bf"
+    },
+    {
+      "path": "src/game/shared/i18nKoQuests.v2.js",
+      "bytes": 255487,
+      "sha256": "77f9fe9462d1216780d7585d52bdad08d065aedc0fb009ff8b817af050515ad9"
+    },
+    {
+      "path": "src/game/shared/i18nKoSystems.js",
+      "bytes": 285221,
+      "sha256": "0491d6ec91156350a89e495f65df32fa366cf5fdc28858abe06d27633b424791"
+    },
+    {
+      "path": "src/game/shared/i18nKoSystems.v2.js",
+      "bytes": 294434,
+      "sha256": "52cb2d0d62f2426f232de187dbda95def6f1e898c8e44f8874357d9436f780fa"
+    },
+    {
+      "path": "src/game/shared/i18nKoWorld.js",
+      "bytes": 143058,
+      "sha256": "f55e9149d9d85740e68e1381a79c9b58afc82d2f9afce9fa7544f9971c8ee85b"
+    },
+    {
+      "path": "src/game/shared/i18nKoWorld.v2.js",
+      "bytes": 144150,
+      "sha256": "2a4d282487cdddedc69ce22c2fc4775c51d584062bf6a787a601348a93da5522"
+    },
+    {
+      "path": "src/game/shared/i18nThCultivation.js",
+      "bytes": 17995,
+      "sha256": "8572bec4b49054169e1d826a9a01f22d2ba4eb46ab18d3319008a458d12f36bb"
+    },
+    {
+      "path": "src/game/shared/i18nThItems.js",
+      "bytes": 1656590,
+      "sha256": "18be8102133ea6b2d482529c8fe6374cdd8da8fad29c2f68885dafe2e6081842"
+    },
+    {
+      "path": "src/game/shared/i18nThItems.v2.js",
+      "bytes": 1687162,
+      "sha256": "67756d332556fc9face170c0a895e5c73db4e3244509363da9e765ad882cb0fd"
+    },
+    {
+      "path": "src/game/shared/i18nThMonsters.js",
+      "bytes": 237685,
+      "sha256": "87f71787c45f92747b248743697e23292ab60ba9c9fe238bda0fae3ca8f60c96"
+    },
+    {
+      "path": "src/game/shared/i18nThMonsters.v2.js",
+      "bytes": 239069,
+      "sha256": "31cfde9f17cffaec67d62cbf91be695fd048a461f4c2197ad6dea9e6ce0d5027"
+    },
+    {
+      "path": "src/game/shared/i18nThQuests.js",
+      "bytes": 459892,
+      "sha256": "8ac9c7fa49748b2d2d49a90ab8cbd566891c186539e18859f528b35746d0fe99"
+    },
+    {
+      "path": "src/game/shared/i18nThQuests.v2.js",
+      "bytes": 459394,
+      "sha256": "79254830244f399a1d185b3d1ce0808f124712b2a93fe379ea3b9479a36b72bf"
+    },
+    {
+      "path": "src/game/shared/i18nThSystems.js",
+      "bytes": 523328,
+      "sha256": "18f5aecd2a5ef24b8155290eb78dd6714f4b555af792833367ab61988b74e65c"
+    },
+    {
+      "path": "src/game/shared/i18nThSystems.v2.js",
+      "bytes": 539065,
+      "sha256": "f822c5ef22a2f89ed86c6e2c640a797a4f6fd1e73c056caa7c3677d61ea85074"
+    },
+    {
+      "path": "src/game/shared/i18nThWorld.js",
+      "bytes": 263059,
+      "sha256": "eef60ed07fd618e59454b3c98c9e1de3f14cfc2a2439a582ac0c810b8baf4541"
+    },
+    {
+      "path": "src/game/shared/i18nThWorld.v2.js",
+      "bytes": 264802,
+      "sha256": "0954f7112dd2476ced9460d2c4410b2c97955e94ae517f5a0587bb377886e1ad"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansCultivation.js",
+      "bytes": 9790,
+      "sha256": "31a720e75181ad157a7855fe7a1bae1e50331ce93693f518c2205b2373785bb0"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansItems.js",
+      "bytes": 748896,
+      "sha256": "3a005e467345b75cca09b4cdbb1f4af623ddabd8d0818d56fc7592b3c5ae3059"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansItems.v2.js",
+      "bytes": 766153,
+      "sha256": "6be2fb2cba6446fc1bd7dba5301a44574a1546d22406c5989f21f6a7591eb5fe"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansMonsters.js",
+      "bytes": 127698,
+      "sha256": "6c45cdf37eeb17dd121a1802c178159f141424ce758cd7c98d5d5bc490de7400"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansMonsters.v2.js",
+      "bytes": 128636,
+      "sha256": "af7912f33069dcecac0b0e2f6fb406bf1c6d6d1811f757059d82fdeb620157db"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansQuests.js",
+      "bytes": 199503,
+      "sha256": "b129d4ab5fa1e4ff2b948215f777283a01688834604cc961f901f1752e61f6da"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansQuests.v2.js",
+      "bytes": 199330,
+      "sha256": "3c4da6644f31fe363f72550116ab0bb841c60a0a43f18cf3f5882ffad8da4efa"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansSystems.js",
+      "bytes": 238667,
+      "sha256": "a3175f07614ab5823b7dba138562b7baac3f03890cbd7566f7d274b34cae898f"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansSystems.v2.js",
+      "bytes": 246290,
+      "sha256": "564222d179fe6ac44f043220494b098d17a0cd574392ae026ade22bfa880fa0f"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansWorld.js",
+      "bytes": 118518,
+      "sha256": "1ec12ed13605fef5b23b2be466b98a129ed200187ca338d5bc1daf646429b064"
+    },
+    {
+      "path": "src/game/shared/i18nZhHansWorld.v2.js",
+      "bytes": 119484,
+      "sha256": "51e913ef651ae64e1cd810e082f857adca5b7257afff5585c60ebe2529c629ed"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantCultivation.js",
+      "bytes": 9813,
+      "sha256": "95a74be659462e83174f22386498de0d006e91bb96cee321bc37254bb6ec136d"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantItems.js",
+      "bytes": 750492,
+      "sha256": "6faf18498df9715348e8a23c34a46100276528c28171e3d49751ac6d3f3ac424"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantItems.v2.js",
+      "bytes": 767751,
+      "sha256": "1479b96391b964567e3b2dbf037dfcfa22262681fd192a556d333688b683af5e"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantMonsters.js",
+      "bytes": 128537,
+      "sha256": "cc84542efcee08238762408e2efb36ed9961275fcce7ee79b757171ec01a4140"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantMonsters.v2.js",
+      "bytes": 129475,
+      "sha256": "f4337f0f60e53cfef6bf4047b7b4b1434ccbda57e514cf700af9f9a36b7e53c8"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantQuests.js",
+      "bytes": 201722,
+      "sha256": "58f3f8a6392a153850877c7076158a721e26928a1f1586092ed76a9ebffd2160"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantQuests.v2.js",
+      "bytes": 201554,
+      "sha256": "7e65cb5db7529822f9848f2c8f12d9ad215d209f094caffbedf9c1bd583f8bda"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantSystems.js",
+      "bytes": 240346,
+      "sha256": "adfd6613cdd3b2de4e16f4822a42cab527ea3daef8ab88fc05cee5db6f53b638"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantSystems.v2.js",
+      "bytes": 247976,
+      "sha256": "5c7fdb02fd4410d1c9b64a9a6a9279342a16f6111f26eb67e866d361f4affd89"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantWorld.js",
+      "bytes": 119384,
+      "sha256": "4666745ccbe61ad661b3fa3ccfbb8944413ff419456316145543d3b920d24a41"
+    },
+    {
+      "path": "src/game/shared/i18nZhHantWorld.v2.js",
+      "bytes": 118424,
+      "sha256": "b0bf7c1f7d86f4ab0156b863bb6d454f5f332659217003167ee4fe42f03b163c"
+    },
+    {
+      "path": "src/game/shared/inspectEntry.js",
+      "bytes": 250,
+      "sha256": "57e9aa019813385493de1c54b68fc90aff783edebe0639cf50467efbee388b05"
+    },
+    {
+      "path": "src/game/shared/lines.js",
+      "bytes": 197,
+      "sha256": "f932c341f4b3c14dc2a5f946e1f5164b4b19a3ac32e092e84b9ddd6ae4076205"
+    },
+    {
+      "path": "src/game/shared/lines.v2.js",
+      "bytes": 186,
+      "sha256": "a3d54227a0577ea190031396a99460c7dcb667f20746c0a4de1d6376f9228e92"
+    },
+    {
+      "path": "src/game/shared/liveHero.js",
+      "bytes": 117,
+      "sha256": "5ba60f2bfaabcca8407a13dc3b7cfc834ff2c614f54d8e3355a33eff2d36f456"
+    },
+    {
+      "path": "src/game/shared/liveHero.v2.js",
+      "bytes": 117,
+      "sha256": "8e3ddc89896f8abc52032d5434b79d5f7a8b0e8bcc87f64673b7ed4d60530fdb"
+    },
+    {
+      "path": "src/game/shared/liveHero.v3.js",
+      "bytes": 315349,
+      "sha256": "fbbd7b87587433bcc6fdc1d84201812bd46d4778a8fb6593bf8358dcbef256ff"
+    },
+    {
+      "path": "src/game/shared/liveops.js",
+      "bytes": 23270,
+      "sha256": "9ad17fdb3bd37931bc2087a33317c22fdbe7ca139279432e9578a7430c1fcefe"
+    },
+    {
+      "path": "src/game/shared/liveops.kd.js",
+      "bytes": 23345,
+      "sha256": "158c2e03cbff554f227d9c014c7c4b7282890e93df4e780d8752955fc55eb491"
+    },
+    {
+      "path": "src/game/shared/liveops.v2.js",
+      "bytes": 23063,
+      "sha256": "b337da33e1556e7907aeffe3a9ec41560c6bc94ef5df3fc0b3f1d2c6577a5fb4"
+    },
+    {
+      "path": "src/game/shared/locked.js",
+      "bytes": 5311,
+      "sha256": "090786fd844f29b1bd9e3871cba6a514c467962cf18bfc81c7fe79f7cd84668a"
+    },
+    {
+      "path": "src/game/shared/loginCast.js",
+      "bytes": 1254,
+      "sha256": "27703676294c79471517f9fb4a24f6bddeac3e17843a82599786fb6d945c1c83"
+    },
+    {
+      "path": "src/game/shared/loginCast.v2.js",
+      "bytes": 1254,
+      "sha256": "51f87561e5d4109dabd2bd85386baa3716fa5e9f93b90975d3c6fc249d6143b1"
+    },
+    {
+      "path": "src/game/shared/loginView.js",
+      "bytes": 8858,
+      "sha256": "84265c7d4bf2248082f4e1e7408d2b96dfc3354d550f304faeabdd6ecbf30518"
+    },
+    {
+      "path": "src/game/shared/mauPick.js",
+      "bytes": 1740,
+      "sha256": "bce8b6571208f083674648fec5f6cb11500a50a176ea6094edca85be6f59815c"
+    },
+    {
+      "path": "src/game/shared/nameBreak.js",
+      "bytes": 120,
+      "sha256": "1d91d610eca2b93db7ce74b1d712524360757dbd2a10d6576d3a933d465365a0"
+    },
+    {
+      "path": "src/game/shared/nativeUpdate.js",
+      "bytes": 4682,
+      "sha256": "2d51b36b9786c77ee82c5340e537f2d9880284843d8deaa0359a515c8dbf183c"
+    },
+    {
+      "path": "src/game/shared/net.js",
+      "bytes": 205,
+      "sha256": "09aa20f492dad0ffe5b094d92efc9ac0b30cf1f47ce0b7be1d5773710bb78330"
+    },
+    {
+      "path": "src/game/shared/notices.js",
+      "bytes": 7649,
+      "sha256": "becb80292fe9698395ac3c61344be6cf27d3c128c3e5cb7bf4e3c21745941675"
+    },
+    {
+      "path": "src/game/shared/npc.js",
+      "bytes": 14290,
+      "sha256": "256fff815555cea53e92505f7f391a5b762d1213bc746f038191af008a91ae5c"
+    },
+    {
+      "path": "src/game/shared/panel.js",
+      "bytes": 38906,
+      "sha256": "205b7327d5cfab6e1d62957b1e9e6767ee57ad0c8d84998826fc00f64d2e86e4"
+    },
+    {
+      "path": "src/game/shared/parts.js",
+      "bytes": 2256,
+      "sha256": "65e8622d687458c2369b305b5fefecf5bdc87491a49aab42fe37f910e1d4f7cd"
+    },
+    {
+      "path": "src/game/shared/parts.v2.js",
+      "bytes": 8139,
+      "sha256": "4f4c4851401de08898566302af279c0d5a8827e055c802a2665ab378da9e3102"
+    },
+    {
+      "path": "src/game/shared/parts.v3.js",
+      "bytes": 15147,
+      "sha256": "a8a99ad6e8c5ba2690112e4dea19097ee70a61fd01cb0d1e764377766a5b486c"
+    },
+    {
+      "path": "src/game/shared/parts.v4.js",
+      "bytes": 11025,
+      "sha256": "bb5cfa058ce4edbd1caf65236c375d60dcad4b6014444ee5952e1ff9ed2fee04"
+    },
+    {
+      "path": "src/game/shared/parts.v5.js",
+      "bytes": 17103,
+      "sha256": "e81e631379ae518f34701f96ad1a6119b62d5dde0232d34fa850b48d92952b07"
+    },
+    {
+      "path": "src/game/shared/perfLab.js",
+      "bytes": 7030,
+      "sha256": "4d35dd36d1abc7b0a26e5b45022f376dda97fb53fcbd5662b2581087538a23e1"
+    },
+    {
+      "path": "src/game/shared/plate.js",
+      "bytes": 2108,
+      "sha256": "cb8766e5db50b242d1437a7a886a3b38a4cbf4d3a4cb46375922b6e535223ba6"
+    },
+    {
+      "path": "src/game/shared/plate.v2.js",
+      "bytes": 1015,
+      "sha256": "e285435290a74916ea3cb10c9e3fb461f6a4e79f3c414dd945bf290f4e448ce5"
+    },
+    {
+      "path": "src/game/shared/prizes.js",
+      "bytes": 4885,
+      "sha256": "28256b2c5d4ffbd8647f45985d8b4fb1c7056234c441403cd02f0550685afd4c"
+    },
+    {
+      "path": "src/game/shared/puppets.js",
+      "bytes": 669,
+      "sha256": "c815c7af6b531b018cb81c3dc83a8ee7cc956433f415d798f2e673a8ff8c09d7"
+    },
+    {
+      "path": "src/game/shared/rankEntry.js",
+      "bytes": 244,
+      "sha256": "5722978be8cc28711314efb69f0ca3772a4e99ec57bbc3240110bf18dd57f0e0"
+    },
+    {
+      "path": "src/game/shared/recall.js",
+      "bytes": 3909,
+      "sha256": "2e7ba27102e2ce71a545cad58ec053c7c1c5a6bc47757ea1bd4fd1c8ff248cbd"
+    },
+    {
+      "path": "src/game/shared/ribbon.js",
+      "bytes": 2119,
+      "sha256": "8c96b225a99d17ea48928993ecaff763bb19a603dc91a02db921f4f6fd6653c7"
+    },
+    {
+      "path": "src/game/shared/screenArt.js",
+      "bytes": 1804,
+      "sha256": "10a6a68e3b0365719387d15f7cbf100cad6e88ac7ee7f3193c4417ac1d34a6f4"
+    },
+    {
+      "path": "src/game/shared/shopAsk.js",
+      "bytes": 112,
+      "sha256": "4ef8a53cc53afebb1d1bb4a331dd905ff0d9259052145a66c327f932206464a8"
+    },
+    {
+      "path": "src/game/shared/shopAsk.kd.js",
+      "bytes": 116,
+      "sha256": "c1b08513449d79a5579f3e5067d8d46c61c1e53675820718e9b54cbbb72f28e8"
+    },
+    {
+      "path": "src/game/shared/shopAsk.kd2.js",
+      "bytes": 2155,
+      "sha256": "443017dcd1b9408f8db9efa0d46e5e67eec0d45db902d99f75ca7d885185f1ba"
+    },
+    {
+      "path": "src/game/shared/shopAsk.v2.js",
+      "bytes": 118,
+      "sha256": "849bf656d4ad681292dcf8f91506e326e320769c86459da768b95581928d574f"
+    },
+    {
+      "path": "src/game/shared/shopAsk.v3.js",
+      "bytes": 2127,
+      "sha256": "cb844aa831eb6c8ee1e5da8e597d691f9b1c14d71e577e15c7757b82c77dac7d"
+    },
+    {
+      "path": "src/game/shared/stage.js",
+      "bytes": 8343,
+      "sha256": "2f05f2761e57028dec9c1dc0250bb18bb88f0a4635a92358f388a0e9a5afb552"
+    },
+    {
+      "path": "src/game/shared/stage.v2.js",
+      "bytes": 3494,
+      "sha256": "d92d36cd552846534cad13b6309716dd8aa4106f21b69fbcf540ae1d572c1a8a"
+    },
+    {
+      "path": "src/game/shared/stage.v3.js",
+      "bytes": 4095,
+      "sha256": "c38c9436dc06f876d53fdba5c2ec750d55a9f1344e58aefa3a5aa769feb61cb9"
+    },
+    {
+      "path": "src/game/shared/stage.v4.js",
+      "bytes": 2046,
+      "sha256": "c4ee76f9a06df845e6da3f9b6cdfa3125f68f74e0d4c9997f4a892adf08a304d"
+    },
+    {
+      "path": "src/game/shared/state.js",
+      "bytes": 3886,
+      "sha256": "5b82a591d39f26b3fcde966dd873ee080d859330fc6e0c42a917c2620b9ccf60"
+    },
+    {
+      "path": "src/game/shared/statsHud.js",
+      "bytes": 4319,
+      "sha256": "a99a4ff248d1c1729523057ed0af828e395f9a8f41cc0779496b8d1e551d4488"
+    },
+    {
+      "path": "src/game/shared/strip.js",
+      "bytes": 2400,
+      "sha256": "cde54440ad867997410300e843969fe35abe520f11acfd83b6158da7fb476b61"
+    },
+    {
+      "path": "src/game/shared/tabs.js",
+      "bytes": 26648,
+      "sha256": "dd0bb933d909704f0280d6f6f20b3fb260f3b7894802fbee1649fcc0c4a0f07a"
+    },
+    {
+      "path": "src/game/shared/tabs.v2.js",
+      "bytes": 69098,
+      "sha256": "bbb34f03843c459e72680398cb7f8552228f6c8cb4f28426d3e7b8eac412489d"
+    },
+    {
+      "path": "src/game/shared/tex.js",
+      "bytes": 3625,
+      "sha256": "6d428530d90fe745621af5782f9f826d36d4e32fcd1ed484cc2b83c2995b8cfa"
+    },
+    {
+      "path": "src/game/shared/thumbWorker.js",
+      "bytes": 1602,
+      "sha256": "0f1481a8d79d9ca866e305bd3172f26f58ac084daf607be4b7fa8467fbc56335"
+    },
+    {
+      "path": "src/game/shared/titlePlate.js",
+      "bytes": 2026,
+      "sha256": "aa99e7f847073032d83265fbf14e3b5952782322ffa5f12970a9c0afd0d5c553"
+    },
+    {
+      "path": "src/game/shared/upA.js",
+      "bytes": 18468,
+      "sha256": "97eed5137c08dc5465831edb88dea4f1fe020551d0283e619336e2c9415ef5d3"
+    },
+    {
+      "path": "src/game/shared/validate.js",
+      "bytes": 19749,
+      "sha256": "b3eff2fe53759ffd2ff92e8424ac2adf5429469dc339684a8e2fdfd6dab2a2f9"
+    },
+    {
+      "path": "src/game/shared/virtualGameIcons.js",
+      "bytes": 224865,
+      "sha256": "ec1c27e032f9439a35415e7dbb3ed6ce0204f6fbf5b803dd9fcdfdc07b7935b5"
+    },
+    {
+      "path": "src/game/shared/virtualGameIcons.kd.js",
+      "bytes": 152,
+      "sha256": "e9f7e6645dd9465383e672af31bb647920cd5c0a9d88612487851dfc92514a16"
+    },
+    {
+      "path": "src/game/shared/virtualGameIcons.v2.js",
+      "bytes": 224868,
+      "sha256": "44390a1f48946babf635afddcf7d451f1df8a03134781317a2edb7cacfb4d2f5"
+    },
+    {
+      "path": "src/game/shared/ware.js",
+      "bytes": 13392,
+      "sha256": "f67a5c05977c181ba8ed1250e3eaba9975e343ba020b37a814451be19965d0cd"
+    },
+    {
+      "path": "src/game/shared/web.js",
+      "bytes": 890,
+      "sha256": "862ab80d682eae2e95f4b05c289190f1c7f140b22220d86d4c930046c3b41bd6"
+    },
+    {
+      "path": "src/game/shared/web.kd.js",
+      "bytes": 896,
+      "sha256": "2fc0609b09fc6aa4f82d175c89d89ef3b5157b58f4e1d6cce4f65259c6a45e6c"
+    },
+    {
+      "path": "src/game/shared/web.kd2.js",
+      "bytes": 5168,
+      "sha256": "6b9b22ff228e231003a58d2345b5580d4ee6755e873bd4b73dc07c79c6d41eab"
+    },
+    {
+      "path": "src/game/shared/web.v2.js",
+      "bytes": 1107,
+      "sha256": "534a6e8b910e9fc40a1c6f6687ad5c15b798181249a938abbd358b156e6a69a6"
+    },
+    {
+      "path": "src/game/ui/actCard.js",
+      "bytes": 2850,
+      "sha256": "5f971cb278b44c7cf1d6bb488793c91f36bd346a2ba5afde08d953d8fb843cc9"
+    },
+    {
+      "path": "src/game/ui/actionGuide.js",
+      "bytes": 3118,
+      "sha256": "81ab510d0f2575e5d83548c83f4990f344bcc7b603e6e090737b566bf9028e20"
+    },
+    {
+      "path": "src/game/ui/actionGuide.kd.js",
+      "bytes": 3098,
+      "sha256": "344d208a1e837441f6f9488894a2d1329f7f77d52d59dd8cfd7d542372e9c15e"
+    },
+    {
+      "path": "src/game/ui/asks.js",
+      "bytes": 14976,
+      "sha256": "f2fbbbb7ef34095a73853fb223f4a3a1d6796cf73e1db1d4cdc68cbbf11be29c"
+    },
+    {
+      "path": "src/game/ui/asks.kd.js",
+      "bytes": 15200,
+      "sha256": "cdaf7d143b84bd89e4824aa05c3361f6faf76cfde710b4077f62973768a9e890"
+    },
+    {
+      "path": "src/game/ui/backdrop.js",
+      "bytes": 10701,
+      "sha256": "891fed3d08842bd51d3bf6d9bb2b64ce84905bdb57e687e0fe9d1d9604f2de47"
+    },
+    {
+      "path": "src/game/ui/bag.js",
+      "bytes": 8416,
+      "sha256": "9f07cf389c8478cd1787396c950de95bd88c998ba5d85d5c0eeba7cd551fa1dd"
+    },
+    {
+      "path": "src/game/ui/bag.kd.js",
+      "bytes": 8395,
+      "sha256": "8532c0fdbae176f12a4c63fa841ebc58f36f0fde721c5733e8218a40aa417ec7"
+    },
+    {
+      "path": "src/game/ui/bar.js",
+      "bytes": 3014,
+      "sha256": "ab37bf0c30e5a81742a9eec567a00098394450b6812d88edcc42a6d7c676dbf5"
+    },
+    {
+      "path": "src/game/ui/bar.kd.js",
+      "bytes": 3007,
+      "sha256": "b8121d4607548e7794949f2fd08739f60da0e124499090e64b31bffad971e2b4"
+    },
+    {
+      "path": "src/game/ui/beckon.js",
+      "bytes": 1631,
+      "sha256": "21b61b32b0ba3832150a27cfdeaf90ef7bd002465f224b2011d9f1563726f41c"
+    },
+    {
+      "path": "src/game/ui/beckon.kd.js",
+      "bytes": 1623,
+      "sha256": "273e46d26f0d7cf68f398e8694a27f112ce2b8ef0d14cd005fdb94c99081f63a"
+    },
+    {
+      "path": "src/game/ui/builders.js",
+      "bytes": 4827,
+      "sha256": "77a5626aeec9a9b3f7676049703668c7e1dfdccf9b6c25b15552cc1fc47829f6"
+    },
+    {
+      "path": "src/game/ui/builders.kd.js",
+      "bytes": 4839,
+      "sha256": "2b62cfe41fb8239c6d1cc2e3dc235c9013528cf236ea1d1bb31e28c179ef6136"
+    },
+    {
+      "path": "src/game/ui/builders.v2.js",
+      "bytes": 4842,
+      "sha256": "b5d5e0589def3fcd2124eb6691ba235e8cba1270670468718319c3fda983495e"
+    },
+    {
+      "path": "src/game/ui/builders.v3.js",
+      "bytes": 4839,
+      "sha256": "22a229741e5889d697a01ed966b30eec08a9341c91a0e500f46cf3173d798e3d"
+    },
+    {
+      "path": "src/game/ui/button.js",
+      "bytes": 1640,
+      "sha256": "23c56da386010f45d78f65b9d84ce1063778d65b340959e03ebaf040d31f1de4"
+    },
+    {
+      "path": "src/game/ui/canvasBaseWindowFrame.js",
+      "bytes": 193958,
+      "sha256": "3a5b62db1d37ed1c0846269dd4fe07280a07dfa629c6cb2841f393b6d7ff82e1"
+    },
+    {
+      "path": "src/game/ui/canvasButtonsAndInputs.js",
+      "bytes": 81029,
+      "sha256": "ca8a316185393c96c90ba474545fc2aa56fa3ee0d79fe5577519c9be74a835c8"
+    },
+    {
+      "path": "src/game/ui/canvasFlexLayoutNode.js",
+      "bytes": 57692,
+      "sha256": "d3fa85dc9392d03ad6162a63f2a922a8a48497e72318dec3f54d00dd1d0dd88e"
+    },
+    {
+      "path": "src/game/ui/card.js",
+      "bytes": 4528,
+      "sha256": "06cc2343ef72b88808e37a0f8e2fe301e2be06ac379d9f8dc46a3d367b0701aa"
+    },
+    {
+      "path": "src/game/ui/chipPick.js",
+      "bytes": 946,
+      "sha256": "7c2440fb5740414eb4a4dbcb6d9e49ca301bccf6db495634524dd33f4dab5a5f"
+    },
+    {
+      "path": "src/game/ui/chipPick.kd.js",
+      "bytes": 921,
+      "sha256": "5c1dde4fae9da6ae0a5424a0120d80b58eaa7fb0f995e9e44da3b4612e557261"
+    },
+    {
+      "path": "src/game/ui/claim.js",
+      "bytes": 1330,
+      "sha256": "6cd946d425005379122ee58af0af0ed0213fa2b7652585f5d37d9c0cbe5f6445"
+    },
+    {
+      "path": "src/game/ui/claim.kd.js",
+      "bytes": 1336,
+      "sha256": "7f5f9db0e2718029a26a453a4c592db5153056b4cf1c2c59e3b8517fd1bffb75"
+    },
+    {
+      "path": "src/game/ui/claims.js",
+      "bytes": 7250,
+      "sha256": "0a1f5b68f5f6504e2f2dfea16fa8a78fce1b6e1e065560dca97b77756468ed10"
+    },
+    {
+      "path": "src/game/ui/controls.js",
+      "bytes": 80196,
+      "sha256": "15aec54bfefcb5ca01c571891e592b6ef7957d09c32089b9699093b0357f937b"
+    },
+    {
+      "path": "src/game/ui/controls.kd.js",
+      "bytes": 85535,
+      "sha256": "ba94c4306d055db9f588f04fcfe8313bd16cc008409e379bf400feb8b763eeb1"
+    },
+    {
+      "path": "src/game/ui/copy.js",
+      "bytes": 6061,
+      "sha256": "6c8d8378755becdb0e0c3b8a2b304b189a30125a01a95db96b95563881d1906f"
+    },
+    {
+      "path": "src/game/ui/copy.kd.js",
+      "bytes": 5971,
+      "sha256": "2c9ead8a88ffd9d013ff29e86fd5a95110ea6f6e3aeb9524e066d791fe642231"
+    },
+    {
+      "path": "src/game/ui/copy.v2.js",
+      "bytes": 5810,
+      "sha256": "88fd072eed7bbc81cad46fa7e52831a00acb7ed908a5d13849d48edb0a181af6"
+    },
+    {
+      "path": "src/game/ui/copy.v3.js",
+      "bytes": 5430,
+      "sha256": "8d746035b2893bd2bd681ce8db039d473f13be5d89bd150a13dc41473ba52155"
+    },
+    {
+      "path": "src/game/ui/factionMark.js",
+      "bytes": 1589,
+      "sha256": "95a8d1e985002542cb67d20477a719a622014f8d2f43f273ff2bd5bcbe471613"
+    },
+    {
+      "path": "src/game/ui/factionMark.kd.js",
+      "bytes": 1582,
+      "sha256": "5a27443f433aefeec9edce2aef58f11f0b6027143bd5e0798241f829e357da09"
+    },
+    {
+      "path": "src/game/ui/flag.js",
+      "bytes": 1128,
+      "sha256": "cf415a5cf6c72fe53df08efcdd277f9902450e1007484211bb87c80c6c74873e"
+    },
+    {
+      "path": "src/game/ui/font.js",
+      "bytes": 1021,
+      "sha256": "f9fe57a63c1ad7bf842fd3b4ce7eb6e8c15cb7928ffe26632bbdaf26b89d845e"
+    },
+    {
+      "path": "src/game/ui/font.kd.js",
+      "bytes": 1024,
+      "sha256": "8e4c4faf01ad733bf881cb226771ecf5757d1f2ae1087e9ac0d10580ef88231b"
+    },
+    {
+      "path": "src/game/ui/fonts.js",
+      "bytes": 758,
+      "sha256": "abe7de063a1e6af96ef93af9c59e2a3a0cb9889f84e66a2531adc2cad8fede18"
+    },
+    {
+      "path": "src/game/ui/fonts.kd.js",
+      "bytes": 805,
+      "sha256": "92cb516fe441a4d6b4e65fcc426ed5ff48d7eba174feb6b4882b95540d798da1"
+    },
+    {
+      "path": "src/game/ui/grow.js",
+      "bytes": 6795,
+      "sha256": "1d1fa44849db8410098d8d4aa7b5af71bf72bea34a2b1dd90462704eabfe9869"
+    },
+    {
+      "path": "src/game/ui/haloStage.js",
+      "bytes": 5344,
+      "sha256": "cfcf3c1a6951eb3f312750c9916af9c9365e9f25301f9181cccf728abc8ceafa"
+    },
+    {
+      "path": "src/game/ui/haloStage.kd.js",
+      "bytes": 5314,
+      "sha256": "6fad0ea98085b86e838356b04fd3f1b1f9e406600574c55e3c3f662004754337"
+    },
+    {
+      "path": "src/game/ui/itemAndSkillTooltipBuilder.js",
+      "bytes": 11529,
+      "sha256": "9bab071fdf6ac4840cadc21eab841e49b92189b2281bc1f999f593ce69063e54"
+    },
+    {
+      "path": "src/game/ui/layout.js",
+      "bytes": 10720,
+      "sha256": "925c8e65c965f09508d42cf87d50e33c581617ecc02a20bbe298763fa49c87fe"
+    },
+    {
+      "path": "src/game/ui/layout.kd.js",
+      "bytes": 10691,
+      "sha256": "2698aa20928da0a514c8f4bab3908875c6f9e45315247e075b7c214cda1d71d7"
+    },
+    {
+      "path": "src/game/ui/layout.v2.js",
+      "bytes": 10629,
+      "sha256": "cdd1eac414aaa5ce071417c2c268395cee857fb380759c4af220cdbae346ebf8"
+    },
+    {
+      "path": "src/game/ui/lines.js",
+      "bytes": 1526,
+      "sha256": "cd78c38500a7cf33f3f6e4ab629302ae067ee32c465e0e6d201c48dee37f90db"
+    },
+    {
+      "path": "src/game/ui/lines.kd.js",
+      "bytes": 3168,
+      "sha256": "cf971b0fc6c7e52f6fd6de115240b5e919570faefe0307bddb605de11cf7e2cd"
+    },
+    {
+      "path": "src/game/ui/lines.v2.js",
+      "bytes": 1532,
+      "sha256": "b939f174d70e11a8271c5b5a86d05148112f4cf3abca4f577062263b9a41c5fa"
+    },
+    {
+      "path": "src/game/ui/lines.v3.js",
+      "bytes": 1532,
+      "sha256": "fc3c5a3eed68e937ad5de8ea3c8a13e9d66c45ef408117c6a4a47cdf34790877"
+    },
+    {
+      "path": "src/game/ui/lines.v4.js",
+      "bytes": 1532,
+      "sha256": "636154b15b948f9219b2398bdb56bb04d149d2d9487c4f56a172c766e0d8f50c"
+    },
+    {
+      "path": "src/game/ui/mauPick.js",
+      "bytes": 2169,
+      "sha256": "1709ecc1c1124cf5052465d3a29031a07c3059b0d1de4333e2ab0eb50dfcb88c"
+    },
+    {
+      "path": "src/game/ui/mauPick.kd.js",
+      "bytes": 2148,
+      "sha256": "58e0d3eab199a78b3bafc869f97d4d60bba2eccefafb4ebef6452f5eb6bcd2d3"
+    },
+    {
+      "path": "src/game/ui/modal.js",
+      "bytes": 4356,
+      "sha256": "2b6c4ba00524d88f7a782791f341b0a506cd9707828c93ffb50ca08d79503bce"
+    },
+    {
+      "path": "src/game/ui/modal.v2.js",
+      "bytes": 4382,
+      "sha256": "8cb70c8742960ae8d1f170b9425124ca6508b78191a47b12545764acfee2fb2a"
+    },
+    {
+      "path": "src/game/ui/modernWindowHost.js",
+      "bytes": 1195,
+      "sha256": "e2f9ec8bb24887f345306ee436268a2e556406919aff1c76be7f61118838c956"
+    },
+    {
+      "path": "src/game/ui/nameBreak.js",
+      "bytes": 427,
+      "sha256": "bcdbcab3d7ed0893a434768f02f6bceb322be782734d9699292bb6cfc0a816ee"
+    },
+    {
+      "path": "src/game/ui/node.js",
+      "bytes": 47707,
+      "sha256": "17b0b8c8fb6a302c52bc4cd045bb3ae4ef95dad1bd2bd31de9f907f6247a0d01"
+    },
+    {
+      "path": "src/game/ui/node.kd.js",
+      "bytes": 56718,
+      "sha256": "f59a99c1791e9ed38d27572729812061e517d33394b9c72a99678071df2c54ca"
+    },
+    {
+      "path": "src/game/ui/parts.js",
+      "bytes": 11854,
+      "sha256": "8a3e4bba0a5b61f463ba26db265bab70ebf830a5fc2530c4a2d52f2171a0ed43"
+    },
+    {
+      "path": "src/game/ui/parts.kd.js",
+      "bytes": 12312,
+      "sha256": "51e85627947094c1d5581377826fa8885209fa15e4555a9c59769238065b957f"
+    },
+    {
+      "path": "src/game/ui/parts.kd2.js",
+      "bytes": 11894,
+      "sha256": "8cbdbf472b2bfbcbb5570b8178e4598706249af2dd9b105f3136f5018b73d3a3"
+    },
+    {
+      "path": "src/game/ui/parts.v2.js",
+      "bytes": 11866,
+      "sha256": "020907cb248d2e52fb8f9f0af5a567ed6002cb85fd3cebec556ffd5fffc1f245"
+    },
+    {
+      "path": "src/game/ui/parts.v3.js",
+      "bytes": 12225,
+      "sha256": "2f6a40704a18a624567c755dd7e9699ec3aa23f69bd8ec749a1060ccbd382017"
+    },
+    {
+      "path": "src/game/ui/parts.v4.js",
+      "bytes": 784,
+      "sha256": "a230b3dc98121a0e9d4a78fa0c555ce4b9eaadc58a169cba57c2e9cc4e5f88ba"
+    },
+    {
+      "path": "src/game/ui/pct.js",
+      "bytes": 648,
+      "sha256": "dec56ccf392f28fc802bc13a785d3670bdad3f07c58de21da43a558d0024d717"
+    },
+    {
+      "path": "src/game/ui/pct.kd.js",
+      "bytes": 641,
+      "sha256": "fd4ec9a9a2746d66cee9a82b2ce826cd5a93ccde943a322785564274b2ed0591"
+    },
+    {
+      "path": "src/game/ui/pct.v2.js",
+      "bytes": 638,
+      "sha256": "f21f451a5ac4ae4b1df4e4853073c2d360b645a06d722fd6476595ee08e413f7"
+    },
+    {
+      "path": "src/game/ui/plate.js",
+      "bytes": 1216,
+      "sha256": "bdf97d9a867c2cf0aa176d2cb0b8a682b41ebc4a82b89a31f0209963dfa1dd16"
+    },
+    {
+      "path": "src/game/ui/plate.kd.js",
+      "bytes": 1199,
+      "sha256": "fdbf1d8189e5d568d5ca7a98611536123176e6ca95fa8684b45599a8a25acb0c"
+    },
+    {
+      "path": "src/game/ui/plate.kd2.js",
+      "bytes": 2989,
+      "sha256": "bcbe859320c4afbdc830925bbf5e5eb6c0c3e8bb33dc85d72f5749b6c0ac6c0e"
+    },
+    {
+      "path": "src/game/ui/plate.v2.js",
+      "bytes": 2988,
+      "sha256": "3df28e0b648b06bdaafb265a38e146a9331c23b5bce584ebbc3c8371bf8518a4"
+    },
+    {
+      "path": "src/game/ui/pop.js",
+      "bytes": 56602,
+      "sha256": "938712ffede9fba0992ae240dcd85e0e14c9f918f33dedb458718abe4c050174"
+    },
+    {
+      "path": "src/game/ui/pop.kd.js",
+      "bytes": 55745,
+      "sha256": "cb7d7a66515bfe2b4b7a6d2ec00cd077138cbde344d800cef7a980408ce327de"
+    },
+    {
+      "path": "src/game/ui/pop.v2.js",
+      "bytes": 56465,
+      "sha256": "dcc4342201472d21fc13cec85469fc763d57821173a72e22dfe3a3ac24068484"
+    },
+    {
+      "path": "src/game/ui/portrait.js",
+      "bytes": 101742,
+      "sha256": "f43d15a58062701994f506bff46b943717f3f446f0dc3616ee33280db27174e6"
+    },
+    {
+      "path": "src/game/ui/portrait.kd.js",
+      "bytes": 101832,
+      "sha256": "f094f6ebda481ff900b392a767f220158fa853f69b2085d6971d6a9df6e65616"
+    },
+    {
+      "path": "src/game/ui/portrait.v2.js",
+      "bytes": 101655,
+      "sha256": "437357f1a0c6ad02ce27f2697a31670f455c35f2ef8a63006e23ad9aaafdef09"
+    },
+    {
+      "path": "src/game/ui/prettyText.js",
+      "bytes": 1242,
+      "sha256": "69137a444a7aa29b7b6c6be9b72ce13618ef09277f9344a6dd5b551801816667"
+    },
+    {
+      "path": "src/game/ui/prettyText.kd.js",
+      "bytes": 1238,
+      "sha256": "0a418f202ed02d2953436ecde944a38ff16d9618c314d0772f74197599d66b8d"
+    },
+    {
+      "path": "src/game/ui/refText.js",
+      "bytes": 4085,
+      "sha256": "f466dcc2766b07aac00ea1afff527f8f7e4ea62aa7deed3f218db1015308badc"
+    },
+    {
+      "path": "src/game/ui/refText.kd.js",
+      "bytes": 4360,
+      "sha256": "b7b47a5ef02233ce096b665394f790b1fdcfd5df35a21acee41bfae2fd91de8c"
+    },
+    {
+      "path": "src/game/ui/refText.v2.js",
+      "bytes": 4357,
+      "sha256": "386ccbc74839ce70635310a6ba945a6c781a8f6ab231cd8b34f774531e18ebd5"
+    },
+    {
+      "path": "src/game/ui/scrim.js",
+      "bytes": 2720,
+      "sha256": "85942e2764ed8d7868f9b089e2b6c8b8c1e993381502b12e84358fa048df6c99"
+    },
+    {
+      "path": "src/game/ui/scrim.kd.js",
+      "bytes": 2812,
+      "sha256": "c95769b34e53078d0a33a3bd5afc36fee5f5dd9a3416cae76d9634a297f8bdd9"
+    },
+    {
+      "path": "src/game/ui/scrim.v2.js",
+      "bytes": 2713,
+      "sha256": "ef1b301d809ea19207974c3eaff76bffe1b8cd2906a41a492166b051c7f6183d"
+    },
+    {
+      "path": "src/game/ui/scroll.js",
+      "bytes": 29122,
+      "sha256": "0ac7e6b345421fc87a2855b35568a07aae64986a9b35fb37068ddb53c5802454"
+    },
+    {
+      "path": "src/game/ui/scroll.kd.js",
+      "bytes": 29127,
+      "sha256": "e7cafebb1c92de0d7cd8f5e80ab31ff53b3cca9881826e6d3febc49a22776ae1"
+    },
+    {
+      "path": "src/game/ui/scroll.v2.js",
+      "bytes": 28970,
+      "sha256": "0f933c6caa1c849c953de004146b71be37c3990c24e2c172a43d3f4f508817d7"
+    },
+    {
+      "path": "src/game/ui/social.js",
+      "bytes": 41364,
+      "sha256": "2a9f9f7488627b1d9dc7d0e6f7db7f2f30acbf419156ce43f0e731d70ebf4eb9"
+    },
+    {
+      "path": "src/game/ui/social.kd.js",
+      "bytes": 41334,
+      "sha256": "5aa1c7a41e9e7ad8fda255e7e00dd62451ecbc00ba4acb337e9901a6ee3000db"
+    },
+    {
+      "path": "src/game/ui/strip.js",
+      "bytes": 3152,
+      "sha256": "831f7e6781079ce8be72aed75eaab87e69bd4093246ecfde372e3a429d93ad2e"
+    },
+    {
+      "path": "src/game/ui/theme.js",
+      "bytes": 3288,
+      "sha256": "991faf161f5494ec8cada8a1fa361c139523ddc87ae83eb07e1b0f4561720742"
+    },
+    {
+      "path": "src/game/ui/tipModel.js",
+      "bytes": 6290,
+      "sha256": "00beb5157afda53a2e25766c15340357aa788427262d66d2bbc2f1a62f07a55c"
+    },
+    {
+      "path": "src/game/ui/tipModel.kd.js",
+      "bytes": 11277,
+      "sha256": "026d51a0556d361010d7d93d6d2cb6d74712380f8fca357bbf1dd9ec4fa0805a"
+    },
+    {
+      "path": "src/game/ui/titlePlate.js",
+      "bytes": 2635,
+      "sha256": "c67d2c8ce16a1a5e30b3db5a4382bfd27ecbee4e77d0451a170e2c463ff73f43"
+    },
+    {
+      "path": "src/game/ui/titlePlate.kd.js",
+      "bytes": 2644,
+      "sha256": "3cf2d5b94891cf753acc6d1a2aeae651ee953610f4ef4199c71e402d1e142a8a"
+    },
+    {
+      "path": "src/game/ui/upgradeSparkleAnimation.js",
+      "bytes": 24978,
+      "sha256": "fb84ca0899679a24bfad2b9ff5f2b1798297e13605acbf5625f60724a9e035b3"
+    },
+    {
+      "path": "src/game/ui/window.js",
+      "bytes": 159721,
+      "sha256": "92a915f58eff499dc8899c4c2c22fe8ba49d5d779f5ad14b708da321e0639ef3"
+    },
+    {
+      "path": "src/game/ui/window.kd.js",
+      "bytes": 137563,
+      "sha256": "f3c8f4b83e3933b78778297dd814da38086653d0b23f38822e6597ac8019fbe1"
+    },
+    {
+      "path": "src/game/windows/ActivityWindow.js",
+      "bytes": 65474,
+      "sha256": "9a89146cb4057409b74829f69974dd424766c563dff51fef8f90372abac8e644"
+    },
+    {
+      "path": "src/game/windows/ArenaWindow.js",
+      "bytes": 30438,
+      "sha256": "8bb4ab44a204a1f2c522d7b0167df7d203edac39f0ea557c3ac9e3b819ee547c"
+    },
+    {
+      "path": "src/game/windows/ArtDownload.js",
+      "bytes": 6593,
+      "sha256": "e2de0454b1612faec8e2222928db4d704beabdad5f70191e7c9f180e51f146d2"
+    },
+    {
+      "path": "src/game/windows/Avatar.js",
+      "bytes": 136,
+      "sha256": "4ff746f57ad79e1c04f3b4e8506d44593388c2781f625f32f0989816d2153a0b"
+    },
+    {
+      "path": "src/game/windows/AvatarWindow.js",
+      "bytes": 37414,
+      "sha256": "69f8c56d88f27119906ca39b9f264547996362edeb8c5d7ee1251bd7a780b179"
+    },
+    {
+      "path": "src/game/windows/BattleResultsWindow.js",
+      "bytes": 55048,
+      "sha256": "4f8ef2da7103cad12bee4392d5580a337c417045cf7d4f3232c7655b30fd1efc"
+    },
+    {
+      "path": "src/game/windows/BetterGearPromptWindow.js",
+      "bytes": 9029,
+      "sha256": "204e29567fa3995bdbab20f0328e7d2398729402b440d57129c6ba77c299ef36"
+    },
+    {
+      "path": "src/game/windows/BuffBar.js",
+      "bytes": 7478,
+      "sha256": "4da819956ddedbe8b758dc8a1080f498d120ad28cfceec86204c9d3a095c7ab9"
+    },
+    {
+      "path": "src/game/windows/ChangelogWindow.js",
+      "bytes": 6498,
+      "sha256": "a303f0375cf7d70d5a2ccdb076bfcdcf89172ecce887b489fffabd1b8ccc6a19"
+    },
+    {
+      "path": "src/game/windows/Character.js",
+      "bytes": 46451,
+      "sha256": "f86c8cfcece8bb4d8676bb72e0d05824ed7e7d2ff0bb73be726828959e1a6e9d"
+    },
+    {
+      "path": "src/game/windows/Character.kd.js",
+      "bytes": 168,
+      "sha256": "32548112463d636a4e0d5aa16fa23a5e3d32632ca66e611a013cfb09f893c493"
+    },
+    {
+      "path": "src/game/windows/characterEntry.js",
+      "bytes": 264,
+      "sha256": "96ad7db28e74c0f06bf491bde50bc759fa9301d1a0f93447ae9205a31d573057"
+    },
+    {
+      "path": "src/game/windows/CharacterEquipmentWindow.js",
+      "bytes": 32854,
+      "sha256": "96ddd386ffe60e15cf6588210606d94c3baf1feb4d7302424323f4d1c06b0444"
+    },
+    {
+      "path": "src/game/windows/ChatSheet.js",
+      "bytes": 16017,
+      "sha256": "cffdd59fdd648e8b42bf14507e545a9a18208a8fb133fb24dba11ad8eb3faed6"
+    },
+    {
+      "path": "src/game/windows/CompanionPetWindow.js",
+      "bytes": 161050,
+      "sha256": "b6373aefc90896d70be4120a5a7dbe5d4367aaf28bfeacfd79c41206b9f890ea"
+    },
+    {
+      "path": "src/game/windows/CultivationSystemsWindow.js",
+      "bytes": 483683,
+      "sha256": "4eeef0eeb611e5dc73b648f4ec7916aca0a3fffbdede6bad544828b295e2a176"
+    },
+    {
+      "path": "src/game/windows/DestinyWheelWindow.js",
+      "bytes": 13730,
+      "sha256": "9203ed53f1c960853480c61a776aa0bfa83edf7c6d80f83667f0234cf44f0acc"
+    },
+    {
+      "path": "src/game/windows/Dialogue.js",
+      "bytes": 29192,
+      "sha256": "5c6097a9896183a51502cf806a7e6d0f7f420a3d5e52d37f2a1ee02ebde9e809"
+    },
+    {
+      "path": "src/game/windows/EncyclopediaCodexWindow.js",
+      "bytes": 47302,
+      "sha256": "8615262ebef18c4fb608b4bfc0eb968e0b922521d071f155b0e694f21345c78f"
+    },
+    {
+      "path": "src/game/windows/EventPopup.js",
+      "bytes": 1045,
+      "sha256": "197a1776fef1a602c7ab495afa8b3e915538a4f89c691b07b91f23aaaa2b4cd8"
+    },
+    {
+      "path": "src/game/windows/FirstPay.js",
+      "bytes": 19049,
+      "sha256": "96139802d3287f32aa2421bd1211d852deb0cd6c7b67142cbc694bf1beccac72"
+    },
+    {
+      "path": "src/game/windows/FlyingSwordWindow.js",
+      "bytes": 38697,
+      "sha256": "caaf4eaa5b2469c2f6b27ebf96451cd8c554a30b68effd9223528e687eb4c938"
+    },
+    {
+      "path": "src/game/windows/FortuitousEncounterWindow.js",
+      "bytes": 94797,
+      "sha256": "edc50922ac6027099a50e383b4e45db1257ace1b2564247dd487d0607b3ab2d0"
+    },
+    {
+      "path": "src/game/windows/FriendsAndSocialWindow.js",
+      "bytes": 51421,
+      "sha256": "1098a5b953d0d5eb6670a5a652b5915b93cdbecb32c9dc03662acc5dfd30a508"
+    },
+    {
+      "path": "src/game/windows/GamotaLink.js",
+      "bytes": 2483,
+      "sha256": "59c4d38efa7f7550759743ddef085024526e4a4c91f2646114134e5b6fbccb51"
+    },
+    {
+      "path": "src/game/windows/GamotaNudge.js",
+      "bytes": 2873,
+      "sha256": "da352ecae452031be87c20b99f364823216926e449ea327dc6a3c6f0ad485250"
+    },
+    {
+      "path": "src/game/windows/Guide.js",
+      "bytes": 17419,
+      "sha256": "905279c3be9c3d52d313f740b6b922062a80ffa82dd46c998bc374a5964a6819"
+    },
+    {
+      "path": "src/game/windows/GuildEvents.js",
+      "bytes": 183269,
+      "sha256": "207ee7e97c06c5dbeda572cc45e5c8e474488b13be7f97fb6164fbf6dd36a0a0"
+    },
+    {
+      "path": "src/game/windows/Gv.js",
+      "bytes": 27200,
+      "sha256": "802a34200a3657b777035bfe77e5ff3f59a8dc2286c675306eab2f6e0130ecf5"
+    },
+    {
+      "path": "src/game/windows/HomesteadCaveWindow.js",
+      "bytes": 102355,
+      "sha256": "f8654e7c70c08a1db2a677b3a169aa845a8573ba809532295494bf3e4db215ae"
+    },
+    {
+      "path": "src/game/windows/Hotbar.js",
+      "bytes": 12238,
+      "sha256": "01c2c341ddeeff352bc1ccc4e412d77d7e450e2b9d7cd6daedff97b9bbd51477"
+    },
+    {
+      "path": "src/game/windows/Inspect.js",
+      "bytes": 32397,
+      "sha256": "ba71816b4271d4eabe51a40b607049bfb7c8dab26f935ca8cdfb463886f6e838"
+    },
+    {
+      "path": "src/game/windows/InventoryBagWindow.js",
+      "bytes": 26192,
+      "sha256": "ca0293bb6a2f8376c3d9993daaf43d5f0e0313a52c7806fcaaf84b0ead982d2e"
+    },
+    {
+      "path": "src/game/windows/Invites.js",
+      "bytes": 10569,
+      "sha256": "20af314e75e75618c35dbff11225f3edad2281ea2c9210c78ef2781496e2c893"
+    },
+    {
+      "path": "src/game/windows/Jade.js",
+      "bytes": 52416,
+      "sha256": "ce25fd1f3f76bf6b5eda7cb86372c3f909cb5e1152dad94dd185e379704af569"
+    },
+    {
+      "path": "src/game/windows/KyDuyen.js",
+      "bytes": 46279,
+      "sha256": "d4d96023080ef5b553b91d983a0d8c71b28c68134afc0a20f50744adb2e71a76"
+    },
+    {
+      "path": "src/game/windows/KyNgo.js",
+      "bytes": 137,
+      "sha256": "7258449e25b4400a7cfcd6b024b4948d01121a8e4ba1cc217710a981a03f72e9"
+    },
+    {
+      "path": "src/game/windows/KyNgo.kd.js",
+      "bytes": 95881,
+      "sha256": "bec67f102ce8b34d5680554f115a6d4741e39349d097ab082a0b9c0a241e9e16"
+    },
+    {
+      "path": "src/game/windows/LiveopsBar.js",
+      "bytes": 2457,
+      "sha256": "6c45906987af06d89f658e74d96e0545360f351003164e852bd9ea8b4dfafab7"
+    },
+    {
+      "path": "src/game/windows/MailboxWindow.js",
+      "bytes": 24736,
+      "sha256": "e121bb78c1843b0e4bf34ab69589b0127707a282f9cc165ad65e39437b8a45a7"
+    },
+    {
+      "path": "src/game/windows/Map.js",
+      "bytes": 49376,
+      "sha256": "70f1739ab729346c623d8cc43635c081380f06a61901a3ffb24d3955b33fa209"
+    },
+    {
+      "path": "src/game/windows/MarketAuctionWindow.js",
+      "bytes": 54978,
+      "sha256": "b1ff5668c57ed438d6458bd29a61235d496b155281a4b60d35f9e08dc1e910d5"
+    },
+    {
+      "path": "src/game/windows/MartialSkillsWindow.js",
+      "bytes": 181600,
+      "sha256": "b7aea88da718e860928cd3d9eee446d29d2029604c21ebb10ae23afe6bba1f6b"
+    },
+    {
+      "path": "src/game/windows/Minimap.js",
+      "bytes": 15917,
+      "sha256": "84b5cf5c06be723a07b9139121ab4a6cb74a31e4f2e17c46602b25f2436d89fe"
+    },
+    {
+      "path": "src/game/windows/Notices.js",
+      "bytes": 40808,
+      "sha256": "b4d1787bf6f3cdd34131caa581ebbe8b7691aeeca489c118149af2548b3ba321"
+    },
+    {
+      "path": "src/game/windows/NpcDialogAndSmithWindow.js",
+      "bytes": 305597,
+      "sha256": "ff3f1e78a69c3f5f555082b179e33dc6bd7bb89fbea2160d4ddb92606018fcbd"
+    },
+    {
+      "path": "src/game/windows/Offer.js",
+      "bytes": 16672,
+      "sha256": "df2a43418da27db23115e2b186be4e373f58ad68940db1ef9111ae4a87129c10"
+    },
+    {
+      "path": "src/game/windows/Overlays.js",
+      "bytes": 19437,
+      "sha256": "b3d8d69d67dfe4b91f96911222b4ad0bc6f8329c1f578ee981dc2cbd406bc6cc"
+    },
+    {
+      "path": "src/game/windows/PetEquipmentWindow.js",
+      "bytes": 39129,
+      "sha256": "168a69a7b8e3cc6cfcc1264066edd489d353615c42feac1f3f79c45b335b6744"
+    },
+    {
+      "path": "src/game/windows/PlayerFrame.js",
+      "bytes": 18907,
+      "sha256": "de7d8c864e36e9f7238c4fec89c6ef674dd38edda3c0648f94429f23ca1a7cc2"
+    },
+    {
+      "path": "src/game/windows/PlayerMenu.js",
+      "bytes": 18431,
+      "sha256": "ecf83fba7c1c4cff34d41e8326d986490ef53d16a52f62ea296f244221c195ce"
+    },
+    {
+      "path": "src/game/windows/PlayerTradeWindow.js",
+      "bytes": 23875,
+      "sha256": "568ccbb210482884501d6d0612f3216110a066633cac0363236da7db90fa127f"
+    },
+    {
+      "path": "src/game/windows/Proclaim.js",
+      "bytes": 8253,
+      "sha256": "50a6ad2f097738d15a1bde465d154cff0fe29ab8c0da0297abdd45eb620f7dff"
+    },
+    {
+      "path": "src/game/windows/Quests.js",
+      "bytes": 44862,
+      "sha256": "02f3032df636e4324287c5fd9e798bd444092c39a47f091da9b2892663d2b88f"
+    },
+    {
+      "path": "src/game/windows/QuizCard.js",
+      "bytes": 14216,
+      "sha256": "4d3c656dcb878ab08935090aaea6cf2d88b4801f038a4c2467ffcb5141d3eb50"
+    },
+    {
+      "path": "src/game/windows/Race.js",
+      "bytes": 50807,
+      "sha256": "d9641c8b780b8fba7b47e020cce3386fd225a7ca703f362e12578449406ebf9c"
+    },
+    {
+      "path": "src/game/windows/Rank.js",
+      "bytes": 51943,
+      "sha256": "87bd3d375deb684b4f3e2d1fa15e38717e85d64eab662085f9261f6a8ef3d885"
+    },
+    {
+      "path": "src/game/windows/Ranks.js",
+      "bytes": 25860,
+      "sha256": "d28a0c1d549cfd510dafea4a23bc1574ca5d705943cea69ea64cd7556130cb88"
+    },
+    {
+      "path": "src/game/windows/Results.js",
+      "bytes": 147,
+      "sha256": "45053f6f5bda3a8df8b9254f9cb8929435e41b0dea9683539fa95192a15f64dc"
+    },
+    {
+      "path": "src/game/windows/RewardReveal.js",
+      "bytes": 5130,
+      "sha256": "5f3ffe08ae1869d4387361396287f58332731d8e9c6d77d28fe4be5ec8857ea2"
+    },
+    {
+      "path": "src/game/windows/Saver.js",
+      "bytes": 9627,
+      "sha256": "5e0da90065edab1f59659551fc96c3c6d3d743644d1815a330aa65bdcb6ec896"
+    },
+    {
+      "path": "src/game/windows/SectGuildWindow.js",
+      "bytes": 182385,
+      "sha256": "66b6db34461a28b0cbc8f6ed4b0ac7cef7f6abf85dddd94fde6713f458e74db7"
+    },
+    {
+      "path": "src/game/windows/SectTournamentWindow.js",
+      "bytes": 43474,
+      "sha256": "bf93b5a982d31614a027abb0ca63b016b11f2aa1b43d0a152ff9eac1cb451f4b"
+    },
+    {
+      "path": "src/game/windows/Side.js",
+      "bytes": 102313,
+      "sha256": "5e186c88aa92e0af4662876bca3024262c168d602c154aa4b698a7a3b92caad8"
+    },
+    {
+      "path": "src/game/windows/SparCountdown.js",
+      "bytes": 8514,
+      "sha256": "e276e8bc326ab57d986285ab1001a91ce831ab61ffb0f9cb38380dc0aa830456"
+    },
+    {
+      "path": "src/game/windows/SpecialEventsWindow.js",
+      "bytes": 219449,
+      "sha256": "e4c8c808b9c87680d519238bf5fb2d81a71a74737b479ca5b9e0f90fa3dfbc8d"
+    },
+    {
+      "path": "src/game/windows/StarRealmWarWindow.js",
+      "bytes": 88930,
+      "sha256": "189a8ee8851d41534fbae3fda949700e6684564dfc7431b9c7ce8907cf77bfb6"
+    },
+    {
+      "path": "src/game/windows/SystemSettingsWindow.js",
+      "bytes": 39090,
+      "sha256": "8b6be66bf244c7f83321c96fea781b21295ced8cf3c7bb21185a322589e6526d"
+    },
+    {
+      "path": "src/game/windows/Target.js",
+      "bytes": 16583,
+      "sha256": "999cb23a357fd19b2bd414acf3da749a2e91997c899e128ec604c1731f394c8c"
+    },
+    {
+      "path": "src/game/windows/TopupAndVipWindow.js",
+      "bytes": 54341,
+      "sha256": "778cead4f3cd7aa60476723ea0dc0de0af5766331d026d82eb23e86bbb8dcc85"
+    },
+    {
+      "path": "src/game/windows/TreasureGachaWindow.js",
+      "bytes": 24676,
+      "sha256": "0b8b3aef74303c295cb491759fe4e51acd0f11abf9ca771ba91bbe6a18d74506"
+    },
+    {
+      "path": "src/game/windows/WelfareAndGiftcodeWindow.js",
+      "bytes": 5247,
+      "sha256": "38d62eb9caaddb660efc95982dce7310c8f375017678ef9414c6a6352fa858d7"
+    },
+    {
+      "path": "src/game/windows/WorldBossesWindow.js",
+      "bytes": 10396,
+      "sha256": "669abb5e2ea4f022b51456d5054f7287d753d61b32b6f63df5a2124f74b930d1"
+    },
+    {
+      "path": "src/hooks/useCharacterState.js",
+      "bytes": 1958,
+      "sha256": "79b42ac0499739416168b7ee7271da8cd895460597149eecf1fa897aaf5aceaa"
+    },
+    {
+      "path": "src/hooks/useGameSession.js",
+      "bytes": 1982,
+      "sha256": "a21d8658ad364a97ef7df4e2b84d3fd93a1795bdd4ff2eed3ad978ee0e297a87"
+    },
+    {
+      "path": "src/hooks/useRealtimeSocket.js",
+      "bytes": 1122,
+      "sha256": "4c1db89257c5dd66dc047d22aaaad7296c9f299b85ce227bc0e47b0d1a117349"
+    },
+    {
+      "path": "src/main.jsx",
+      "bytes": 5802,
+      "sha256": "4c5af58c50f377aa6b903691ab327845ee29377d309678f67f41800d068d799f"
+    },
+    {
+      "path": "src/services/adminAuth.js",
+      "bytes": 4847,
+      "sha256": "825ef6b5c6fec88b34d06eeeab19f8c9ad48ecef989a915b227442b919759849"
+    },
+    {
+      "path": "src/services/adminService.js",
+      "bytes": 3997,
+      "sha256": "ec986c390d4fb4e83d48e96778eb24a786a317fcc46475bbc5fc3e80dbef92ff"
+    },
+    {
+      "path": "src/services/authService.js",
+      "bytes": 2994,
+      "sha256": "3ca669aed86c662ae5f620eb6c75b9c0f688ca3a18911f16d3feae7f7fe285db"
+    },
+    {
+      "path": "src/services/companionAndHomeService.js",
+      "bytes": 1931,
+      "sha256": "d12effab5f76f4eccfe2f9aba21ccfb4e87fefd40f174c9bc000e89918da9801"
+    },
+    {
+      "path": "src/services/cultivationService.js",
+      "bytes": 2916,
+      "sha256": "488680df98f481fadd9748623b69d86a93d45e27fc28174c4d610a1e9b76c0f7"
+    },
+    {
+      "path": "src/services/inventoryService.js",
+      "bytes": 2797,
+      "sha256": "35e4174e01f3c46608008b284a8bf26695b09d75712b3ff5e9b4d98886337df7"
+    },
+    {
+      "path": "src/services/socialAndEconomyService.js",
+      "bytes": 2539,
+      "sha256": "5ba56ffe2bdea84b53eff7dc0733d92f119711ae49567b4c5aad57f388153558"
+    },
+    {
+      "path": "src/services/socketService.js",
+      "bytes": 1854,
+      "sha256": "3b6324232f66f0e8f8bd17ba402d1be64678fdb4b2b562db3a4aa718378965b4"
+    },
+    {
+      "path": "tests/admin-utils.test.mjs",
+      "bytes": 7189,
+      "sha256": "4636b0379870b4cb7bac5a1d9364f9c651d82534ec19b1ce19277366423c0301"
+    },
+    {
+      "path": "tests/asset-variants.test.mjs",
+      "bytes": 2623,
+      "sha256": "32f5a58ebb50b322d3fdabd1436d4522dfd3622f5d277fcc130f1a563b84f240"
+    },
+    {
+      "path": "tests/browser-smoke.mjs",
+      "bytes": 4507,
+      "sha256": "9deb55b0745aa702ca493905d4ac81c55f55bb9c3b0f8c3e9690e2b8ae759755"
+    },
+    {
+      "path": "tests/i18n-catalog-loaders.test.mjs",
+      "bytes": 2675,
+      "sha256": "8ace8e8281aae6db3f343c61ce81f15ed4c54ab74d808e074a5d1faa502ce77b"
+    },
+    {
+      "path": "tests/message-contracts.test.mjs",
+      "bytes": 4784,
+      "sha256": "ba1dd99edf2685ae1de31d33912c77fa0f42db734bff399c3fc58d1bc3999e83"
+    },
+    {
+      "path": "tests/mobile-server-config.test.mjs",
+      "bytes": 1309,
+      "sha256": "b528f5271ede5e88b16feeb28aa8ca3ddc5c3537af9631badcc8e37847e43201"
+    },
+    {
+      "path": "tests/network-adapter.test.mjs",
+      "bytes": 4480,
+      "sha256": "e5bbfd5106d8f073ed43892c1b8b1cd1f4d04cc2bcd614f6b21aeea5c3e3bdb7"
+    },
+    {
+      "path": "tests/rank-scope.test.mjs",
+      "bytes": 956,
+      "sha256": "ac1e46bcc2eb8709dc951c74c6610093448e19d506a2e65bbf1c634de5a6675d"
+    },
+    {
+      "path": "tests/reforge-contract.test.mjs",
+      "bytes": 3157,
+      "sha256": "0d6928d0866446d0340f2427fef6849f313b703cd812bc6a233f0c2fe9742d47"
+    },
+    {
+      "path": "tests/runtime-asset-closure.test.mjs",
+      "bytes": 1515,
+      "sha256": "6075c7151dcbe0ebdb74c8a5ccada535f80be49c82dcceb8d8c27f7ba73b71b9"
+    },
+    {
+      "path": "tests/screen-art.test.mjs",
+      "bytes": 2947,
+      "sha256": "fee1b16571c37124f82f52ee5e5fc48e394ec5c95672fadf51d9f0e9edbd64d4"
+    },
+    {
+      "path": "tests/security.test.mjs",
+      "bytes": 16191,
+      "sha256": "ebb046d1e1e4fc6fb66e86284ba3c0c1add05177d0388ff324c9e9a797406fe5"
+    },
+    {
+      "path": "tests/sepay-checkout.test.mjs",
+      "bytes": 7653,
+      "sha256": "dc8186e696df93072a8b1f8d80db531260b397f651dc63d1df0e96b1ab45f275"
+    },
+    {
+      "path": "tests/shop-purchase.test.mjs",
+      "bytes": 6829,
+      "sha256": "f1b8be9fb2ef7eb97d6817a7f1c0d3c61329a80b3d94a5caadf41d3cae471365"
+    },
+    {
+      "path": "tests/smith-craft-contract.test.mjs",
+      "bytes": 4454,
+      "sha256": "576fc91fcab10afc08ee4bbfdaf23e4749790c375565e998f282f01bcd5c2bf8"
+    },
+    {
+      "path": "tests/soul-ui.test.mjs",
+      "bytes": 2993,
+      "sha256": "8e7e33ad6bf23ea4254830f60ac257d597bfeb0124167322b664d1802d7979ce"
+    },
+    {
+      "path": "tests/tide-ui.test.mjs",
+      "bytes": 6888,
+      "sha256": "abc1db882121c11ad33437f56aa2adf7ab87ea684be3af48ba1d2afaee8ed2b1"
+    },
+    {
+      "path": "tests/zone-crowd-performance.test.mjs",
+      "bytes": 5502,
+      "sha256": "b55ccd1cb20c4404ef2ea852c1af24112b0ac14c1d8bbf95ce2abe2161482105"
+    },
+    {
+      "path": "vite.config.mjs",
+      "bytes": 2687,
+      "sha256": "e2274b6efe9f1e232a20e858232a2398ef370aabd414558f043e91967e0fe712"
+    }
+  ]
+}

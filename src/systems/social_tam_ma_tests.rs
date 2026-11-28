@@ -227,6 +227,9 @@ fn tam_ma_settings_require_host_lobby_and_validate_atomically() {
 #[path = "social_tam_ma_advanced_tests.rs"]
 mod advanced_tests;
 
+#[path = "social_tam_ma_environment_tests.rs"]
+mod environment_tests;
+
 #[test]
 fn tam_ma_secondary_role_settings_validate_atomically_and_assign_privately() {
     let (state, mut game, _) = fixture(9);

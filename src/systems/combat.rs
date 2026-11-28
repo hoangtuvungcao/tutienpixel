@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
 
+mod activity_transaction;
 mod boss_loot;
 mod effects;
 mod passives;
@@ -16,6 +17,14 @@ pub use effects::*;
 #[cfg(test)]
 #[path = "combat/public_rare_loot_eligibility_tests.rs"]
 mod public_rare_loot_eligibility_tests;
+
+#[cfg(test)]
+#[path = "combat/ui_backend_authority_tests.rs"]
+mod ui_backend_authority_tests;
+
+#[cfg(test)]
+#[path = "combat/activity_transaction_tests.rs"]
+mod activity_transaction_tests;
 
 fn plan_public_rare_loot(
     state: &AppState,
@@ -117,11 +126,46 @@ pub fn send_to_player(p: &OnlinePlayer, msg: &Value) {
     let _ = p.tx.send(msg.to_string());
 }
 
+pub(crate) fn world_enemies_for(
+    state: &AppState,
+    room: &MapRoom,
+    observer: &str,
+    now: i64,
+) -> Vec<Value> {
+    room.enemies
+        .values()
+        .filter(|enemy| {
+            crate::systems::social_activities::enemy_visible(state, room, observer, enemy, now)
+        })
+        .map(|enemy| {
+            crate::systems::social_competitions::territory_enemy_snapshot(room, enemy, now)
+        })
+        .collect()
+}
+
+/// Validate a selected primary target before spending a cast or attack. Area
+/// hits and ongoing effects keep their existing native damage rules.
+pub(crate) fn client_target_visible(
+    state: &AppState,
+    room: &MapRoom,
+    observer: &str,
+    target: &str,
+    now: i64,
+) -> bool {
+    if let Some(enemy) = room.enemies.get(target) {
+        crate::systems::social_activities::enemy_visible(state, room, observer, enemy, now)
+    } else if let Some(player) = room.players.get(target) {
+        crate::systems::social_activities::tam_ma_visible_to(state, room, observer, player, now)
+    } else {
+        true
+    }
+}
+
 pub fn push_player_state(p: &mut OnlinePlayer, reason: &str, act: Option<&str>) {
     p.state_q += 1;
     let mut pkt = json!({
         "op": "state",
-        "save": p.save,
+        "save": crate::systems::social_activities::save_for_client(&p.save),
         "reason": reason,
         "q": p.state_q
     });
@@ -150,7 +194,8 @@ fn is_ladder_copy(room: &MapRoom, player: &OnlinePlayer) -> bool {
             })
 }
 
-fn apply_offline_combat_patch(save: &mut Value, patch: &Value) {
+fn apply_offline_combat_patch(save: &mut Value, patch: &Value) -> anyhow::Result<()> {
+    activity_transaction::merge_vetnut_owned(save, patch)?;
     if patch.get("convoyExpectedId").is_some() {
         crate::systems::social_competitions::apply_convoy_offline_patch(save, patch);
     }
@@ -160,7 +205,7 @@ fn apply_offline_combat_patch(save: &mut Value, patch: &Value) {
             .and_then(Value::as_str)
             != Some(id)
         {
-            return;
+            return Ok(());
         }
         if let Some(flags) = save["flags"].as_object_mut() {
             flags.remove("active_formation");
@@ -187,6 +232,23 @@ fn apply_offline_combat_patch(save: &mut Value, patch: &Value) {
             save["_serverRuntime"]["skillReadyAt"][key] = json!(old.max(until));
         }
     }
+    Ok(())
+}
+
+/// Recover immutable Rift receipts even after another activity replaces the
+/// owner's last event pointer. Currency and claim markers stay in player saves.
+pub(crate) fn recover_vetnut_owned(
+    state: &AppState,
+    save: &mut Value,
+    id: &str,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(state.accounts.contains_key(id), "Missing Rift inbox owner");
+    let Some(inbox) = state.runtime_document(&activity_transaction::vetnut_inbox_key(id)) else {
+        return Ok(());
+    };
+    anyhow::ensure!(inbox["owner"] == id, "Wrong Rift inbox owner");
+    anyhow::ensure!(inbox["vetnutOwned"].is_object(), "Invalid Rift inbox");
+    activity_transaction::merge_vetnut_owned(save, &inbox)
 }
 
 /// Keep room entities and outgoing packets private until every changed player
@@ -220,6 +282,26 @@ impl CombatDraft {
 
     pub(crate) fn publish(mut self, state: &AppState, room: &mut MapRoom, reason: &str) -> bool {
         self.room.social_runtime.remove(COMBAT_STAGED);
+        let sect_credits = self.room.social_runtime.remove("__combat_sect_credits");
+        let revision_guard = self
+            .room
+            .social_runtime
+            .remove("__combat_activity_revision_guard");
+        let activity_document = self
+            .room
+            .social_runtime
+            .remove("__combat_activity_document");
+        let rift_inboxes = self.room.social_runtime.remove("__combat_vetnut_inboxes");
+        // Guild writers take market_lock before a room. Never wait on that
+        // mutex in the reverse order: leave this draft unpublished and retry.
+        let _sect_guard = if sect_credits.is_some() {
+            match state.market_lock.try_lock() {
+                Ok(guard) => Some(guard),
+                Err(_) => return false,
+            }
+        } else {
+            None
+        };
         let offline = self
             .room
             .social_runtime
@@ -249,22 +331,54 @@ impl CombatDraft {
             })
             .map(|(_, player)| player.clone())
             .collect();
-        let committed = if changed.is_empty() && offline.is_empty() {
+        let committed = if sect_credits.is_some()
+            || revision_guard.is_some()
+            || activity_document.is_some()
+            || rift_inboxes.is_some()
+        {
+            state.transact_combat_accounts_state(&mut changed, |_, saves, sects| {
+                activity_transaction::validate_revision(saves, revision_guard.as_ref())?;
+                let mut documents = activity_transaction::prepare_document(
+                    state,
+                    activity_document.as_ref(),
+                    revision_guard.as_ref(),
+                )?;
+                documents.extend(activity_transaction::prepare_vetnut_inboxes(
+                    state,
+                    saves,
+                    rift_inboxes.as_ref(),
+                )?);
+                for (id, patch) in offline {
+                    let save = saves
+                        .get_mut(&id)
+                        .ok_or_else(|| anyhow::anyhow!("Combat offline account disappeared"))?;
+                    apply_offline_combat_patch(save, &patch)?;
+                }
+                activity_transaction::apply_sect_credits(sects, sect_credits.as_ref())?;
+                Ok(documents)
+            })
+        } else if changed.is_empty() && offline.is_empty() {
             Ok(json!({"ok":true}))
         } else if offline.is_empty() {
             state.transact_players_state(&mut changed, |_| (json!({"ok":true}), true))
         } else {
             state.transact_players_accounts_state(&mut changed, |_, saves| {
+                if offline.keys().any(|id| !saves.contains_key(id)) {
+                    return (json!({"ok":false}), false);
+                }
                 for (id, patch) in offline {
                     if let Some(save) = saves.get_mut(&id) {
-                        apply_offline_combat_patch(save, &patch);
+                        if apply_offline_combat_patch(save, &patch).is_err() {
+                            return (json!({"ok":false}), false);
+                        }
                     }
                 }
                 (json!({"ok":true}), true)
             })
         };
         let pending = match committed {
-            Ok(_) => false,
+            Ok(result) if result["ok"] == true => false,
+            Ok(_) => return false,
             Err(error) if error.published => {
                 tracing::error!(%error, reason, "Combat commit awaits confirmation");
                 true
@@ -391,6 +505,12 @@ async fn attack_uncommitted(
         .map(|s| s.to_string());
 
     let now_ms = AppState::now_ms();
+    if target_id
+        .as_deref()
+        .is_some_and(|target| !client_target_visible(state, room, player_id, target, now_ms))
+    {
+        return;
+    }
     let (reach, attack_time) = room
         .players
         .get(player_id)
@@ -493,7 +613,11 @@ async fn attack_uncommitted(
     } else {
         let mut best: Option<(String, f64)> = None;
         for (eid, e) in &room.enemies {
-            if e.dead {
+            if e.dead
+                || !crate::systems::social_activities::enemy_visible(
+                    state, room, player_id, e, now_ms,
+                )
+            {
                 continue;
             }
             let d2 = (e.x - px).powi(2) + (e.y - py).powi(2);
@@ -794,6 +918,13 @@ async fn skill_uncommitted(
     let (cx, cy) = if self_cast {
         (caster.x, caster.y)
     } else if let Some(target) = target_id.as_ref() {
+        if !client_target_visible(state, room, player_id, target, now_ms) {
+            send_to_player(
+                caster,
+                &json!({"op":"skill_res","s":skill_id,"ok":0,"n":0,"why":"target"}),
+            );
+            return;
+        }
         let Some(position) = target_position(&room, target) else {
             send_to_player(
                 caster,
@@ -819,11 +950,12 @@ async fn skill_uncommitted(
             caster.x,
             caster.y,
             range + 40.0,
-            1,
+            usize::MAX,
             now_ms,
         )
-        .first()
-        .and_then(|id| target_position(&room, id))
+        .into_iter()
+        .find(|id| client_target_visible(state, room, player_id, id, now_ms))
+        .and_then(|id| target_position(&room, &id))
         .unwrap_or((caster.x, caster.y))
     };
     if !cx.is_finite()
@@ -2179,7 +2311,7 @@ mod audit_tests {
         });
         let patch = json!({"convoyExpectedId":"old-cart","svVanTieu":null,"coChien":"lam",
             "formationExpectedId":"old-core","formationCooldownKey":"form:cooldown","formationCooldownUntil":8000});
-        apply_offline_combat_patch(&mut save, &patch);
+        apply_offline_combat_patch(&mut save, &patch).unwrap();
         assert_eq!(save["stones"], 500);
         assert_eq!(save["bag"]["new_reward"], 7);
         assert_eq!(save["flags"]["quest"], 13);
@@ -2197,7 +2329,7 @@ mod audit_tests {
         let mut replacement = json!({"stones":900,"svVanTieu":{"id":"new-cart"},
             "flags":{"active_formation":{"formation":{"formationId":"new-core"}}}});
         let before = replacement.clone();
-        apply_offline_combat_patch(&mut replacement, &patch);
+        apply_offline_combat_patch(&mut replacement, &patch).unwrap();
         assert_eq!(replacement, before);
     }
 
@@ -3035,6 +3167,21 @@ async fn damage_enemy_uncommitted(
             killed_info = Some(e.clone());
         }
     }
+    if let Some((kind, natural, actual)) = room.enemies.get(enemy_id).and_then(|enemy| {
+        let actual = (hp_before - enemy.hp).max(0.0);
+        (enemy.is_boss && actual > 0.0)
+            .then(|| (enemy.enemy_type.clone(), enemy.natural_spawn, actual))
+    }) {
+        if let Some(attacker) = room.players.get_mut(attacker_id) {
+            crate::systems::social_activities::record_ranking_boss_damage(
+                &mut attacker.save,
+                &kind,
+                natural,
+                actual,
+                now_ms,
+            );
+        }
+    }
     if let Some(eff) = skill_id
         .and_then(|sid| state.game_data.get("Skills_DEFS").and_then(|d| d.get(sid)))
         .and_then(|d| d.get("effect"))
@@ -3363,6 +3510,7 @@ async fn tick_global_systems(state: &Arc<AppState>, now_ms: i64) {
     crate::systems::tournament::tick(state, now_ms).await;
     crate::systems::social_competitions::tick_ladder(state, now_ms).await;
     crate::systems::social_competitions::tick_territory(state, now_ms).await;
+    crate::systems::social_activities::tick_rankings(state, now_ms).await;
 }
 
 // A room may wait on a durable save while retaining its authoritative write
@@ -3594,6 +3742,7 @@ async fn tick_room(
     let mut simulation = CombatDraft::new(&room);
     {
         let mut room = &mut simulation.room;
+        crate::systems::social_activities::tick_world_status(state, &mut room, now_ms);
         crate::systems::social_activities::tick_companions(state, &mut room, now_ms).await;
         let cur_sq = room.snap_sq;
         crate::systems::multiplayer::tick_duels(&mut room, now_ms);
@@ -3942,16 +4091,39 @@ async fn tick_room(
     // Periodic full keyframes and forced rebases preserve resync/epoch safety.
     room.snap_sq += 1;
     let sq = room.snap_sq;
+    if room.map_id == "tam_ma"
+        || room.map_id == "hu_thien_3"
+        || matches!(
+            room.map_id.as_str(),
+            "vet_nut_1" | "vet_nut_2" | "vet_nut_3" | "vet_nut_4" | "vet_nut_5"
+        )
+    {
+        // Activity sight differs by recipient and can change while nobody moves.
+        // Full keyframes remove newly hidden actors without sharing a baseline
+        // that could disclose another participant's private visibility set.
+        for player in room.players.values() {
+            let pf = crate::systems::social_activities::world_players_for(
+                state, &room, &player.id, now_ms,
+            );
+            let ef = world_enemies_for(state, &room, &player.id, now_ms);
+            let _ = player.tx.send(
+                json!({"op":"snap2","full":true,"sq":sq,"t":now_ms,
+                    "ep":player.map_epoch,"pf":pf,"ef":ef})
+                .to_string(),
+            );
+        }
+        return;
+    }
+    let ef: Vec<Value> = room
+        .enemies
+        .values()
+        .map(|e| crate::systems::social_competitions::territory_enemy_snapshot(&room, e, now_ms))
+        .collect();
     let pf: Vec<Value> = room
         .players
         .values()
         .filter(|p| crate::systems::social_activities::tam_ma_visible_in_world(&room, p))
         .map(|p| crate::systems::social_activities::tam_ma_world_player(&room, p))
-        .collect();
-    let ef: Vec<Value> = room
-        .enemies
-        .values()
-        .map(|e| crate::systems::social_competitions::territory_enemy_snapshot(&room, e, now_ms))
         .collect();
     let Some(snapshot) = room.snapshot_cache.build_if_changed(sq, now_ms, pf, ef) else {
         return;

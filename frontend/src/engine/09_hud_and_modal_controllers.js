@@ -512,6 +512,8 @@ try {
     "use strict";
     var t = n.TongMonChienUI = { open: !1, state: null, tran: null, ketCap: null, bangTuan: null }, a = {}, e = 0, i = !1, o = { ve: 0, key: "", thuGon: !1, ky: null }, c = "pntt.tmcToastMin";
     function l() { return n.TongMonChien; }
+    function localSchedule(now) { return t.state && t.state.local && t.state.lich ? t.state.lich : l().lich(now); }
+    t.currentSchedule = localSchedule;
     function h() { return n.Gateway; }
     function d() { var t = n.SceneWorld && n.SceneWorld.map; return t && t.data && t.data.id || ""; }
     function u() { return !!l() && d() === l().MAP; }
@@ -547,6 +549,12 @@ try {
         var b = v(s, s.so);
         return "DEM_NGUOC" === s.trangThai ? (r.label = b + " · khai chiến", r.clock = p(s.demNguocLuc - e), r.urgent = !0) : "DANG_DAU" === s.trangThai ? (r.label = b, r.clock = p(s.hetGioLuc - e), r.urgent = s.hetGioLuc - e <= 15e3) : "CHO_VAO" === s.trangThai ? (r.label = b + " · chờ vào", r.clock = p(s.hanVaoLuc - e)) : "XONG" === s.trangThai && s.tiepLuc ? (r.label = v(s, function (n, t) { var a = n && n.dsTran; if (!a)
             return t + 1; var e = a.indexOf(t); return e >= 0 && e + 1 < a.length ? a[e + 1] : t; }(s, s.so)) + " sau", r.clock = p(s.tiepLuc - e)) : "CAP_XONG" === s.trangThai ? (r.label = "Xong lượt", r.clock = p(n.ketThucLuc - e)) : (r.label = "Sân Đấu VIP", r.clock = p(n.ketThucLuc - e)), g && (r.act = "thoiXem", r.btn = "Thôi Xem"), r;
+    } if (h && h.local && "DANG_KY" === n.giaiDoan) {
+        r.sub = "Hai tông · 3–10 người thật mỗi tông", r.clock = d && d.trongCho ? p(n.ketThucLuc - e) : "Mở cả ngày";
+        if (d && d.trongCho) return r.label = "Đang chờ tông đối thủ", r.act = h.duocHuy ? "huy" : "roi", r.btn = h.duocHuy ? "Hủy ghép cả tông" : "Rời hàng ghép", r;
+        var enough = !!(d && d.duTuCach >= 3);
+        return r.label = "Ghép Tông Môn Chiến", r.act = h.duocGhiDanh && enough ? "ghiDanh" : null,
+            r.btn = !a ? "Cần tông môn" : !enough ? "Cần 3 đồng môn đủ tư cách" : !h.duocGhiDanh ? "Tông Chủ / Trưởng Lão ghi danh" : "Ghép hai tông", r;
     } var f = "DANG_DAU" === n.giaiDoan && h && h.chotSo && !h.xong && h.xemDuoc, T = f ? "number" == typeof h.soCap ? h.soCap : (h.caps || []).length : 0; if (f && !u && (!d || !d.daGhiDanh))
         return r.label = T ? "Đang đấu" : "Chờ cặp", T && (r.sub = T + " cặp"), r.clock = p(n.ketThucLuc - e), r.act = "bang", r.btn = "Xem Trận", r.khanGia = !0, r; if (!a)
         return null; if ("DANG_KY" === n.giaiDoan) {
@@ -589,8 +597,8 @@ try {
                 var i = Date.now();
                 i - D.lan < 8e3 || (D.lan = i, a.tmc("xem"));
             }
-        } }(l().lich(e)), function (n) { if (a.toast && l()) {
-            var e = h(), i = !(!e || !e.ready), u = l().lich(n), r = d(), g = i ? t.toastModel(u, t.state, e.sect || null, n, r, t.tran) : null;
+        } }(localSchedule(e)), function (n) { if (a.toast && l()) {
+            var e = h(), i = !(!e || !e.ready), u = localSchedule(n), r = d(), g = i ? t.toastModel(u, t.state, e.sect || null, n, r, t.tran) : null;
             g && o.ky !== g.id && (o.ky = g.id, o.thuGon = function (n) { try {
                 return window.localStorage.getItem(c) === n;
             }
@@ -642,20 +650,28 @@ try {
     } return a && t.open && t.hide(), setTimeout(function () { e.chieu() ? i.sauKhi(function () { !a || "xong" !== e.lyDo && "thoat" !== e.lyDo || d() !== c || t.show(); }) : a && t.show(); }, 30), !0; };
     var x = { NGHI: "Nghỉ", DANG_KY: "Sắp khai chiến", DANG_DAU: "Đang đấu", XONG: "Đã xong" };
     function _(n) { var t = a.bangThan && a.bangThan.querySelector(".tmc-dong-ho"); if (t && l()) {
-        var e = l().lich(n), i = "NGHI" === e.giaiDoan ? e.moDangKyLuc : "DANG_KY" === e.giaiDoan ? e.batDauLuc : e.ketThucLuc;
+        var e = localSchedule(n), i = "NGHI" === e.giaiDoan ? e.moDangKyLuc : "DANG_KY" === e.giaiDoan ? e.batDauLuc : e.ketThucLuc;
         t.textContent = i - n >= 864e5 ? l().thuDoc(e.batDauLuc) + " " + l().gioDoc(e.batDauLuc) : p(i - n);
     } }
     function A() { var e = l(); if (a.bangThan && e) {
-        var i = s(), c = e.lich(i), u = t.state && t.state.lich && t.state.lich.id === c.id ? t.state : null, r = h(), g = r && r.sect, p = g && g.phe, y = a.bangThan;
+        var i = s(), c = localSchedule(i), u = t.state && t.state.lich && t.state.lich.id === c.id ? t.state : null, r = h(), g = r && r.sect, p = g && g.phe, y = a.bangThan;
         y.innerHTML = "";
         var D = m("header", "tmc-dau"), N = m("div", "tmc-dau-trai");
-        N.appendChild(m("h2", null, "Tông Môn Chiến")), N.appendChild(m("small", null, e.ngayKhaiDoc() + " · " + e.gioDoc(c.batDauLuc) + "–" + e.gioDoc(c.ketThucLuc))), D.appendChild(N);
+        N.appendChild(m("h2", null, "Tông Môn Chiến")), N.appendChild(m("small", null, u && u.local ? "Ghép hai tông người thật · mở cả ngày" : e.ngayKhaiDoc() + " · " + e.gioDoc(c.batDauLuc) + "–" + e.gioDoc(c.ketThucLuc))), D.appendChild(N);
         var k = m("div", "tmc-dau-phai");
         k.appendChild(m("strong", "tmc-dong-ho", "--:--")), k.appendChild(m("span", "tmc-pha", x[c.giaiDoan] || c.giaiDoan)), D.appendChild(k), y.appendChild(D);
         var L = m("div", "tmc-than");
         y.appendChild(L);
         var H = t.toastModel(c, u, g || null, i, d(), t.tran), G = u && u.toi, I = m("div", "tmc-toi");
-        g ? G && G.daGhiDanh ? (I.appendChild(m("b", "tmc-toi-ten", g.ten)), I.appendChild(m("span", "tmc-chip", G.gd ? C(G, e) : G.luot + "/" + e.LUOT_MOI_TONG + " lượt")), I.appendChild(m("span", "tmc-chip", G.diem + " điểm")), G.loai ? j("Không đủ " + e.TOI_THIEU_ONLINE + " người — không dự kỳ này.", "bao") : G.duocTinh || j("Vào tông chưa đủ 3 giờ — chỉ xem.", "bao")) : "DANG_KY" === c.giaiDoan || "NGHI" === c.giaiDoan ? j("Tự vào lúc " + e.gioDoc(c.batDauLuc) + " · cần ≥ " + e.TOI_THIEU_ONLINE + " người online, vào tông ≥ 3 giờ.") : j("Tông không dự kỳ này.") : j("Chưa có tông môn."), L.appendChild(I);
+        if (u && u.local) {
+            if (g) {
+                I.appendChild(m("b", "tmc-toi-ten", g.ten));
+                I.appendChild(m("span", "tmc-chip", Number(G && G.daDung || 0) + "/1 lượt hôm nay"));
+                if (G && G.daGhiDanh) I.appendChild(m("span", "tmc-chip", G.trongCho ? "Đang ghép" : Number(G.diem || 0) + " điểm"));
+                j(G && G.trongCho ? "Đang chờ tông khác trong cùng khu; chưa tiêu lượt. Thành viên có thể rút riêng." : G && G.daGhiDanh ? "Một cặp gồm ba hiệp: 1 đấu 1, 2 đấu 2 và hỗn chiến." : "Tông Chủ, hoặc Trưởng Lão khi chủ offline, bấm ghép với 3–10 đồng môn thật cùng khu, vào tông đủ 3 giờ.");
+            } else j("Chưa có tông môn.");
+        } else g ? G && G.daGhiDanh ? (I.appendChild(m("b", "tmc-toi-ten", g.ten)), I.appendChild(m("span", "tmc-chip", G.gd ? C(G, e) : G.luot + "/" + e.LUOT_MOI_TONG + " lượt")), I.appendChild(m("span", "tmc-chip", G.diem + " điểm")), G.loai ? j("Không đủ " + e.TOI_THIEU_ONLINE + " người — không dự kỳ này.", "bao") : G.duocTinh || j("Vào tông chưa đủ 3 giờ — chỉ xem.", "bao")) : "DANG_KY" === c.giaiDoan || "NGHI" === c.giaiDoan ? j("Tự vào lúc " + e.gioDoc(c.batDauLuc) + " · cần ≥ " + e.TOI_THIEU_ONLINE + " người online, vào tông ≥ 3 giờ.") : j("Tông không dự kỳ này.") : j("Chưa có tông môn.");
+        L.appendChild(I);
         var O = t.loi && Date.now() - (t.loiLuc || 0) < 8e3 ? t.loi : "";
         if (O && L.appendChild(m("p", "tmc-loi", O)), H && H.act && "bang" !== H.act) {
             var w = m("button", "tmc-nut chinh", H.btn);
@@ -688,18 +704,22 @@ try {
         }
         M(L, g);
         var X = n.TongMonChienHuongDan;
-        if (X && X.TEN && n.HoatCanh && d() !== e.MAP && d() !== e.MAP_CHO) {
+        if (!(u && u.local) && X && X.TEN && n.HoatCanh && d() !== e.MAP && d() !== e.MAP_CHO) {
             var P = m("button", "tmc-nut phim");
             P.type = "button", P.appendChild(m("i")), P.appendChild(m("span", null, "Xem Hướng Dẫn · " + Math.round(X.GIAY) + " giây")), P.addEventListener("click", function () { t.xemHuongDan(!0); }), L.appendChild(P);
         }
         var Y = m("details", "tmc-luat");
         Y.appendChild(m("summary", null, "Luật"));
         var W = m("ul"), R = u && u.chotSo ? u.theThuc : c.theThuc;
+        if (u && u.local) ["Luật cục bộ: mở cả ngày, ghép hai tông khác nhau trong cùng khu; mỗi tông 3–10 tài khoản thật. Mỗi người một lượt/ngày, chỉ trừ khi cả hai tông được nhận vào.", "Tông Chủ ưu tiên đấu 1v1; hai Trưởng Lão mạnh nhất còn lại ưu tiên đấu 2v2; hiệp cuối hỗn chiến toàn đội, tối đa 10v10.", "Mỗi hiệp một mạng, chờ vào tối đa 30 giây, đếm ngược 3 giây, đánh 90 giây và nghỉ 20 giây. Hết giờ so tổng tỷ lệ máu còn lại; bằng nhau thì hòa.", "Thắng hiệp +1 điểm, hòa +1 mỗi bên; thắng cả cặp thêm 2 điểm. Mỗi cặp tối đa 8 phút.", "Quỹ tông: thắng +10.000 Linh Thạch, hòa +5.000, thua +0. Người thực sự ra sân nhận Chiến Huân: thắng +10, hòa +6, thua +3; bỏ trận không nhận.", "Dự bị và người đã gục không được đánh hoặc hỗ trợ người đang thi đấu. Mất kết nối giữ chỗ 45 giây, vào lại không tốn lượt mới; hết hạn bị tính bỏ trận."].forEach(function (n) { W.appendChild(m("li", null, n)); });
+        else {
         "bang" === R && ["Thứ 7 đấu bảng (từ " + e.BANG_TOI_THIEU + " tông): bốc thăm ngẫu nhiên, mỗi bảng " + e.CO_BANG + " tông đánh vòng tròn.", "Vòng bảng và các vòng đông: một ván hỗn chiến cả tông. Thắng 3 điểm, hoà 1.", "Nhất bảng vào nhánh loại trực tiếp (thiếu thì bù tông nhì tốt nhất). Tứ kết trở đi đủ 3 trận.", "Nhánh hoà: bên thắng hỗn chiến đi tiếp; vẫn hoà thì so người còn đứng, rồi máu.", "Bị loại: đánh tiếp bảng phụ tới đủ " + e.LUOT_MOI_TONG + " lượt.", "Uy Danh chung cuộc: vô địch +" + e.UY_DANH_NHANH.voDich + " · á quân +" + e.UY_DANH_NHANH.aQuan + " · bán kết +" + e.UY_DANH_NHANH.banKet + " · tứ kết +" + e.UY_DANH_NHANH.tuKet + " · vào nhánh +" + e.UY_DANH_NHANH.vaoNhanh + "."].forEach(function (n) { W.appendChild(m("li", null, n)); }), [("bang" === R ? "Thứ 3: " : "") + e.LUOT_MOI_TONG + " lượt mỗi tông, bốc ngẫu nhiên.", "Mỗi lượt 3 trận: " + e.tenTran(1, p) + " · " + e.tenTran(2, p) + " · hỗn chiến tối đa " + e.TOI_DA_HON_CHIEN + " đấu " + e.TOI_DA_HON_CHIEN + ".", "Mỗi người một mạng, " + e.TRAN_KEO_DAI / 1e3 + " giây một trận — hết giờ bên nhiều máu hơn thắng.", "Cấm trận pháp.", "Thắng lượt: quỹ tông +" + b(e.THUONG_LINH_THACH) + " Linh Thạch (hoà +" + b(e.THUONG_HOA) + ").", e.CHIEN_HUAN ? "Chiến Huân mỗi lượt: thắng +" + e.CHIEN_HUAN.thang + " · hoà +" + e.CHIEN_HUAN.hoa + " · thua +" + e.CHIEN_HUAN.thua + "." : ""].forEach(function (n) { n && W.appendChild(m("li", null, n)); }), Y.appendChild(W), L.appendChild(Y);
+        }
+        if (u && u.local) Y.appendChild(W), L.appendChild(Y);
         var Q = m("button", "tmc-nut dong", "Lui Bước");
         Q.type = "button", Q.addEventListener("click", function () { t.hide(); }), y.appendChild(Q), _(i);
     } function j(n, t) { I.appendChild(m("p", "tmc-toi-dong" + (t ? " " + t : ""), n)); } }
-    function M(n, a) { var e = t.bangTuan; if (n.appendChild(m("h4", "tmc-h", e ? "Tuần " + String(e.tuan).replace(/^\d+-W0?/, "") : "Tuần")), e)
+    function M(n, a) { var e = t.bangTuan; if (n.appendChild(m("h4", "tmc-h", e && e.local ? "Bảng tông cục bộ" : e ? "Tuần " + String(e.tuan).replace(/^\d+-W0?/, "") : "Tuần")), e)
         if (e.ds.length) {
             var i = m("div", "tmc-ds");
             e.ds.slice(0, 20).forEach(function (n) { var t = m("div", "tmc-dong" + (a && n.id === a.id ? " minh" : "")); t.appendChild(m("span", "tmc-dong-hang", String(n.hang))), t.appendChild(m("span", "tmc-dong-ten", n.ten)), t.appendChild(m("span", "tmc-dong-so", n.diem + " đ · " + n.thang + "T " + n.hoa + "H " + n.thua + "B")), i.appendChild(t); }), n.appendChild(i), e.cuaToi && !e.ds.slice(0, 20).some(function (n) { return n.id === e.cuaToi.id; }) && n.appendChild(m("p", "tm-trong", "Tông mình: hạng " + e.cuaToi.hang + " · " + e.cuaToi.diem + " điểm"));
@@ -709,8 +729,8 @@ try {
     else
         n.appendChild(m("p", "tm-trong", "Đang tải…")); }
     t.veTabTongMon = function (n, a) { var e = l(); if (e) {
-        var i = s(), o = e.lich(i);
-        n.appendChild(m("p", "tm-ngay", e.ngayKhaiDoc() + " · " + e.gioDoc(o.batDauLuc) + "–" + e.gioDoc(o.ketThucLuc) + " · " + ("NGHI" === o.giaiDoan ? "tới " + e.thuDoc(o.batDauLuc) : x[o.giaiDoan] || "")));
+        var i = s(), o = localSchedule(i);
+        n.appendChild(m("p", "tm-ngay", t.state && t.state.local ? "Ghép hai tông người thật · mở cả ngày" : e.ngayKhaiDoc() + " · " + e.gioDoc(o.batDauLuc) + "–" + e.gioDoc(o.ketThucLuc) + " · " + ("NGHI" === o.giaiDoan ? "tới " + e.thuDoc(o.batDauLuc) : x[o.giaiDoan] || "")));
         var c = m("div");
         M(c, a), n.appendChild(c);
         var h = m("button", "tm-nut chinh", "Mở bảng");

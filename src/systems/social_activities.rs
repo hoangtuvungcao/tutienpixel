@@ -41,6 +41,52 @@ mod public_events;
 mod public_rules;
 #[path = "social_rank.rs"]
 mod rank;
+
+pub(crate) async fn tick_rankings(state: &Arc<AppState>, now: i64) {
+    rank::tick_settlement(state, now).await;
+}
+
+pub(crate) fn ranking_deletion_document(
+    state: &AppState,
+    now: i64,
+) -> anyhow::Result<Option<(String, Value)>> {
+    rank::deletion_document(state, now)
+}
+
+pub(crate) fn record_ranking_boss_damage(
+    save: &mut Value,
+    kind: &str,
+    natural_spawn: bool,
+    actual_hp_loss: f64,
+    now: i64,
+) -> bool {
+    rank::record_boss_damage(save, kind, natural_spawn, actual_hp_loss, now)
+}
+
+pub(crate) fn record_ranking_activity_kill(
+    killer: &mut crate::state::OnlinePlayer,
+    victim: &crate::state::OnlinePlayer,
+    now: i64,
+) -> bool {
+    rank::record_activity_kill(killer, victim, now)
+}
+
+pub(crate) fn record_ranking_tournament_result(
+    save: &mut Value,
+    receipt: &str,
+    bracket: &str,
+    wins: u32,
+    place: u32,
+    champion: bool,
+    team_mode: bool,
+    entrants: usize,
+    at: i64,
+) -> bool {
+    rank::record_tournament_result(
+        save, receipt, bracket, wins, place, champion, team_mode, entrants, at,
+    )
+}
+
 #[path = "social_sect.rs"]
 mod sect;
 #[path = "social_tam_ma.rs"]
@@ -50,6 +96,47 @@ mod transactions;
 #[path = "social_transport.rs"]
 mod transport;
 pub use tam_ma::TamMaRegistry;
+
+/// Native event journals contain hidden loot, maze choices and other accounts'
+/// transport metadata. Keep them durable on the server; publish only the
+/// acting character's progress summary with a full save packet.
+pub fn save_for_client(save: &Value) -> std::borrow::Cow<'_, Value> {
+    let activity = &save["svActivity"];
+    if activity["nativeRift"] != true
+        && !(activity["kind"] == "huthien" && activity["human"] == true)
+    {
+        return std::borrow::Cow::Borrowed(save);
+    }
+    let mut result = save.clone();
+    if let Some(activity) = result["svActivity"].as_object_mut() {
+        activity.retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "id" | "kind"
+                    | "map"
+                    | "khu"
+                    | "start"
+                    | "end"
+                    | "stage"
+                    | "stageName"
+                    | "progress"
+                    | "done"
+                    | "won"
+                    | "revision"
+                    | "readyAt"
+                    | "training"
+                    | "active"
+                    | "abandoned"
+                    | "spectator"
+                    | "lives"
+                    | "kills"
+                    | "damage"
+                    | "finishedAt"
+            )
+        });
+    }
+    std::borrow::Cow::Owned(result)
+}
 
 pub async fn tick_tam_ma(state: &Arc<AppState>, id: &str) {
     tam_ma::tick(state, id).await;
@@ -61,6 +148,42 @@ pub async fn tam_ma_chat(state: &Arc<AppState>, id: &str, text: &str) -> bool {
 
 pub fn tam_ma_visible_in_world(room: &MapRoom, p: &crate::state::OnlinePlayer) -> bool {
     tam_ma::visible_in_world(room, p)
+}
+
+pub fn tam_ma_visible_to(
+    state: &AppState,
+    room: &MapRoom,
+    viewer_id: &str,
+    target: &crate::state::OnlinePlayer,
+    now: i64,
+) -> bool {
+    tam_ma::visible_to(state, room, viewer_id, target, now)
+        && encounters::visible(state, room, viewer_id, target, now).unwrap_or(true)
+}
+
+pub fn world_players_for(
+    state: &AppState,
+    room: &MapRoom,
+    viewer_id: &str,
+    now: i64,
+) -> Vec<Value> {
+    room.players
+        .values()
+        .filter(|target| tam_ma_visible_to(state, room, viewer_id, target, now))
+        .map(|target| tam_ma_world_player(room, target))
+        .collect()
+}
+
+/// Native fog must protect both world snapshots and explicit target admission.
+/// Activities without a native sight rule retain their existing visibility.
+pub fn enemy_visible(
+    state: &AppState,
+    room: &MapRoom,
+    observer: &str,
+    target: &crate::state::EnemyInstance,
+    now: i64,
+) -> bool {
+    encounters::enemy_visible(state, room, observer, target, now).unwrap_or(true)
 }
 
 pub fn tam_ma_world_player(room: &MapRoom, p: &crate::state::OnlinePlayer) -> Value {
@@ -102,8 +225,34 @@ pub async fn tick_companions(state: &Arc<AppState>, room: &mut MapRoom, now: i64
     companions::tick(state, room, now).await;
 }
 
+pub fn tick_world_status(state: &AppState, room: &mut MapRoom, now: i64) {
+    encounters::tick_world_status(state, room, now);
+}
+
 pub fn tick_encounters(state: &AppState, room: &mut MapRoom, now: i64) {
     encounters::tick(state, room, now);
+}
+
+pub(crate) fn activity_pvp(room: &MapRoom, attacker: &str, target: &str, now: i64) -> Option<bool> {
+    encounters::activity_pvp(room, attacker, target, now)
+}
+
+pub(crate) fn activity_allied(
+    a: &crate::state::OnlinePlayer,
+    b: &crate::state::OnlinePlayer,
+) -> Option<bool> {
+    encounters::activity_allied(a, b)
+}
+
+pub(crate) fn record_activity_damage(
+    room: &mut MapRoom,
+    attacker: &str,
+    target: &str,
+    dealt: f64,
+    killed: bool,
+    now: i64,
+) {
+    encounters::record_activity_damage(room, attacker, target, dealt, killed, now);
 }
 
 pub fn hit_activity_enemy(
@@ -119,10 +268,11 @@ pub fn hit_activity_enemy(
 
 pub(crate) fn start_party_activity(
     state: &AppState,
+    room: &mut MapRoom,
     players: &mut [crate::state::OnlinePlayer],
     now: i64,
 ) -> Value {
-    encounters::start(state, players, "huyetsac", now)
+    encounters::start(state, room, players, "huyetsac", now)
 }
 
 pub fn companion_owner_hurt(player: &mut crate::state::OnlinePlayer, damage: f64, now: i64) {
@@ -194,6 +344,22 @@ pub fn map_entry_error(state: &AppState, save: &Value, map: &str, now: i64) -> O
     hac_thi::map_entry_error(state, save, map, now)
 }
 
+pub fn map_definition(map: &str) -> Option<Value> {
+    encounters::map_definition(map)
+}
+
+pub fn recover_activity_save(state: &AppState, save: &mut Value, id: &str, now: i64) {
+    encounters::recover_save(state, save, id, now);
+}
+
+pub fn activity_terrain_overrides(
+    save: &Value,
+    map: &str,
+    now: i64,
+) -> Option<Vec<(usize, usize, bool)>> {
+    encounters::terrain_overrides(save, map, now)
+}
+
 pub fn movement_allowed(
     state: &AppState,
     save: &Value,
@@ -203,6 +369,7 @@ pub fn movement_allowed(
     now: i64,
 ) -> bool {
     hac_thi::movement_allowed(state, save, map, x, y, now)
+        && encounters::movement_allowed(save, map, x, y, now).unwrap_or(true)
 }
 
 pub fn sect_packet(state: &AppState, record: &SectRecord, player_id: &str) -> Value {
@@ -231,6 +398,24 @@ pub(crate) fn market_item_error(state: &AppState, item: &str) -> Option<&'static
 
 pub(crate) fn can_add_item(state: &AppState, save: &Value, item: &str, qty: u32) -> bool {
     public_rules::can_add(state, save, item, qty)
+}
+
+pub(crate) fn apply_paid_transport(
+    state: &AppState,
+    player: &mut crate::state::OnlinePlayer,
+    warp: &Value,
+    now: i64,
+) -> Result<(), Value> {
+    transport::apply_paid_warp(state, player, warp, now)
+}
+
+pub(crate) fn validate_paid_transport(
+    state: &AppState,
+    player: &crate::state::OnlinePlayer,
+    warp: &Value,
+    now: i64,
+) -> Result<(), Value> {
+    transport::validate_paid_warp(state, player, warp, now)
 }
 
 fn skill_exists(state: &AppState, id: &str) -> bool {
@@ -521,6 +706,46 @@ pub async fn handle_social_cmd(
 mod tests {
     use super::*;
     use crate::state::test_support;
+
+    #[test]
+    fn native_event_save_projection_never_publishes_hidden_journals() {
+        for (kind, native_rift) in [("huthien", false), ("vetnut", true)] {
+            let save = json!({"stones":123,"bag":{"owned":1},"svActivity":{
+                "id":"event","kind":kind,"human":true,"nativeRift":native_rift,
+                "active":true,"stage":2,"damage":45,"lives":3,"revision":7,
+                "roster":[{"id":"other","ipHash":"private"}],
+                "raidLoot":[{"item":"hidden"}],"riftLoot":[{"item":"hidden"}],
+                "raidFloors":[{"mobs":["hidden"]}],"trueLane":4,"return":{"map":"home"}
+            }});
+            let before = save.clone();
+            let public = save_for_client(&save);
+            assert_eq!(save, before, "durable server state must stay intact");
+            assert_eq!(public["stones"], 123);
+            assert_eq!(public["bag"]["owned"], 1);
+            assert_eq!(public["svActivity"]["id"], "event");
+            assert_eq!(public["svActivity"]["stage"], 2);
+            assert_eq!(public["svActivity"]["revision"], 7);
+            for private in [
+                "roster",
+                "raidLoot",
+                "riftLoot",
+                "raidFloors",
+                "trueLane",
+                "return",
+            ] {
+                assert!(
+                    public["svActivity"].get(private).is_none(),
+                    "leaked {kind}/{private}"
+                );
+            }
+        }
+        let ordinary = json!({"svActivity":{"kind":"tamkiep","custom":123}});
+        assert!(matches!(
+            save_for_client(&ordinary),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert_eq!(save_for_client(&ordinary).as_ref(), &ordinary);
+    }
 
     #[test]
     fn email_status_reads_verified_account_state_and_masks_address() {

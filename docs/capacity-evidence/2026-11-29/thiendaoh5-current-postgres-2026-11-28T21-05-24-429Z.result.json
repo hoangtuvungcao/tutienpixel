@@ -1,0 +1,15 @@
+{
+  "game": "thiendaoh5",
+  "startedAt": "2026-11-28T21:05:24.429Z",
+  "finishedAt": "2026-11-28T21:05:35.720Z",
+  "command": [
+    "make",
+    "test-postgres-import"
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+  "afterSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+  "inputFiles": 168,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-current-postgres-2026-11-28T21-05-24-429Z.test.log"
+}

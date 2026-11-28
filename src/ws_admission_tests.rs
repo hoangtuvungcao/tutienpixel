@@ -116,7 +116,10 @@ fn admission_configuration_rejects_invalid_or_out_of_range_values() {
 #[test]
 fn production_requires_an_explicit_connection_ceiling_but_local_modes_keep_defaults() {
     assert_eq!(parse_limit_for_environment(None, None).unwrap(), 512);
-    assert_eq!(parse_limit_for_environment(Some("test"), None).unwrap(), 512);
+    assert_eq!(
+        parse_limit_for_environment(Some("test"), None).unwrap(),
+        512
+    );
     assert!(parse_limit_for_environment(Some("production"), None).is_err());
     assert!(parse_limit_for_environment(Some("staging"), None).is_err());
     assert_eq!(

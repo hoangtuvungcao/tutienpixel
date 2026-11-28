@@ -1,0 +1,26 @@
+{
+  "repo": "tutienpixel",
+  "startedAt": "2026-11-28T21:40:00.280Z",
+  "finishedAt": "2026-11-28T21:40:17.007Z",
+  "command": [
+    "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+    "--test",
+    "mobile/tests/mobile-server-config.test.cjs",
+    "scripts/load-test.test.mjs",
+    "scripts/probe-pixel-scale2-safe-route.test.mjs",
+    "scripts/probe-pixel-scale2.test.mjs"
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "403f0e520e670e99ef8917d1fbb151eb35e0682b026da236e2859b1747d89a1a",
+  "afterSha256": "403f0e520e670e99ef8917d1fbb151eb35e0682b026da236e2859b1747d89a1a",
+  "inputFiles": 80,
+  "summary": [
+    "# tests 91",
+    "# pass 91",
+    "# fail 0",
+    "# skipped 0",
+    "# duration_ms 16676.352189"
+  ],
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-tooling-mobile-final-2026-11-28T21-40-00-269Z.test.log"
+}

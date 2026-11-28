@@ -1,0 +1,54 @@
+{
+  "game": "tutienpixel",
+  "gate": "frontend-current14-staging-verification",
+  "verifiedAt": "2026-11-28T22:34:07.117Z",
+  "pass": true,
+  "credentialPatternHits": 0,
+  "watchedSourceStillCurrent": true,
+  "inputFiles": 97,
+  "currentSha256": "5d00aaa5361229756e2392e1270a423c9c581fe6778c85d392769bc3db5bef81",
+  "frontendResult": "tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.result.json",
+  "artifacts": [
+    {
+      "file": "tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.before.json",
+      "bytes": 14515,
+      "sha256": "d1a6e22761017e8cd5d0554365f04b52219de03956f95914a39c39181acd009e"
+    },
+    {
+      "file": "tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.after.json",
+      "bytes": 14515,
+      "sha256": "d1a6e22761017e8cd5d0554365f04b52219de03956f95914a39c39181acd009e"
+    },
+    {
+      "file": "tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.result.json",
+      "bytes": 2242,
+      "sha256": "705f48a1be0e187b27116dc36fe7825c200727ef58074d06396148ad59fa5708"
+    },
+    {
+      "file": "tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.test-build.log",
+      "bytes": 56012,
+      "sha256": "a60166e0f9513f3bc2f0088353b48f165998f598c59a51d488a6e5ad952bb708"
+    }
+  ],
+  "runtime": [
+    {
+      "path": "web",
+      "files": 1892,
+      "bytes": 126189108,
+      "sha256": "ba75b7641474125d6207cc7c4c10e633e7dd9ae4040aa579b34440f6682d4965"
+    },
+    {
+      "path": "dist/web",
+      "files": 1892,
+      "bytes": 126189108,
+      "sha256": "ba75b7641474125d6207cc7c4c10e633e7dd9ae4040aa579b34440f6682d4965"
+    },
+    {
+      "path": "dist/mobile/www",
+      "files": 1892,
+      "bytes": 126189108,
+      "sha256": "ba75b7641474125d6207cc7c4c10e633e7dd9ae4040aa579b34440f6682d4965"
+    }
+  ],
+  "note": "Compares every file beneath the seven package-web runtime entries; does not build or certify native APK/AppImage/iOS binaries."
+}

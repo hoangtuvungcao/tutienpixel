@@ -1,6 +1,6 @@
 //! Public TruyenTong module #135 and the UI's ten-second stuck recovery.
 use crate::state::{AppState, OnlinePlayer};
-use crate::systems::combat::{add_stones, push_player_state};
+use crate::systems::combat::add_stones;
 use serde_json::{json, Value};
 
 fn error(why: &str) -> Value {
@@ -52,29 +52,70 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, now: i64
         p.save["svStuckRecovery"] = json!({"until":now.saturating_add(10_000),"map":p.map_id,"ep":p.map_epoch,"x":p.x,"y":p.y,"hp":p.hp,"spawn":spawn});
         return Some(json!({"ok":true,"giay":10}));
     }
+    Some(match paid_warp(state, p, now) {
+        Ok(warp) => json!({"ok":true,"cost":10,"_serverWarp":warp}),
+        Err(reply) => reply,
+    })
+}
+
+fn paid_warp(state: &AppState, p: &OnlinePlayer, now: i64) -> Result<Value, Value> {
+    permitted(p, now)?;
     // These are the exact two pads, ellipse, fee and destinations in module #135.
     let (source_x, source_y, map, tx, ty) = match p.map_id.as_str() {
         "tan_vien" => (31.5 * 32.0, 12.5 * 32.0, "bat_quai_thach_phan", 33, 23),
         "bat_quai_thach_phan" => (33.5 * 32.0, 23.5 * 32.0, "tan_vien", 31, 12),
-        _ => return Some(error("Ở đây không có Truyền Tống Trận.")),
+        _ => return Err(error("Ở đây không có Truyền Tống Trận.")),
     };
     if !p.x.is_finite()
         || !p.y.is_finite()
         || (p.x - source_x).powi(2) + (1.4 * (p.y - source_y)).powi(2) > 56.0_f64.powi(2)
     {
-        return Some(error("Hãy đứng trong Truyền Tống Trận."));
+        return Err(error("Hãy đứng trong Truyền Tống Trận."));
     }
     if p.save["stones"].as_i64().unwrap_or(0) < 10 {
-        return Some(error("Cần 10 Linh Thạch."));
+        return Err(error("Cần 10 Linh Thạch."));
     }
     if let Some(why) = super::map_entry_error(state, &p.save, map, now) {
-        return Some(error(&why));
+        return Err(error(&why));
     }
-    add_stones(&mut p.save, -10);
-    push_player_state(p, cmd, None);
-    Some(
-        json!({"ok":true,"cost":10,"stones":p.save["stones"],"_serverWarp":{"map":map,"tx":tx,"ty":ty}}),
-    )
+    let session = state
+        .active_sessions
+        .get(&p.user_id)
+        .map(|session| session.value().clone());
+    Ok(json!({"map":map,"tx":tx,"ty":ty,"_paidTransport":{
+        "cost":10,"sourceMap":p.map_id,"sourceKhu":p.khu,
+        "sourceEpoch":p.map_epoch,"session":session
+    }}))
+}
+
+/// Recheck the server-authored admission against the latest room player while
+/// its transfer lock is held. Only the transfer's private clone is debited.
+pub(super) fn validate_paid_warp(
+    state: &AppState,
+    player: &OnlinePlayer,
+    warp: &Value,
+    now: i64,
+) -> Result<(), Value> {
+    if warp.get("_paidTransport").is_none() {
+        return Ok(());
+    }
+    if paid_warp(state, player, now)? != *warp {
+        return Err(error("Truyền Tống Trận đã thay đổi, hãy thử lại."));
+    }
+    Ok(())
+}
+
+pub(super) fn apply_paid_warp(
+    state: &AppState,
+    player: &mut OnlinePlayer,
+    warp: &Value,
+    now: i64,
+) -> Result<(), Value> {
+    validate_paid_warp(state, player, warp, now)?;
+    if warp.get("_paidTransport").is_some() {
+        add_stones(&mut player.save, -10);
+    }
+    Ok(())
 }
 
 pub(super) fn pending_stuck(p: &mut OnlinePlayer, now: i64) -> Option<Value> {
@@ -119,11 +160,18 @@ mod tests {
         p.x = 31.5 * 32.0;
         p.y = 12.5 * 32.0;
         let reply = handle(&s, &mut p, "truyentong.di", 100_000).unwrap();
+        assert_eq!(reply["_serverWarp"]["map"], "bat_quai_thach_phan");
+        assert_eq!(reply["_serverWarp"]["tx"], 33);
+        assert_eq!(reply["_serverWarp"]["ty"], 23);
+        assert_eq!(reply["_serverWarp"]["_paidTransport"]["cost"], 10);
+        assert_eq!(p.save, before, "dispatch must not debit the live player");
+        let mut draft = p.clone();
+        apply_paid_warp(&s, &mut draft, &reply["_serverWarp"], 100_000).unwrap();
         assert_eq!(
-            reply["_serverWarp"],
-            json!({"map":"bat_quai_thach_phan","tx":33,"ty":23})
+            draft.save["stones"],
+            before["stones"].as_i64().unwrap() - 10
         );
-        assert_eq!(p.save["stones"], before["stones"].as_i64().unwrap() - 10);
+        assert_eq!(p.save, before);
         p.save["hacThi"]["giamDen"] = json!(200_000);
         let before = p.save.clone();
         assert_eq!(

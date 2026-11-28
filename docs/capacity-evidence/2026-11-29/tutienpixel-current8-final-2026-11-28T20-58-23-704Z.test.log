@@ -1,0 +1,924 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+warning: function `upsert_account_to_postgres` is never used
+   --> src/database.rs:422:14
+    |
+422 | pub async fn upsert_account_to_postgres(pool: &PgPool, acc: &AccountRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `upsert_sect_to_postgres` is never used
+   --> src/database.rs:573:14
+    |
+573 | pub async fn upsert_sect_to_postgres(pool: &PgPool, sect: &SectRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `name` is never read
+   --> src/state.rs:784:9
+    |
+781 | pub struct EnemyInstance {
+    |            ------------- field in this struct
+...
+784 |     pub name: String,
+    |         ^^^^
+    |
+    = note: `EnemyInstance` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `save_sects` and `save_market` are never used
+    --> src/state.rs:1403:12
+     |
+ 984 | impl AppState {
+     | ------------- methods in this implementation
+...
+1403 |     pub fn save_sects(&self) {
+     |            ^^^^^^^^^^
+...
+1491 |     pub fn save_market(&self) {
+     |            ^^^^^^^^^^^
+
+warning: method `transact_sect_state` is never used
+   --> src/market_persistence.rs:491:19
+    |
+ 73 | impl AppState {
+    | ------------- method in this implementation
+...
+491 |     pub(crate) fn transact_sect_state(
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `damage_player` is never used
+   --> src/systems/combat/effects.rs:890:15
+    |
+890 | pub(crate) fn damage_player(
+    |               ^^^^^^^^^^^^^
+
+warning: `tutienpixel-server` (bin "tutienpixel-server" test) generated 6 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 51.08s
+     Running unittests src/bin/sync_assets.rs (target/debug/deps/sync_assets-6202e95b34cf320a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/tutienpixel_server-d16cc5ee2470d471)
+
+running 810 tests
+test account_features::tests::verification_expires_limits_attempts_and_requires_six_digits ... ok
+test admin::tests::admin_reports_are_authenticated_durable_and_resolvable ... ok
+test admin::tests::config_updates_validate_catalogs_and_record_history ... ok
+test admin::tests::failed_administrative_commits_preserve_credentials_and_character_progress ... ok
+test account_persistence_tests::failed_login_preserves_the_previous_session_and_retry_commits_the_rotation ... ok
+test admin::tests::feedback_post_publication_error_preserves_receipt_and_retry_never_duplicates ... ok
+test account_persistence_tests::signup_storage_failure_never_publishes_an_account_or_reserves_its_name ... ok
+test admin::tests::feedback_queue_is_bounded_durable_resolvable_and_restart_idempotent ... ok
+test admin::tests::feedback_storage_failure_does_not_publish_or_consume_cooldown ... ok
+test admin::tests::live_adjustment_uses_room_progress_and_preserves_it_through_checkpoint ... ok
+test account_features::tests::email_proof_reset_and_deletion_are_durable_and_revoke_old_credentials ... ok
+test admin::tests::live_socket_teleport_mute_kick_and_ban_are_enforced ... ok
+test deployment::tests::local_modes_do_not_require_production_services ... ok
+test deployment::tests::production_requires_a_valid_https_cors_allowlist ... ok
+test deployment::tests::production_requires_database_and_admin_secret ... ok
+test deployment::tests::unknown_environment_is_rejected ... ok
+test http_security::tests::admin_is_opt_in_and_never_a_player_session ... ok
+test admin::tests::managed_giftcodes_use_the_real_redemption_and_usage_records ... ok
+test admin::tests::moderation_persists_bans_mutes_and_revokes_sessions ... ok
+test http_tests::admin_paths_are_guarded_before_handlers ... ok
+test admin::tests::offline_adjustments_are_validated_persisted_and_audited_without_credentials ... ok
+test http_tests::internal_shutdown_observes_existing_and_new_shutdown_requests ... ok
+test http_tests::character_rest_cannot_read_others_or_write_save ... ok
+test http_tests::concurrent_registration_keeps_one_username ... ok
+test http_tests::periodic_checkpoints_observes_existing_and_new_shutdown_requests ... ok
+test http_tests::readiness_is_not_ready_when_postgres_is_not_configured ... ok
+test http_tests::login_rotates_token_and_rejects_legacy_guest_bypass ... ok
+test password::tests::password_bursts_bound_cpu_workers_and_release_permits ... ok
+test persistence_gate::tests::blocking_helper_also_supports_current_thread_runtime ... ok
+test persistence_gate::tests::blocking_helper_keeps_multithread_runtime_available ... ok
+test persistence_gate::tests::disjoint_accounts_can_commit_together_and_repeated_stripes_are_deduplicated ... ok
+test persistence_gate::tests::patch_excludes_legacy_snapshot_until_publication ... ok
+test http_tests::readiness_rejects_a_server_that_has_begun_shutdown ... ok
+test postgres_storage::tests::account_group_does_not_wait_when_the_connected_queue_is_empty ... ok
+test postgres_storage::tests::account_group_keeps_conflicting_patch_for_the_next_commit ... ok
+test postgres_storage::tests::account_group_shares_success_and_ambiguous_failure_with_all_callers ... ok
+test http_tests::reset_without_email_proof_cannot_change_password ... ok
+test password::tests::salted_passwords_and_legacy_migration ... ok
+test postgres_storage::tests::account_group_respects_job_limit_and_delivers_every_reply ... ok
+test postgres_storage::tests::real_postgres_commits_escrow_receipts_deletion_and_rolls_back_sql_failure ... ok
+test postgres_storage::tests::real_postgres_weekly_closed_standings_survive_deletion_restart_and_sql_rollbacks ... ok
+test snapshot_delta::tests::delta_reconstructs_joins_leaves_null_values_and_removed_fields ... ok
+test snapshot_delta::tests::dropped_delta_is_rejected_until_a_full_resync ... ok
+test snapshot_delta::tests::full_snapshots_still_announce_leaves_to_the_render_gateway ... ok
+test snapshot_delta::tests::movement_stop_emits_one_stationary_sample_before_quiet_idle ... ok
+test snapshot_delta::tests::periodic_full_and_forced_resync_reset_the_baseline ... ok
+test snapshot_delta::tests::reordered_unchanged_entities_emit_no_entity_payload ... ok
+test snapshot_delta::tests::sequence_gaps_repeats_backwards_and_wrap_force_full ... ok
+test snapshot_delta::tests::staged_clone_keeps_baseline_shared_but_advances_independently ... ok
+test snapshot_delta::tests::unchanged_snapshots_can_be_skipped_without_advancing_the_baseline ... ok
+test postgres_storage::tests::account_group_stops_at_non_patch_and_preserves_fifo ... ok
+test postgres_storage::tests::account_patch_advances_baseline_without_removing_unmentioned_records ... ok
+test postgres_storage::tests::account_patch_requires_initialized_unique_existing_accounts ... ok
+test state::account_transactions::tests::account_deletion_retries_while_tournament_publication_is_locked ... ok
+test state::account_transactions::tests::account_deletion_rechecks_sect_and_auction_obligations_at_commit ... ok
+test state::account_transactions::tests::stale_deletion_confirmation_and_failed_storage_preserve_account ... ok
+test state::enemy_variants::tests::native_map_loader_rolls_catalog_variants_from_server_policy ... ok
+test state::enemy_variants::tests::local_spawn_rate_boundaries_and_activity_exclusion_are_authoritative ... ok
+test state::map_rules::population::tests::additions_are_reachable_clear_and_away_from_entry_points ... ok
+test state::enemy_variants::tests::variants_use_catalog_multipliers_and_restore_exact_base_between_respawns ... ok
+test state::enemy_variants::tests::public_material_and_pill_rates_are_independent_and_only_natural_mobs_drop ... ok
+test state::map_rules::population::tests::custom_catalogs_opt_out_and_event_maps_remain_untouched ... ok
+test state::map_rules::population::tests::second_wave_preserves_first_wave_ids_and_original_story_gates ... ok
+test state::map_rules::population::tests::repeated_reads_and_map_aliases_do_not_duplicate_spawns ... ok
+test state::map_rules::population::tests::stock_world_gains_fifty_six_mobs_and_five_bosses_without_changing_balance ... ok
+test state::map_rules::tests::layouts_match_captured_public_function_and_vietnam_midnight ... ok
+test state::map_rules::population::tests::server_rooms_materialize_added_bosses_from_existing_enemy_definitions ... ok
+test state::market_persistence::tests::failed_sql_commit_rolls_back_player_and_preserves_current_credentials ... ok
+test state::market_persistence::tests::ledger_and_player_commit_or_roll_back_together ... ok
+test state::market_persistence::tests::party_sql_failure_restores_every_member ... ok
+test state::market_persistence::tests::market_rejection_restores_all_player_fields_even_when_change_flag_is_false ... ok
+test state::market_persistence::tests::reward_receipt_commits_with_balance_and_replay_does_not_repeat_it ... ok
+test state::market_persistence::tests::every_single_player_transaction_rejects_identity_changes ... ok
+test state::market_persistence::tests::sect_member_save_updates_are_staged_until_commit ... ok
+test state::persistence_tests::invalid_sql_catalogs_fail_before_initializing_state ... ok
+test state::persistence_tests::movement_bounds_match_materialized_maps_and_catalog_aliases ... ok
+test state::persistence_tests::rift_connection_metadata_requires_current_authenticated_socket ... ok
+test state::persistence_tests::persisted_save_comparison_matches_serialized_runtime_and_progress ... ok
+test state::persistence_tests::runtime_documents_are_kept_in_memory_after_a_confirmed_sql_write ... ok
+test systems::combat::activity_transaction_tests::combat_activity_busy_guild_lock_discards_draft_and_later_retry_credits_once ... ok
+test systems::combat::activity_transaction_tests::combat_activity_canonical_cas_survives_all_account_witnesses_replacement ... ok
+test systems::combat::activity_transaction_tests::combat_activity_missing_account_or_bad_guild_batch_never_partially_publishes ... ok
+test systems::combat::activity_transaction_tests::combat_activity_player_guild_and_journal_rollback_retry_restart_together ... ok
+test systems::combat::activity_transaction_tests::combat_activity_revision_guard_rejects_a_fresher_account_and_malformed_journal ... ok
+test systems::combat::audit_tests::active_tu_linh_phase_and_resource_proc_commit_before_packets_and_retry_once ... ok
+test systems::combat::audit_tests::companion_kill_and_cooldown_wait_for_the_same_world_commit ... FAILED
+test systems::combat::audit_tests::canonical_learned_book_authorizes_actual_skill_cast_without_legacy_fields ... ok
+test systems::combat::audit_tests::configured_drop_rates_cover_fractional_and_extra_rolls_without_rng_flakiness ... ok
+test systems::combat::audit_tests::attack_and_skill_costs_cooldowns_and_success_wait_for_the_reward_commit ... ok
+test systems::combat::audit_tests::default_thunder_skill_has_cost_and_real_cooldown ... ok
+test systems::combat::audit_tests::duel_skill_damages_player_and_invalid_targets_never_spend_resources ... ok
+test systems::combat::audit_tests::economy_arithmetic_never_wraps_or_accepts_zero_removal ... ok
+test systems::combat::audit_tests::configured_drop_multiplier_controls_actual_kill_loot_and_keeps_ownership ... ok
+test systems::combat::audit_tests::explicit_basic_target_obeys_distance_and_attack_cooldown ... ok
+test systems::combat::audit_tests::full_snapshot_serialization_reuses_room_payload_and_keeps_each_player_epoch ... ok
+test systems::combat::audit_tests::failed_world_tick_keeps_fractional_meditation_and_vitals_retryable ... FAILED
+test systems::combat::audit_tests::inactive_tu_linh_phase_publishes_but_equip_boundaries_require_sql ... ok
+test systems::combat::audit_tests::leopard_midfight_crossing_rolls_back_retries_and_resets_only_for_a_new_life ... ok
+test systems::combat::audit_tests::lethal_monster_hit_rolls_back_room_rewards_and_packets_then_retries_once ... ok
+test systems::combat::audit_tests::configured_meditation_multiplier_changes_actual_tick_reward_and_retains_fractions ... ok
+test systems::combat::audit_tests::native_respawn_rerolls_variant_and_publishes_authoritative_appearance ... ok
+test systems::combat::audit_tests::passive_observations_advance_without_sql_but_gameplay_stays_atomic ... ok
+test systems::combat::audit_tests::natural_mutant_kill_and_material_loot_share_durable_commit_and_retry ... ok
+test systems::combat::audit_tests::pending_packets_wait_for_recovery_and_never_apply_the_committed_reward_twice ... ok
+test state::account_transactions::tests::session_admission_and_deletion_have_one_serial_commit_order ... ok
+test systems::combat::audit_tests::revival_regeneration_and_dosat_timeout_rollback_and_retry_as_one_world_tick ... FAILED
+test systems::combat::audit_tests::natural_boss_rewards_commit_once_and_real_pickup_survives_restart ... ok
+test systems::combat::audit_tests::staged_offline_formation_and_convoy_patches_preserve_unrelated_latest_rewards ... ok
+test systems::combat::audit_tests::room_snapshots_apply_and_clear_tam_ma_disguise_without_changing_identity ... ok
+test systems::combat::audit_tests::territory_meditation_caps_server_rate_before_grade_and_rejects_nonfinite_rates ... ok
+test systems::combat::audit_tests::self_shield_and_heal_do_not_damage_nearby_enemies_or_charge_when_full ... ok
+test systems::combat::audit_tests::tournament_spectator_cannot_attack_or_cast_and_spends_nothing ... ok
+test systems::combat::audit_tests::quest_material_kills_publish_owned_loot_and_pickup_persists_after_retry ... ok
+test systems::combat::boss_loot::tests::boss_loot_artificial_unknown_and_invalid_multiplier_suppliers_do_not_roll_or_drop ... ok
+test systems::combat::boss_loot::tests::boss_loot_blood_rolls_match_public_hit_and_miss_boundaries_and_keep_guarantees ... ok
+test systems::combat::boss_loot::tests::boss_loot_catalog_validation_never_substitutes_another_material ... ok
+test systems::combat::boss_loot::tests::boss_loot_core_identities_match_every_public_table_entry_without_generic_fallback ... ok
+test systems::combat::boss_loot::tests::boss_loot_fixed_public_essence_and_cleansing_quantities_need_no_chance_roll ... ok
+test systems::combat::boss_loot::tests::boss_loot_guardian_selects_all_seven_uniform_entries_before_catalog_filtering ... ok
+test systems::combat::boss_loot::tests::boss_loot_invalid_random_values_cannot_create_blood_or_fractional_rewards ... ok
+test systems::combat::boss_loot::tests::boss_loot_local_multiplier_scales_selected_quantities_after_the_public_blood_roll ... ok
+test systems::combat::audit_tests::unlearned_unknown_and_distant_skills_do_no_damage ... ok
+test systems::combat::boss_loot::tests::boss_loot_spider_talisman_is_guaranteed_without_a_random_roll ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_invalid_random_samples_cannot_award_and_quantities_are_bounded ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_lethal_crossing_awards_then_clears_only_its_own_fields ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_missing_catalog_or_fractional_miss_still_finishes_the_life_reward ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_rejects_invalid_supplier_hp_and_rate_without_mutating_life ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_requires_strict_previous_and_inclusive_current_threshold ... ok
+test systems::combat::boss_loot::tests::boss_loot_wing_samples_threshold_once_and_keeps_unrelated_life_fields ... ok
+test systems::combat::boss_loot::tests::boss_loot_public_tables_and_real_catalog_have_reachable_grade_four_five_six_suppliers ... ok
+test systems::combat::effects::tests::dot_ticks_skip_overdue_backlog_and_resume_at_one_second_cadence ... ok
+test systems::combat::effects::tests::earth_dash_sweeps_obstacles_and_room_effects_do_not_survive_epoch_change ... ok
+test systems::combat::effects::tests::empty_effect_queue_preserves_state_and_recovers_pending_packets_once ... ok
+test systems::combat::effects::tests::fire_projectile_travels_at_catalog_speed_before_exploding_once ... ok
+test systems::combat::effects::tests::fatal_dot_and_delayed_impact_remain_queued_when_the_reward_save_fails ... ok
+test systems::combat::effects::tests::golden_crow_hits_each_target_once_then_burn_can_kill_and_credit_loot ... ok
+test systems::combat::effects::tests::lightning_telegraph_uses_current_positions_and_stun_is_timed ... ok
+test systems::combat::effects::tests::guided_multishot_preserves_damage_and_follows_target_past_bystanders ... ok
+test systems::combat::audit_tests::territory_kill_exp_uses_room_grade_and_combines_configured_rate_once ... ok
+test systems::combat::effects::tests::ordinary_bolts_stop_at_new_formation_walls_and_cancel_on_owner_epoch_change ... ok
+test systems::combat::effects::tests::player_damage_downing_and_observer_packets_roll_back_until_storage_recovers ... ok
+test systems::combat::effects::tests::ordinary_skill_cast_travels_before_impact_and_can_be_dodged ... ok
+test systems::combat::effects::tests::primary_bolt_hits_primary_and_only_the_catalog_number_of_splash_targets ... ok
+test systems::combat::effects::tests::pvp_requires_both_duel_members_and_respects_safe_maps_and_parties ... ok
+test systems::combat::effects::tests::status_snapshots_preserve_buffs_and_movement_obeys_root_expiry_and_epoch ... ok
+test systems::combat::effects::tests::support_and_mana_formation_use_assigned_team_and_exclude_enemy_old_party_and_spectators ... ok
+test systems::combat::passives::tests::passive_progress_ignores_only_whitelisted_observations_and_root_runtime ... ok
+test systems::combat::passives::tests::passive_progress_keeps_timers_rewards_unknown_fields_and_other_paths_durable ... ok
+test systems::combat::passives::tests::passive_progress_requires_exact_nonobject_shapes ... ok
+test systems::combat::effects::tests::tournament_teams_override_old_alliances_and_spectators_or_ladder_copies_are_never_allies ... ok
+test systems::combat::audit_tests::territory_meditation_exp_uses_room_grade_and_preserves_fractional_carry ... ok
+test systems::combat::passives::tests::passive_inactive_phase_exemption_uses_canonical_selection_on_both_sides ... ok
+test systems::combat::passives::tests::passive_runtime_bang_tam_charges_once_per_window_after_immunity_check ... ok
+test systems::combat::passives::tests::passive_runtime_advanced_spell_surcharge_is_rounded_before_tinh_tam_discount ... ok
+test systems::combat::passives::tests::passive_runtime_health_defenses_only_charge_after_bp_and_follow_public_priority ... ok
+test systems::combat::passives::tests::passive_runtime_dot_tick_does_not_arm_or_consume_ma_khi ... ok
+test systems::combat::passives::tests::passive_runtime_invalid_cast_does_not_pay_or_reset_tinh_tam ... ok
+test systems::combat::passives::tests::passive_runtime_ma_khi_ignores_dot_and_ho_tam_obeys_threshold_duration_and_cooldown ... ok
+test systems::combat::passives::tests::passive_runtime_moc_sinh_runs_once_for_a_real_kill_and_not_a_corpse_or_full_player ... ok
+test systems::combat::passives::tests::passive_runtime_hoa_mach_keeps_unknown_zero_rate_and_extends_only_verified_burns ... ok
+test systems::combat::passives::tests::passive_runtime_moc_xuan_heals_before_downing_and_respects_wounds_and_invulnerability ... ok
+test systems::combat::passives::tests::passive_runtime_observer_damage_and_control_fx_are_once_and_stay_in_the_room ... ok
+test systems::combat::passives::tests::passive_runtime_observer_periodic_fx_fans_out_once_per_actual_tick_proc ... ok
+test systems::combat::passives::tests::passive_runtime_observer_fx_survives_downing_and_nhap_dinh_early_return ... ok
+test systems::combat::passives::tests::passive_runtime_observer_sword_and_kill_fx_each_arrive_once_through_real_attack_handler ... ok
+test systems::combat::passives::tests::passive_runtime_observer_tinh_tam_fx_is_once_on_every_successful_cast_path ... ok
+test systems::combat::passives::tests::passive_runtime_phong_hanh_only_boosts_ground_movement_and_locked_or_unequipped_books_do_nothing ... ok
+test systems::combat::passives::tests::passive_runtime_positive_direct_hits_wake_sleep_before_shields_but_keep_independent_stun ... ok
+test systems::combat::passives::tests::passive_runtime_spell_cost_uses_public_affordability_fallback_and_only_success_resets_idle ... ok
+test systems::combat::passives::tests::passive_runtime_positive_burn_and_wound_ticks_wake_sleep_even_when_fully_shielded ... ok
+test systems::combat::passives::tests::passive_runtime_sword_fourth_connected_hit_respects_misses_timeout_weapon_and_sp ... ok
+test systems::combat::passives::tests::passive_runtime_tho_thuan_requires_stillness_and_preserves_a_stronger_live_shield ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_bad_server_rng_is_rejected_and_quantities_are_bounded ... ok
+test systems::combat::passives::tests::passive_runtime_tu_linh_never_charges_full_or_poor_players_and_does_not_catch_up ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_does_not_duplicate_core_ranked_quest_or_other_owner_rewards ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_ma_bao_independent_numeric_books_and_clothing_boundaries ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_missing_catalog_does_not_reroll_clothing_or_create_unknown_items ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_natural_gate_unknown_kind_and_bad_multipliers_do_not_roll ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_numeric_phap_bao_chances_and_gender_filtered_uniform_shop_match_source ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_private_rates_use_valid_supply_then_local_then_documented_defaults ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_private_weapon_rows_are_independent_and_share_only_named_rate_keys ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_xich_long_armor_and_blood_share_one_exclusive_source_draw ... ok
+test systems::combat::passives::tests::passive_selection_shortcut_keeps_cooldowns_and_live_defenses_on_unequip ... ok
+test systems::combat::passives::tests::passive_selection_shortcut_preserves_auto_selection_and_first_five_limit ... ok
+test systems::combat::public_rare_loot_eligibility_tests::public_rare_loot_live_spider_gate_does_not_rewrite_other_boss_branches_or_artificial_spawns ... ok
+test systems::combat::quest_loot::tests::quest_loot_artificial_unknown_and_variant_suppliers_never_add_materials ... ok
+test systems::combat::quest_loot::tests::quest_loot_cave_key_requires_an_active_quest_and_missing_key_and_stays_single ... ok
+test systems::combat::quest_loot::tests::quest_loot_multiplier_scales_whole_and_fractional_units_but_rejects_invalid_inputs ... ok
+test systems::combat::quest_loot::tests::quest_loot_ore_uses_catalog_supplier_flag_and_private_per_species_rate ... ok
+test systems::combat::public_rare_loot::tests::public_rare_loot_death_draft_adapter_discards_loot_and_packets_on_account_rollback ... ok
+test systems::combat::quest_loot::tests::quest_loot_private_horn_and_material_rates_are_explicit_and_have_exact_boundaries ... ok
+test systems::combat::quest_loot::tests::quest_loot_public_tiger_fang_is_guaranteed_without_a_random_roll ... ok
+test systems::combat::quest_loot::tests::quest_loot_yeu_quai_fragment_gate_uses_flags_and_ownership_without_an_extra_stage_gate ... ok
+test systems::combat::quest_loot::tests::quest_loot_yeu_quai_fragment_precedence_and_independent_bone_roll_match_public_boundaries ... ok
+test systems::combat::quest_loot::tests::quest_loot_yeu_quai_private_bone_rate_respects_configured_policy_and_public_rate_precedence ... ok
+test systems::combat::public_rare_loot_eligibility_tests::public_rare_loot_live_spider_gate_respects_pending_and_closed_dao_without_changing_rolls ... ok
+test systems::combat::quest_loot::tests::quest_loot_yeu_quai_scales_only_the_selected_outcome_and_validates_supplier_and_catalog ... ok
+test systems::combat::quest_loot::tests::quest_loot_actual_seed_suppliers_have_known_material_ids_and_no_invented_ore_amounts ... ok
+test systems::combat::quest_loot::tests::quest_loot_password_papers_follow_public_stage_flags_and_catalog_supplier_ids ... ok
+test systems::combat::quest_loot::tests::quest_loot_yeu_quai_public_source_and_real_seed_have_reachable_fragment_and_bone_suppliers ... ok
+test systems::combat::scheduler_tests::blocked_room_does_not_stop_other_rooms_or_queue_duplicate_ticks ... ok
+test systems::combat::scheduler_tests::bounded_slots_complete_more_rooms_than_the_limit_in_one_frame ... ok
+test systems::combat::scheduler_tests::saturated_frames_rotate_pending_rooms_and_discard_old_work ... ok
+test systems::combat::ui_backend_authority_tests::native_human_activity_kill_and_ranking_share_rollback_and_exactly_once_commit ... ok
+test systems::combat::scheduler_tests::production_world_keeps_independent_rooms_live_and_joins_on_shutdown ... ok
+test systems::combat::ui_backend_authority_tests::native_boss_ranking_uses_committed_capped_hp_loss_and_excludes_copies ... ok
+test systems::combat::ui_backend_authority_tests::tam_ma_native_snapshots_filter_per_recipient_and_clear_newly_hidden_actors ... ok
+test systems::cultivation::audit_tests::canonical_and_legacy_learned_books_reject_repeat_learning_without_consumption ... ok
+test systems::cultivation::audit_tests::breakthrough_sql_failure_restores_vitals_items_appearance_and_packet_sequence ... ok
+test systems::cultivation::audit_tests::dotpha_consumes_exact_cost_and_records_successful_level ... ok
+test systems::cultivation::audit_tests::dotpha_preserves_fractional_dao_hanh_and_respects_public_open_tier ... ok
+test systems::cultivation::audit_tests::dotpha_rejects_invalid_skill_without_any_cost ... ok
+test systems::cultivation::audit_tests::explicit_passive_selection_filters_duplicates_unknown_locked_and_unowned_entries ... ok
+test systems::cultivation::audit_tests::cultivation_sql_failure_never_spends_grants_or_announces_and_can_retry ... ok
+test systems::cultivation::audit_tests::gacha_refunds_books_already_learned_in_canonical_or_legacy_save ... ok
+test systems::cultivation::audit_tests::karma_reduction_requires_money_or_consumable_and_uses_original_amounts ... ok
+test systems::cultivation::audit_tests::learning_a_real_book_consumes_once_and_unlocks_skill ... ok
+test systems::cultivation::audit_tests::legacy_book_normalization_never_infers_unknown_or_unlearned_books ... ok
+test systems::cultivation::audit_tests::legacy_book_normalization_backfills_verified_books_without_touching_unknown_data ... ok
+test systems::cultivation::audit_tests::linhcan_state_uses_nested_ui_contract_and_only_rolls_after_awakening ... ok
+test systems::cultivation::audit_tests::passive_learning_writes_both_markers_and_canonical_gate_requires_exact_one ... ok
+test systems::cultivation::audit_tests::passive_wire_selection_matches_public_order_cap_and_boolean_off ... ok
+test systems::cultivation::audit_tests::passive_wire_uses_public_bag_or_learning_and_realm_gates_without_failed_mutations ... ok
+test systems::cultivation::audit_tests::read_only_and_unhandled_commands_do_not_require_a_storage_write ... ok
+test systems::cultivation::audit_tests::sect_relics_are_paid_and_cannot_be_repeated ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_all_public_choices_record_their_actual_selected_spell ... ok
+test systems::cultivation::audit_tests::skill_selection_learning_and_reward_require_authoritative_ownership ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_capacity_checks_do_not_burn_grants_fragments_or_completion ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_equip_flag_is_transactional_and_ignores_unowned_or_inactive_lessons ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_grant_reconciles_owned_equipment_and_replaces_a_lost_leaf_only_once ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_normal_equipment_commands_finish_and_restart_match_public_state ... ok
+test systems::cultivation::hau_ky::tests::hau_ky_constants_are_grounded_in_recovered_public_source ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_every_command_rolls_back_sql_failure_then_retries_and_restarts ... ok
+test systems::cultivation::bi_tich::tests::bi_tich_requires_realm_real_npc_equipment_history_and_active_fragments ... ok
+test systems::cultivation::hau_ky::tests::hau_ky_loss_retains_pill_and_unprotected_roll_has_exact_seventy_percent_boundary ... ok
+test systems::cultivation::hau_ky::tests::hau_ky_batch_recipe_and_admission_are_atomic ... ok
+test systems::cultivation::hau_ky::tests::hau_ky_recipe_reserves_overlapping_cores_and_consumes_formula_per_pill ... ok
+test systems::cultivation::hau_ky::tests::hau_ky_ready_checks_stage_exp_talismans_and_cooldown_boundary ... ok
+test systems::cultivation::hau_ky::tests::tam_kiep_middle_win_uses_catalog_costs_and_advances_immediately ... ok
+test systems::formation::tests::active_formation_restores_dormant_after_restart_without_charging_twice ... ok
+test systems::formation::tests::begin_charges_server_costs_broadcasts_state_and_replays_without_double_charge ... ok
+test systems::formation::tests::delayed_qua_impact_can_be_dodged_and_dismissal_cancels_pending_hits ... ok
+test systems::formation::tests::dismiss_is_owner_only_and_expiry_ends_the_room_entity ... ok
+test systems::formation::tests::durable_begin_receipt_never_recreates_a_lost_field_or_accepts_changed_intent ... ok
+test systems::formation::tests::empty_formations_preserve_state_and_recover_pending_packets_once ... ok
+test systems::formation::tests::formation_effect_clock_and_restoration_commit_together_or_retry_unchanged ... ok
+test systems::formation::tests::fire_caps_targets_and_lightning_waits_for_windup ... ok
+test systems::formation::tests::join_state_uses_room_revision_and_player_epoch ... ok
+test systems::formation::tests::rejects_stale_epoch_missing_item_and_invalid_point_without_spending ... ok
+test systems::formation::tests::persistence_pending_field_has_no_walls_core_targets_or_runtime_effects ... ok
+test systems::formation::tests::restoration_selects_nearby_allies_and_follows_effect_interval ... ok
+test systems::formation::tests::tu_tuong_initializes_eyes_splits_damage_and_cleans_up_on_departure ... ok
+test systems::formation::tests::upkeep_failure_pauses_effects_and_keeps_balance_until_a_single_durable_retry ... ok
+test systems::formation::tests::unauthenticated_begin_cannot_publish_a_field_or_debit ... ok
+test systems::inventory::boxes::tests::beginner_realm_prefix_forces_fragment_without_using_randomness ... ok
+test systems::inventory::boxes::tests::complete_public_catalogue_references_real_items_and_book_rules ... ok
+test systems::inventory::boxes::tests::consumed_last_box_frees_a_slot_and_canonical_purchased_capacity_is_kept ... ok
+test systems::formation::tests::human_tmc_and_all_hu_thien_floors_reject_formation_begin_without_cost ... ok
+test systems::inventory::boxes::tests::gender_filter_and_equipped_ownership_prefer_missing_outfits ... ok
+test systems::inventory::boxes::tests::legacy_understood_book_markers_preserve_missing_priority_and_duplicate_fallback ... ok
+test systems::inventory::boxes::tests::multi_reward_capacity_failure_rolls_back_box_binding_and_prior_grants ... ok
+test systems::inventory::boxes::tests::puppet_box_does_not_prefer_missing_or_enforce_reward_realm ... ok
+test systems::inventory::boxes::tests::currency_quantity_is_uniform_inclusive_and_not_an_inventory_item ... ok
+test systems::inventory::boxes::tests::stack_and_currency_overflow_leave_the_box_untouched ... ok
+test systems::inventory::boxes::tests::token_gate_ignores_claimed_dao_and_distinguishes_pending_from_registered ... ok
+test systems::inventory::boxes::tests::understood_books_count_as_owned_and_all_owned_sets_duplicate ... ok
+test systems::inventory::boxes::tests::unknown_or_absent_box_does_not_change_save_or_emit_state ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_account_failure_recovers_document_cursor_without_double_credit ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_admission_and_forged_client_outcomes_cannot_grant_items ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_break_requires_real_reconnect_delay_and_preserves_consumed_spells ... ok
+test systems::inventory::boxes::tests::public_binding_rules_propagate_only_for_outfit_box ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_cancel_after_account_rollback_keeps_document_committed_work ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_cancel_revision_cannot_be_undone_by_newer_tick_timestamp ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_disconnected_committed_member_keeps_work_without_offline_credit ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_document_failure_publishes_no_work_or_packets ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_empty_unpaid_awards_keep_existing_account_cursors_until_receipted ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_full_bag_defers_receipt_but_detaches_and_claims_exactly_once ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_full_bag_ui_closes_before_later_atomic_inventory_delivery ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_hidden_policy_is_bounded_and_frozen_per_round ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_hold_release_and_observation_gap_use_only_server_elapsed_time ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_ledger_work_blocks_new_join_after_account_save_rolls_back_personal_work ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_native_attack_hits_bystander_once_and_respects_dodge_and_save_failure ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_new_admission_caps_unclaimed_awards_without_discarding_existing_rewards ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_packets_are_personal_and_phase_warning_matches_next_phase ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_observer_receives_one_final_result_without_an_inventory_award ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_paid_closed_history_prunes_without_reimporting_the_personal_cursor ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_player_history_keeps_live_recent_and_legacy_receipts_but_drops_old_pruned_keys ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_public_schedule_and_warning_boundaries_use_vietnam_time ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_repeated_join_does_not_reset_tension_hold_spells_or_work ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_retention_preserves_unpaid_full_bag_rewards_until_they_are_claimed_once ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_settlement_is_immutable_with_separate_unbound_treasure_draws ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_restart_finds_old_ledger_reward_behind_a_newer_paid_personal_marker ... ok
+test systems::inventory::fishing_rules::con::tests::fishing_con_restart_bootstraps_unresolved_rounds_without_anyone_joining_the_lake ... ok
+test systems::inventory::fishing_rules::tests::actual_hook_hold_commands_settle_one_durable_reward_and_record_with_rollback ... ok
+test systems::inventory::fishing_rules::tests::actual_shop_and_daily_gifts_commit_once_and_board_uses_saved_catches ... ok
+test systems::inventory::fishing_rules::tests::a_full_bag_does_not_burn_an_unpaid_weekly_entitlement ... ok
+test systems::inventory::fishing_rules::tests::basic_cast_keeps_water_cadence_and_miss_validation ... ok
+test systems::inventory::fishing_rules::tests::command_cast_bait_and_events_roll_back_and_durable_receipts_stop_replays ... ok
+test systems::inventory::fishing_rules::tests::collection_prizes_and_heavy_title_are_real_once_only_inventory_grants ... ok
+test systems::inventory::fishing_rules::tests::con_join_save_and_packets_share_the_inventory_draft_commit_boundary ... ok
+test systems::inventory::fishing_rules::tests::con_result_is_delivered_after_leaving_the_lake_and_retries_without_duplicate_items ... ok
+test systems::inventory::fishing_rules::tests::con_status_join_hold_cancel_and_ordinary_cast_routes_are_integrated ... ok
+test systems::inventory::fishing_rules::tests::every_public_lake_species_can_be_rolled_with_real_reward_ids ... ok
+test systems::inventory::fishing_rules::tests::lake_cast_validates_bait_location_realm_strength_and_server_cadence ... ok
+test systems::inventory::fishing_rules::tests::public_legacy_rates_and_local_weight_band_boundaries_are_explicit ... ok
+test systems::inventory::fishing_rules::tests::later_larger_catches_update_the_current_week_history_without_losing_old_maxima ... ok
+test systems::inventory::fishing_rules::tests::missed_bites_reels_and_moving_away_cannot_grant_records ... ok
+test systems::inventory::fishing_rules::tests::new_week_catches_preserve_the_previous_closed_week_record_for_settlement ... ok
+test systems::inventory::fishing_rules::tests::rapid_hold_commands_cannot_create_elapsed_reel_progress ... ok
+test systems::inventory::fishing_rules::tests::record_updates_are_monotonic_and_require_the_actual_inventory_reward ... ok
+test systems::inventory::fishing_rules::tests::source_shop_prices_shared_weekly_caps_and_once_owned_rules_are_enforced ... ok
+test systems::inventory::fishing_rules::tests::view_and_remote_entry_work_before_shore_and_use_fixed_source_destinations ... ok
+test systems::inventory::fishing_rules::tests::weekly_prizes_roll_back_and_commit_once_with_source_binding_after_restart ... ok
+test systems::inventory::fishing_rules::weekly::tests::closed_week_ranking_drives_each_prize_tier_and_excludes_eleventh_place ... ok
+test systems::inventory::fishing_rules::weekly::tests::deletion_before_the_first_claim_freezes_the_original_closed_placements_atomically ... ok
+test systems::inventory::fishing_rules::weekly::tests::exact_public_reward_schedule_and_binding_are_materialized ... ok
+test systems::inventory::quest_rules::tests::convoy_credits_match_public_early_delivery_and_red_gold_rules ... ok
+test systems::inventory::quest_rules::tests::encounter_flags_require_authoritative_matching_objective_and_participation ... ok
+test systems::inventory::quest_rules::tests::kill_progress_requires_matching_stage_and_natural_mutants_and_caps ... ok
+test systems::inventory::quest_rules::tests::legacy_reward_flag_avoids_duplicate_bamboo_charm ... ok
+test systems::inventory::quest_rules::tests::submission_costs_are_atomic_and_do_not_merge_pvp_currencies ... ok
+test systems::inventory::fishing_rules::weekly::tests::failed_table_or_reward_save_never_marks_delivery_and_retry_uses_the_frozen_rank ... ok
+test systems::inventory::fishing_rules::weekly::tests::first_prize_claim_then_account_deletion_and_restart_never_promotes_second_prize ... ok
+test systems::inventory::fishing_rules::weekly::tests::retained_tables_are_bounded_and_expired_weeks_cannot_be_rebuilt_or_rewarded ... ok
+test systems::inventory::seed_rules::tests::activity_rewards_reject_client_completion_and_enforce_vn_daily_limit ... ok
+test systems::inventory::seed_rules::tests::collect_checks_real_nodes_uniqueness_consumption_and_daily_refund ... ok
+test systems::inventory::seed_rules::tests::fishing_respects_bonus_cap_and_buys_bound_pack_atomically ... ok
+test systems::inventory::talisman_rules::tests::depleted_shield_and_knockdown_clear_temporary_status ... ok
+test systems::inventory::talisman_rules::tests::future_tick_clock_still_resumes_live_regeneration ... ok
+test systems::inventory::talisman_rules::tests::kim_long_enforces_realm_and_uses_realm_skill_power ... ok
+test systems::inventory::talisman_rules::tests::map_talisman_commits_one_projectile_and_one_cost_per_request ... ok
+test systems::inventory::talisman_rules::tests::missing_map_target_is_rejected_before_consuming_item_sp_or_cooldown ... ok
+test systems::inventory::talisman_rules::tests::kim_giap_and_toc_hanh_have_different_catalog_effects ... ok
+test systems::inventory::talisman_rules::tests::regeneration_persists_the_final_partial_tick_then_stops_the_clock ... ok
+test systems::inventory::talisman_rules::tests::rejected_talisman_protocol_requests_are_nonconsuming ... ok
+test systems::inventory::talisman_rules::tests::shield_damage_regeneration_and_expiry_are_persistent ... ok
+test systems::inventory::talisman_rules::tests::shield_regeneration_counts_only_the_live_overlap_with_its_duration ... ok
+test systems::inventory::talisman_rules::tests::thanh_tam_uses_catalog_mp_and_sp_with_idempotent_requests ... ok
+test systems::inventory::talisman_rules::tests::static_and_finished_shields_do_not_change_only_the_tick_clock ... ok
+test systems::inventory::tests::arbitrary_owned_material_cannot_be_converted_to_rewards ... ok
+test systems::inventory::tests::bach_khoa_finishes_five_tiers_and_awards_only_once ... ok
+test systems::inventory::tests::bach_khoa_requires_the_real_npc_and_validates_answer ... ok
+test systems::inventory::tests::binding_cleanse_checks_bag_binding_equipment_scroll_and_permanent_market_locks ... ok
+test systems::inventory::tests::bounded_inventory_receipts_reject_evicted_replays_without_blocking_new_requests ... ok
+test systems::inventory::tests::binding_cleanse_concurrent_requests_cannot_unlock_more_copies_than_scrolls ... ok
+test systems::inventory::tests::binding_cleanse_refuses_unresolved_storage_without_consumption_or_success_packet ... ok
+test systems::inventory::tests::binding_cleanse_spends_one_scroll_unlocks_one_copy_and_persists_before_state ... ok
+test systems::inventory::tests::box_opening_commits_server_reward_before_state_and_cannot_reopen_spent_box ... ok
+test systems::inventory::tests::box_opening_storage_failure_keeps_box_and_emits_no_success_state ... ok
+test systems::inventory::tests::client_cannot_set_quest_flags_or_buy_arbitrary_appearance ... ok
+test systems::inventory::tests::equipment_dao_gate_requires_real_relic_not_a_client_or_save_flag ... ok
+test systems::inventory::tests::equipment_swap_and_unequip_return_bound_copies_so_they_cannot_launder_bindings ... ok
+test systems::inventory::tests::equipment_return_overflow_and_empty_slot_are_rejected_without_item_loss ... ok
+test systems::inventory::tests::exhausted_gacha_quest_gate_accepts_canonical_and_legacy_learned_books ... ok
+test systems::inventory::tests::every_later_quest_stage_checks_its_public_objectives ... ok
+test systems::inventory::tests::expired_loot_cannot_be_claimed_before_cleanup_tick ... ok
+test systems::inventory::tests::farm_consumes_seed_waits_and_harvests_matching_crop_once ... ok
+test systems::inventory::tests::food_eat_stores_expiry_and_tick_is_gradual ... ok
+test systems::inventory::tests::food_replacement_does_not_transfer_weaker_food_remaining_time ... ok
+test systems::inventory::tests::food_ticks_read_original_saves_and_migrate_old_local_wrapper ... ok
+test systems::inventory::tests::forge_and_food_consume_bound_copies_first ... ok
+test systems::inventory::tests::forge_is_location_gated_and_consumes_exact_catalog_cost ... ok
+test systems::inventory::tests::forge_rejects_a_full_output_stack_without_consuming_costs ... ok
+test systems::inventory::tests::incomplete_rewards_cannot_be_farmed ... ok
+test systems::inventory::tests::inventory_transport_receipts_scope_replays_to_server_session_and_intent ... ok
+test systems::inventory::tests::item_use_alias_cannot_bypass_ritual_location_or_advance_a_mortal ... ok
+test systems::inventory::tests::gather_requires_real_nearby_prop_and_respawn ... ok
+test systems::inventory::tests::lake_and_qi_surge_use_the_public_garden_locations ... ok
+test systems::inventory::tests::legacy_quest_weapon_flag_normalizes_without_changing_inventory ... ok
+test systems::inventory::tests::nonsellable_and_unknown_owned_items_cannot_be_sold ... ok
+test systems::inventory::tests::npc_sales_consume_bound_copies_first_and_preserve_other_bindings ... ok
+test systems::inventory::tests::npc_sales_use_catalog_prices_and_return_exact_totals ... ok
+test systems::inventory::tests::ordinary_inventory_failure_keeps_bag_loot_and_packets_private ... ok
+test systems::inventory::tests::qi_surge_consumes_dose_and_fills_cultivation_without_duplication ... ok
+test systems::inventory::tests::ordinary_inventory_receipt_prevents_repeat_debit_and_intent_substitution ... ok
+test systems::inventory::tests::quantity_overflow_and_zero_are_rejected ... ok
+test systems::inventory::tests::quest_submission_requires_its_npc_and_consumes_cost_once ... ok
+test systems::inventory::tests::ritual_requires_stage_and_completes_once_at_the_spring ... ok
+test systems::inventory::tests::selected_quest_weapon_uses_public_flag_and_commits_once ... ok
+test systems::inventory::tests::shop_resolves_definition_ids_and_enforces_price_and_daily_limit ... ok
+test systems::inventory::tests::rejected_npc_sales_are_atomic_for_overflow_or_insufficient_quantity ... ok
+test systems::inventory::tests::missing_or_invalid_npc_prices_never_fall_back_to_flat_rewards ... ok
+test systems::inventory::tests::unique_quest_pickup_partial_stack_is_durable_and_preserves_normal_loot ... ok
+test systems::inventory::tests::washing_recipe_requires_water_and_original_five_element_id ... ok
+test systems::inventory::tests::unique_quest_pickup_rechecks_need_and_caps_only_the_five_quest_items ... ok
+test systems::inventory::tests::wardrobe_uses_public_eye_color_field_and_equips_bought_outfits_once ... ok
+test systems::multiplayer::tests::dosat_sql_failure_never_charges_or_broadcasts_and_success_survives_restart ... ok
+test systems::multiplayer::tests::dosat_without_an_authenticated_account_never_activates_or_spends ... ok
+test systems::multiplayer::tests::duel_timeout_counts_actual_damage_and_yield_cannot_hurt_bystanders ... ok
+test systems::multiplayer::tests::huyet_entry_requires_actual_unique_living_party_and_authoritative_location ... ok
+test systems::multiplayer::tests::huyet_entry_persists_only_active_sect_tasks_then_pays_once_via_journal ... ok
+test systems::multiplayer::tests::huyet_progress_recovery_failure_never_changes_or_announces_progress ... ok
+test systems::social_activities::auction::tests::auction_account_pending_ceiling_keeps_old_awards_and_refuses_new_participation ... ok
+test systems::multiplayer::tests::party_survives_map_change_and_disconnect_promotes_remaining_member ... ok
+test systems::multiplayer::tests::invite_requires_recipient_and_promote_kick_requires_leader ... ok
+test systems::inventory::tests::unique_quest_pickup_cannot_duplicate_owned_loot_across_two_khu ... ok
+test systems::social_activities::auction::tests::auction_bid_receipts_minimum_step_and_self_bid_are_authoritative ... ok
+test systems::social_activities::auction::tests::auction_concurrent_equal_bids_across_rooms_have_one_leader_and_one_debit ... ok
+test systems::social_activities::auction::tests::auction_commit_keeps_credentials_rotated_during_the_gameplay_transaction ... ok
+test systems::social_activities::auction::tests::auction_conserves_wallets_bid_escrow_and_offline_refunds_across_restart ... ok
+test systems::social_activities::auction::tests::auction_global_pending_ceiling_rejects_new_escrow_and_claims_release_capacity ... ok
+test systems::social_activities::auction::tests::auction_late_bid_extends_authoritative_deadline_and_does_not_reopen ... ok
+test systems::social_activities::auction::tests::auction_expiry_restart_offline_refund_and_winner_claim_are_exactly_once ... ok
+test systems::social_activities::auction::tests::auction_pending_claim_preserves_all_escrow_on_capacity_and_overflow_failure ... ok
+test systems::social_activities::auction::tests::auction_refund_overflow_is_rejected_before_any_new_debit_or_top_change ... ok
+test systems::social_activities::auction::tests::auction_rows_cannot_be_bought_withdrawn_or_claimed_through_regular_market ... ok
+test systems::social_activities::auction::tests::auction_rotation_retains_old_unclaimed_refunds_and_awards_until_settled ... ok
+test systems::social_activities::auction::tests::auction_validates_packets_clock_realm_money_ceiling_and_catalog ... ok
+test systems::social_activities::auction::tests::auction_unpublished_journal_failure_restores_bid_balance_receipt_and_all_lots ... ok
+test systems::social_activities::auction::tests::auction_view_has_real_durable_sessions_and_old_market_rows_remain_compatible ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_changes_day_at_vietnam_midnight_and_respects_legacy_claims ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_matches_calendar_binds_items_and_wraps_without_resetting_on_missed_days ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_checks_realm_and_actual_tournament_participation ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_rejected_storage_or_full_bag_leaves_no_reward_or_claim ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_receipt_survives_retry_and_restart_and_blocks_duplicate_claim ... ok
+test systems::social_activities::daily_checkin::tests::daily_checkin_rolls_back_partial_rewards_and_keeps_the_request_retryable ... ok
+test systems::social_activities::dao_gia::tests::actual_social_dispatch_handles_daogia_and_duplicate_requests_once ... ok
+test systems::social_activities::dao_gia::tests::exact_receipt_survives_discard_reconnect_restart_and_is_account_scoped ... ok
+test systems::social_activities::dao_gia::tests::full_bag_rolls_back_but_consumed_materials_can_free_the_reward_slot ... ok
+test systems::social_activities::dao_gia::tests::insufficient_and_malformed_resources_fail_without_partial_consumption ... ok
+test systems::social_activities::dao_gia::tests::public_faction_priority_carried_tokens_and_realms_control_eligibility ... ok
+test systems::social_activities::dao_gia::tests::public_price_materials_one_bound_board_and_client_overrides_are_authoritative ... ok
+test systems::social_activities::dao_gia::tests::receipt_book_does_not_evict_old_successes_to_make_replays_chargeable ... ok
+test systems::social_activities::dao_gia::tests::unpublished_journal_failure_rolls_back_staged_fee_materials_bound_board_and_receipt ... ok
+test systems::social_activities::dao_gia::tests::wrong_targets_and_malformed_request_ids_never_mutate_inventory ... ok
+test systems::social_activities::encounters::hau_ky_tests::hau_ky_brew_normal_command_rolls_back_storage_failure_and_survives_restart ... ok
+test systems::social_activities::encounters::hau_ky_tests::hau_ky_ten_optional_blood_lan_nodes_do_not_block_rounds_and_formula_costs_twenty_points ... ok
+test systems::social_activities::encounters::hau_ky_tests::hau_ky_material_nodes_require_real_channel_clearance_capacity_and_only_grant_once ... ok
+test systems::social_activities::encounters::hau_ky_tests::tam_kiep_middle_public_substitute_cores_only_pay_after_real_win_and_atomic_settlement ... ok
+test systems::social_activities::encounters::hau_ky_tests::tam_kiep_real_kill_advances_once_and_recovers_after_failed_settlement ... ok
+test systems::social_activities::encounters::hau_ky_tests::tam_kiep_surrender_retains_pill_cooldown_survives_restart_and_client_flags_fail ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_actual_guardian_damage_assigns_one_token_to_damage_owner_and_sect_gate_only ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_calendar_has_exact_lock_start_admission_and_end_boundaries ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_admission_rejects_outsiders_clones_wrong_location_and_late_entry ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_admission_storage_failure_rolls_back_then_shared_raid_admits_opposing_sects ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_corridor_burn_uses_native_damage_rollback_and_real_death_even_while_flying ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_custody_drops_on_actual_death_and_sealed_lottery_excludes_moved_or_dead_players ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_custody_requires_contribution_and_thirty_seconds_and_reward_is_exactly_once_after_retry ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_disconnect_drops_custody_releases_slot_and_reentry_preserves_contribution ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_frozen_membership_age_does_not_exempt_a_new_sect_leader ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_full_bag_retains_ownership_and_claim_binds_only_new_copies_once ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_native_apex_uses_capped_actual_hp_loss_and_one_shared_finite_pool ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_movement_cancels_sealed_entry_and_late_expiry_tick_cannot_award_pending_loot ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_public_fog_ray_obeys_walls_corners_and_destination_convention ... ok
+test systems::social_activities::dao_gia::tests::source_catalogue_owns_price_materials_and_invalid_catalogues_fail_closed ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_native_opposing_human_death_contribution_and_revive_commit_together ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_portals_use_public_arrival_and_closed_barrier_remains_authoritative ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_reconnect_recovers_canonical_revision_and_owned_inbox_without_granting_items ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_roster_locks_real_aged_sects_and_survives_membership_changes_and_restart ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_server_fog_hides_far_and_silk_enemies_but_keeps_actual_sect_allies ... ok
+test systems::social_activities::encounters::hu_thien::tests::hu_thien_same_revision_floor_claims_cannot_both_publish_and_canonical_survives_last_witness ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_all_roster_disconnects_cannot_claim_after_the_match_deadline ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_catalog_reports_real_queue_and_present_players_survive_delayed_tick ... FAILED
+test systems::social_activities::encounters::pvp::tests::human_activity_completed_elimination_keeps_its_reward_after_a_late_rejoin ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_explicit_legacy_training_stays_separate_from_human_rosters ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_elimination_finishes_real_survival_and_rewards_exactly_once ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_final_roster_refuses_an_unlocked_online_recipient ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_final_roster_storage_failure_blocks_overwrite_without_partial_state ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_final_roster_survives_every_online_witness_requeue_and_rewards_once ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_final_roster_survives_every_witness_starting_a_legacy_encounter ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_native_fatal_damage_lives_and_contribution_commit_together_and_revive_once ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_final_roster_waits_for_deferred_full_saves_in_any_room ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_pvp_overrides_carried_alliances_but_requires_live_roster_phase_and_window ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_queue_is_free_durable_and_admission_rolls_back_the_whole_roster ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_queue_requires_distinct_real_accounts_and_matching_brackets_and_cancels_free ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_receipt_book_bounds_history_and_rejects_evicted_rids ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_rejoin_keeps_lives_and_absence_expires_without_reward_or_reentry_farming ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_rift_npc_damage_only_unlocks_chest_contribution_and_claim_is_atomic ... ok
+test systems::social_activities::encounters::rift::tests::admission_is_calendar_native_identity_ip_ticket_and_storage_gated ... ok
+test systems::social_activities::encounters::rift::tests::five_public_layouts_have_exact_native_dynamic_cells ... ok
+test systems::social_activities::encounters::rift::tests::canonical_recover_extends_chest_deadline_and_retains_admission_after_replacement ... ok
+test systems::social_activities::encounters::pvp::tests::human_activity_transport_receipts_rollback_survive_restart_and_reject_stale_session_actions ... ok
+test systems::social_activities::encounters::rift::tests::dynamic_doors_walls_and_carry_are_actual_server_collision ... ok
+test systems::social_activities::encounters::rift::tests::full_bag_retains_owned_bound_inbox_and_currency_needs_idle_channel ... ok
+test systems::social_activities::encounters::rift::tests::hot_pickup_currency_channel_carry_death_and_owned_grants_are_exactly_once ... ok
+test systems::social_activities::encounters::rift::tests::one_daily_global_pool_is_public_complete_finite_and_replay_stable ... ok
+test systems::social_activities::encounters::rift::tests::real_guard_damage_is_capped_and_failed_storage_cannot_open_a_door ... ok
+test systems::social_activities::encounters::rift::tests::sealed_draw_requires_continuous_contribution_and_restart_drops_unowned_carry ... ok
+test systems::social_activities::encounters::rift::tests::pvp_is_only_live_opposing_players_in_open_chest_region ... ok
+test systems::social_activities::encounters::rift::tests::seals_require_three_real_simultaneous_idle_holders_then_chest_is_contested ... ok
+test systems::social_activities::encounters::rift::tests::source_vision_hides_distant_players_and_respects_closed_dynamic_doors ... ok
+test systems::social_activities::encounters::tests::admission_commits_before_private_map_warp_is_allowed ... ok
+test systems::social_activities::encounters::tests::actual_apex_hp_loss_and_ranking_checkpoint_rollback_retry_and_restart_together ... ok
+test systems::social_activities::encounters::tests::encounter_kills_checkpoint_stage_transition_and_destination ... ok
+test systems::social_activities::encounters::tests::failed_admission_without_an_account_rolls_back_all_player_state ... ok
+test systems::social_activities::encounters::tests::expired_or_displaced_encounters_cannot_receive_hits_or_interactions ... ok
+test systems::social_activities::encounters::tests::ineligible_group_initiator_cannot_consume_other_members_entries ... ok
+test systems::social_activities::encounters::tests::legacy_huthien_commands_reject_training_loot_and_allow_safe_exit ... ok
+test systems::social_activities::encounters::tests::legacy_huthien_entry_does_not_create_a_private_same_sect_training_raid ... ok
+test systems::social_activities::encounters::tests::legacy_huthien_entry_reports_real_admission_error ... ok
+test systems::social_activities::encounters::tests::legacy_huthien_status_does_not_invent_raid_deaths_and_reports_membership_age ... ok
+test systems::social_activities::encounters::tests::rewards_are_transactional_and_idempotent ... ok
+test systems::social_activities::encounters::tests::staged_encounter_hit_defers_checkpoint_to_outer_combat_commit ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_admission_and_phase_rosters_are_atomic_and_use_public_role_selection ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_fatal_hp_real_kill_round_and_ranking_roll_back_and_cannot_replay ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_native_pvp_reserve_support_and_countdown_follow_actual_selected_sides ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_final_player_and_guild_rewards_commit_once_with_result_and_survive_restart ... FAILED
+test systems::social_activities::encounters::tmc::tests::human_tmc_queue_member_can_only_withdraw_self_and_new_day_clears_native_admission ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_rejoin_retains_phase_death_and_absent_guild_cannot_farm_rewards ... FAILED
+test systems::social_activities::encounters::tmc::tests::human_tmc_requires_two_real_aged_guild_rosters_and_privileged_queue_is_free ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_timeout_sums_normalized_hp_and_rounds_reset_without_extra_entry ... ok
+test systems::social_activities::encounters::tests::real_encounter_boss_kills_checkpoint_quest_flags_atomically_and_once ... ok
+test systems::social_activities::encounters::tmc::tests::human_tmc_transport_receipt_replays_original_ack_without_cancelling_a_later_queue ... ok
+test systems::social_activities::feedback::tests::feedback_validates_authoritative_identity_text_and_utf16_bounds ... ok
+test systems::social_activities::giftcode::tests::invalid_expired_and_overflow_rewards_never_consume_a_code ... ok
+test systems::social_activities::giftcode::tests::giftcode_failure_rolls_back_then_retry_credits_exactly_once_and_survives_restart ... ok
+test systems::social_activities::hac_thi::tests::auction_entry_routes_to_public_escrow_and_never_accepts_legacy_ballots ... ok
+test systems::social_activities::hac_thi::tests::bundle_round_trip_preserves_bound_goods_and_is_atomic_at_limits ... ok
+test systems::social_activities::hac_thi::tests::exchange_ignores_injected_price_and_retries_do_not_repeat_items ... ok
+test systems::social_activities::hac_thi::tests::first_trip_can_pack_outside_hours_and_kill_counters_are_gated_and_capped ... ok
+test systems::social_activities::hac_thi::tests::passwords_require_actual_papers_and_prison_branch_locks_movement ... ok
+test systems::social_activities::lam_lang::tests::all_twenty_public_rows_charge_exact_price_and_grant_exact_binding ... ok
+test systems::social_activities::lam_lang::tests::canonical_and_legacy_expansion_and_existing_stack_have_room ... ok
+test systems::social_activities::lam_lang::tests::currency_binding_is_spent_first_and_does_not_bind_unbound_offers ... ok
+test systems::social_activities::lam_lang::tests::capacity_preflight_uses_slot_freed_by_currency_and_preserves_full_bag ... ok
+test systems::social_activities::lam_lang::tests::committed_receipt_replays_without_spending_when_new_sql_writes_fail ... ok
+test systems::social_activities::lam_lang::tests::forged_output_quantity_price_and_gender_do_not_change_public_offer ... ok
+test systems::social_activities::lam_lang::tests::request_receipt_replays_without_spending_and_rejects_other_offer ... ok
+test systems::social_activities::lam_lang::tests::invalid_offer_currency_and_payload_leave_save_unchanged ... ok
+test systems::social_activities::lam_lang::tests::gateway_session_and_high_water_mark_fence_reused_and_evicted_rids ... ok
+test systems::social_activities::lam_lang::tests::stack_overflow_and_malformed_stack_cannot_consume_medals ... ok
+test systems::social_activities::lam_lang::tests::unavailable_journal_blocks_exchange_until_recovery_is_possible ... ok
+test systems::social_activities::market::tests::competing_buyers_in_different_rooms_cannot_buy_the_same_escrow ... ok
+test systems::social_activities::market::tests::escrow_sale_and_claim_are_exactly_once_and_charge_public_fee ... ok
+test systems::social_activities::market::tests::expired_items_and_withdrawal_return_only_to_the_seller_once ... ok
+test systems::social_activities::market::tests::listing_consumes_only_unbound_copies_and_old_request_cannot_post_twice ... ok
+test systems::social_activities::market::tests::locked_and_impossible_orders_leave_save_and_escrow_unchanged ... ok
+test systems::social_activities::market::tests::market_filters_and_search_return_the_ui_contract ... ok
+test systems::social_activities::market::tests::market_protocol_rejects_legacy_invalid_and_out_of_order_sequences_without_mutation ... ok
+test systems::social_activities::market::tests::pending_and_global_market_ceilings_preserve_expired_items_and_sold_proceeds ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_auth_config_eligibility_receipts_and_disabled_event_cannot_be_bypassed ... ok
+test systems::social_activities::market::tests::ordinary_reload_retains_escrow_and_prunes_consumed_rows ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_default_calendar_advances_each_year_and_configured_calendar_is_used ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_full_inventory_keeps_attendance_and_defers_atomic_reward_without_partial_stones ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_boundaries_midnight_presence_and_missed_midnight_are_authoritative ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_global_progress_counts_other_players_but_minimum_personal_participation_is_required ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_inventory_or_sql_failure_rolls_back_daily_grants_fireworks_progress_and_claims ... ok
+test systems::social_activities::market::tests::market_sequence_prunes_settled_rows_and_rejects_evicted_replay_after_reload ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_room_observers_receive_one_effect_only_after_a_successful_new_launch ... ok
+test systems::social_activities::public_events::tan_nien::tests::new_year_lifecycle_grants_daily_uses_server_counters_and_claims_milestones_once ... ok
+test systems::social_activities::public_events::tests::public_events_discovery_uses_actual_scores_and_reports_future_season_without_grants ... ok
+test systems::social_activities::public_events::tests::public_events_surveys_persist_before_ack_rollback_retry_and_survive_restart ... ok
+test systems::social_activities::public_events::tests::public_events_surveys_push_public_contract_and_enforce_submission_bound ... ok
+test systems::social_activities::public_events::tests::public_events_surveys_reject_malformed_configuration_without_publishing_forms ... ok
+test systems::social_activities::public_events::tests::public_events_surveys_require_auth_configured_forms_and_open_times ... ok
+test systems::social_activities::public_events::tests::public_events_surveys_validate_types_choices_other_text_and_utf16_limits ... ok
+test systems::social_activities::public_rules::tests::title_cards_are_consumed_once_and_timed_titles_expire ... ok
+test systems::social_activities::public_rules::tests::flags_validate_colors_and_enforce_change_and_combat_locks ... ok
+test systems::social_activities::rank::completion_tests::encounter_damage_is_cumulative_actual_hp_loss_and_idempotent_across_serialization ... ok
+test systems::social_activities::public_rules::tests::token_exchange_uses_one_currency_at_a_time_and_binds_output ... ok
+test systems::social_activities::rank::completion_tests::public_tournament_points_scale_placement_separately_from_match_wins_and_replay_once ... ok
+test systems::social_activities::rank::completion_tests::all_nine_tabs_keep_complete_sorted_rows_for_client_pagination_and_private_fields_out ... ok
+test systems::social_activities::rank::completion_tests::human_boards_require_real_admitted_opponents_and_deduplicate_each_victim_per_battle ... ok
+test systems::social_activities::rank::completion_tests::boss_damage_uses_only_real_hp_loss_and_period_rollover_never_invents_awarded_history ... ok
+test systems::social_activities::rank::completion_tests::timed_title_projection_never_grants_ownership_and_missing_names_do_not_leak_logins ... ok
+test systems::social_activities::rank::settlement::tests::calendar_cutoffs_match_public_vietnam_rules_and_inverse_period_ids ... ok
+test systems::social_activities::rank::completion_tests::vinh_danh_reads_durable_tournament_team_champions_and_ladder_history_without_snapshots ... ok
+test systems::social_activities::rank::settlement::tests::bounded_unpaid_backlog_retries_existing_tables_when_new_freeze_is_blocked ... ok
+test systems::social_activities::rank::settlement::tests::all_public_prizes_are_valid_and_bound_rules_do_not_bind_unrelated_items ... ok
+test systems::social_activities::rank::settlement::tests::deferred_disconnect_owns_its_save_until_both_award_and_escrow_drain_can_run ... ok
+test systems::social_activities::rank::settlement::tests::deleted_frozen_winner_is_forfeited_without_promoting_runner_up ... ok
+test systems::social_activities::rank::settlement::tests::escrow_keys_quantities_and_bound_partial_drains_are_checked ... ok
+test systems::social_activities::rank::settlement::tests::deletion_waits_for_other_tournament_rewards_before_freezing_placements ... ok
+test systems::social_activities::rank::settlement::tests::escrow_survives_more_than_eight_periods_restart_and_failed_partial_delivery ... ok
+test systems::social_activities::rank::settlement::tests::full_inventory_reserves_its_prize_and_online_delivery_is_atomic ... ok
+test systems::social_activities::rank::settlement::tests::freeze_and_prize_failures_hide_history_then_retry_and_restart_award_exactly_once ... ok
+test systems::social_activities::rank::settlement::tests::old_unpublished_tables_keep_their_receipts_when_a_new_award_prunes_history ... ok
+test systems::social_activities::rank::settlement::tests::only_reserved_closed_tables_expire_and_expired_history_cannot_be_reconstructed ... ok
+test systems::social_activities::rank::settlement::tests::pending_tournament_queue_prevents_early_freeze_and_current_views_remain_pure ... ok
+test systems::social_activities::rank::settlement::tests::reserved_inventory_full_prize_is_not_repeated_after_history_publication_failure ... ok
+test systems::social_activities::rank::settlement::tests::weekly_tusi_title_requires_an_observed_rollover_and_is_a_real_durable_award ... ok
+test systems::social_activities::sect::tests::chopping_mission_checks_real_tree_persists_progress_and_rewards_once ... ok
+test systems::social_activities::rank::tests::ranks_expose_public_ui_fields_and_sort_real_progress_without_a_synthetic_score ... ok
+test systems::social_activities::sect::tests::chopping_mission_rejects_dead_remote_invalid_and_too_fast_actions ... ok
+test systems::social_activities::sect::tests::declining_invites_keeps_the_cooldown_and_expired_invites_do_not_join ... ok
+test systems::social_activities::sect::tests::failed_joins_and_duplicate_name_emblem_leave_tokens_untouched ... ok
+test systems::social_activities::sect::tests::donation_and_notifications_replay_once_after_sql_commit_and_restart ... ok
+test systems::social_activities::sect::tests::invitations_require_authority_and_only_the_recipient_can_answer ... ok
+test systems::social_activities::sect::tests::kill_mission_uses_new_server_kills_and_day_rollover_preserves_active_work ... ok
+test systems::social_activities::sect::tests::membership_approval_roles_and_chat_reach_players_in_other_rooms ... ok
+test systems::social_activities::sect::tests::mission_materials_rewards_and_request_receipts_are_authoritative ... ok
+test systems::social_activities::sect::tests::public_sect_creation_and_donation_rules_match_the_displayed_state ... ok
+test systems::social_activities::sect::tests::sect_mutations_roll_back_sql_failure_before_sending_events ... ok
+test systems::social_activities::sect::tests::task_payout_recovery_failure_never_sends_success_or_consumes_materials ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_advanced_bridge_and_cloudy_mirror_validate_kinds_indices_repairs_and_deadlines ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_advanced_settings_remain_host_only_boolean_atomic_and_opt_in ... ok
+test systems::social_activities::sect::tests::task_payout_sql_commit_restarts_and_replays_once ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_chieu_hon_uses_real_ghost_position_one_match_charge_and_public_range ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_disguise_and_bridge_runtime_only_transform_copied_world_snapshots ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_ferry_uses_authoritative_route_seats_docks_pause_and_reboard_cooldown ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_hound_routes_on_land_bounds_chase_barks_and_accepts_one_server_checked_food ... ok
+test systems::social_activities::sect::tests::membership_changes_clear_live_tracker_and_persist_cancelled_tasks_even_offline ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_advanced_neutral_assignment_is_private_and_only_sealing_grants_solo_win ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_huyen_requires_server_verified_tasks_alive_observed_target_and_exact_cooldown ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_huyen_breaks_on_valid_attack_shield_meeting_death_leave_and_lobby_reset ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_mirror_is_proximity_scoped_clouds_hide_regions_and_leaving_stops_feed ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_incense_proves_only_an_assigned_verified_task_and_water_requires_three_places ... ok
+test systems::social_activities::tam_ma::tests::advanced_tests::tam_ma_stuck_recovery_cannot_bypass_cut_bridge_or_paused_ferry ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_chimes_require_real_bridge_motion_and_respect_shared_cooldown_and_hearing_range ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_cloud_rims_same_bush_and_walls_use_actual_public_terrain ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_is_opt_in_phase_scoped_and_cannot_be_forged_by_command_fields ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_red_eyes_are_range_role_and_slot_scoped_without_disclosing_secrets ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_snow_is_bounded_and_meetings_clear_history_without_restarting_weather ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_snow_uses_true_mask_and_expires_without_idle_renewal ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_chimes_reject_idle_ghost_offline_ferry_and_cut_bridge_sources ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_tile_metadata_reads_captured_typed_objects_and_plain_arrays_identically ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_visibility_is_recipient_scoped_and_preserves_basic_and_ghost_rules ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_weather_windows_have_exact_public_edges_and_repeat_from_match_start ... ok
+test systems::social_activities::tam_ma::tests::ordinary_world_tam_ma_heartbeat_skips_the_global_registry_lock ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_moon_blocks_sabotage_and_only_shortens_accepted_kill_or_shield_cooldowns ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_admission_capacity_replay_and_no_orphan_private_map_access ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_chieu_anh_validates_target_and_consumes_only_an_accepted_inspection ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_completed_match_durably_credits_stage29_living_ghost_and_both_teams_not_early_leave ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_completed_quest_credit_includes_offline_grace_but_excludes_expiry_before_result ... ok
+test systems::social_activities::tam_ma::tests::environment_tests::tam_ma_environment_snow_rejects_ghost_offline_ferry_offmap_and_discontinuous_motion ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_chieu_anh_uses_successful_server_vent_history_and_exact_lookback ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_completed_quest_credit_and_return_commit_together_but_early_return_has_no_credit ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_completed_quest_credit_is_preserved_by_automatic_lobby_timeout_return ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_completed_quest_credit_rolls_back_and_retries_after_lobby_reset ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_disconnect_grace_reconnect_and_restart_recovery_do_not_grant_rewards ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_expired_runtime_receipts_cannot_reopen_or_leave_a_later_match ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_fog_repair_and_vent_pair_validate_proximity_and_cooldown ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_ghost_voice_never_reaches_living_or_living_meeting_history ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_guardian_checks_role_range_life_and_one_charge_per_round ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_ho_than_absorbs_one_hit_after_guardian_and_preserves_kill_cooldown ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_kill_cooldown_range_ally_and_ghost_actions_are_server_authoritative ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_linh_phu_requires_personal_tasks_and_one_valid_private_choice ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_matchmaking_starts_only_when_ten_present_after_countdown ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_leave_reassigns_host_parity_and_result_returns_to_clean_lobby ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_linh_phu_excludes_ma_ghosts_and_finished_matches ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_medium_uses_server_corpse_time_and_lamps_are_proximity_scoped ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_medium_selects_nearest_corpse_without_client_target_or_time ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_meeting_range_vote_phases_private_votes_tie_and_resume ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_request_receipts_bind_session_command_and_payload ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_real_websocket_ferry_rejects_aboard_movement_and_restores_after_disembark ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_real_websocket_lobby_roles_kill_report_snapshot_and_return ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_rejected_admission_and_live_or_orphan_return_never_publish_success ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_sabotage_requires_real_holders_in_range_and_timeout_finishes_match ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_settings_require_host_lobby_and_validate_atomically ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_sealing_reveals_only_when_enabled_and_final_result_lists_roles ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_talismans_survive_meetings_but_reset_with_vent_history_between_matches ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_tasks_enforce_assignment_position_duration_interrupt_and_duplicate ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_world_roster_hides_only_dead_or_departed_members ... ok
+test systems::social_activities::tests::native_event_save_projection_never_publishes_hidden_journals ... ok
+test systems::social_activities::tests::email_status_reads_verified_account_state_and_masks_address ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_secondary_role_settings_validate_atomically_and_assign_privately ... ok
+test systems::social_activities::tests::preference_dispatch_commits_before_ack_and_replays_after_restart ... ok
+test systems::social_activities::tests::preference_updates_persist_clean_values_and_reject_older_versions ... ok
+test systems::social_activities::tests::tournament_exchange_dispatch_uses_durable_player_commit ... ok
+test systems::social_activities::transport::tests::pads_charge_exactly_and_never_trust_a_client_destination ... ok
+test systems::social_activities::transport::tests::stuck_waits_then_uses_current_map_spawn_and_cancels_on_movement_or_damage ... ok
+test systems::social_competitions::chien_bang::tests::account_storage_failure_retains_result_and_reward_until_crash_safe_retry ... ok
+test systems::social_competitions::chien_bang::tests::copy_ai_uses_real_combat_instead_of_client_reported_damage ... ok
+test systems::social_competitions::chien_bang::tests::daily_settlement_is_once_human_only_durable_and_titles_expire ... ok
+test systems::social_activities::transport::tests::tam_ma_stuck_recovery_public_command_and_heartbeat_honor_map_and_durable_lock ... ok
+test systems::social_competitions::chien_bang::tests::disconnect_records_offline_loss_and_durable_return_without_stale_match ... ok
+test systems::social_activities::tam_ma::tests::tam_ma_start_bounds_clamps_roles_and_never_discloses_other_roles_or_tasks ... ok
+test systems::social_competitions::chien_bang::tests::entitlements_wait_for_all_bag_slots_and_branch_change_removes_old_seat ... ok
+test systems::social_competitions::chien_bang::tests::failed_player_commit_preserves_challenge_turn_and_pending_rewards ... ok
+test systems::social_competitions::chien_bang::tests::postgres_persistence_does_not_fall_back_to_legacy_json ... ok
+test systems::social_competitions::chien_bang::tests::offline_daily_entitlement_survives_reload_and_reconnect_receipt_prevents_replay ... ok
+test systems::social_competitions::chien_bang::tests::public_profiles_view_inspection_and_five_rank_challenge_are_authoritative ... ok
+test systems::social_competitions::chien_bang::tests::purchase_is_durable_rolls_back_failed_writes_and_replays_once_after_restart ... ok
+test systems::social_competitions::chien_bang::tests::real_copy_kill_countdown_isolation_rank_swap_and_win_reward_happen_once ... ok
+test systems::social_competitions::chien_bang::tests::return_warp_replays_after_crash_and_only_matching_durable_ack_removes_it ... ok
+test systems::social_competitions::chien_bang::tests::storage_failure_never_charges_turn_and_confirmed_result_remains_pending ... ok
+test systems::social_competitions::phong_dia::tests::capped_recent_sect_damage_selects_holder_not_last_hit_and_bia_never_drops_loot ... ok
+test systems::social_competitions::phong_dia::tests::automatic_khu_selection_prefers_registered_battle_then_owned_then_last_vacant ... ok
+test systems::social_competitions::chien_bang::tests::ten_turns_reset_at_22_and_purchase_prices_are_trusted_and_serialized ... ok
+test systems::social_competitions::chien_bang::tests::timeout_uses_health_percentage_ties_lose_and_loss_completes_only_story_task ... ok
+test systems::social_competitions::phong_dia::tests::capture_cancels_previous_warning_and_restarts_it_after_protection ... ok
+test systems::social_competitions::phong_dia::tests::exp_multiplier_matches_public_territory_ranges_only ... ok
+test systems::social_competitions::phong_dia::tests::contested_pvp_is_between_registered_old_members_and_beacon_blocks_all_outside_war ... ok
+test systems::social_competitions::phong_dia::tests::contested_territory_allies_use_eligible_roster_not_enemy_flags_or_party ... ok
+test systems::social_competitions::phong_dia::tests::escrow_permissions_two_khu_full_refund_and_deadline_are_authoritative ... ok
+test systems::social_competitions::phong_dia::tests::failed_close_keeps_latest_capture_and_history_until_commit_is_retried ... ok
+test systems::social_competitions::phong_dia::tests::holding_until_close_awards_rank_once_and_only_loser_gets_half_deposit_back ... ok
+test systems::social_competitions::phong_dia::tests::holder_regeneration_caps_defenders_and_shockwaves_warn_then_damage_only_attackers ... ok
+test systems::social_competitions::phong_dia::tests::public_vn_schedule_khu_and_cultivation_multipliers_match_boundaries ... ok
+test systems::social_competitions::phong_dia::tests::legacy_escrow_batch_failure_never_publishes_partial_treasury_or_receipts ... ok
+test systems::social_competitions::phong_dia::tests::no_holder_refunds_all_losers_and_persistent_treasury_receipts_prevent_replay ... ok
+test systems::social_competitions::phong_dia::tests::registration_rechecks_treasury_after_a_concurrent_sect_spend ... ok
+test systems::social_competitions::phong_dia::tests::invalid_legacy_debit_rolls_back_the_entire_staged_batch ... ok
+test systems::social_competitions::phong_dia::tests::snapshot_failure_at_settlement_preserves_owner_rank_refund_and_retry ... ok
+test systems::social_competitions::phong_dia::tests::territory_exit_replays_after_crash_and_ack_failure_retains_the_queue ... ok
+test systems::social_competitions::phong_dia::tests::simultaneous_registration_is_serialized_and_storage_error_never_debits ... ok
+test systems::social_competitions::phong_dia::tests::signup_and_cancellation_commit_registry_treasury_and_receipt_together ... ok
+test systems::social_competitions::phong_dia::tests::uncontested_territory_awards_once_and_entry_rechecks_actual_membership_age ... ok
+test systems::social_competitions::tests::absent_private_tables_never_charge_or_create_a_cart ... ok
+test systems::social_competitions::tests::authoritative_receive_fees_daily_cap_and_rejection_are_atomic ... ok
+test systems::social_competitions::tests::cart_follow_idle_destruction_expiry_and_regeneration_use_server_time ... ok
+test systems::social_competitions::tests::damage_bucket_caps_burst_and_excludes_expired_contributions ... ok
+test systems::social_competitions::tests::offline_convoy_patches_preserve_concurrent_rewards_and_ignore_later_convoys ... ok
+test systems::social_competitions::tests::convoy_quest_delivery_credits_wait_for_commit_and_survive_restart ... ok
+test systems::social_competitions::tests::failed_end_keeps_cart_and_flag_then_retries_without_resurrection ... ok
+test systems::social_competitions::tests::failed_robbery_commit_keeps_both_owners_and_damage_unchanged_until_retry ... ok
+test systems::social_competitions::tests::offline_expiry_clears_durable_account_and_reconnect_cannot_restore_the_cart ... ok
+test systems::social_competitions::tests::offline_owner_loses_cart_once_and_stale_reconnect_cannot_steal_it_back ... ok
+test systems::social_competitions::tests::pending_convoy_output_waits_until_storage_recovery_confirms_snapshot ... ok
+test systems::social_competitions::tests::robbery_uses_recent_damage_winner_and_never_grants_normal_monster_loot ... ok
+test systems::social_competitions::tests::route_transfer_preserves_hp_deadlines_and_real_delivery_rewards_once ... ok
+test systems::tournament::tests::bracket_byes_preserve_all_entrants_and_private_match_instances ... ok
+test systems::social_competitions::tests::self_party_red_flag_and_daily_robbery_cap_protect_cart ... ok
+test systems::social_competitions::tests::staged_robbery_defers_offline_projection_to_outer_account_commit ... ok
+test systems::social_competitions::tests::stale_runtime_cannot_resurrect_a_durably_ended_cart ... ok
+test systems::tournament::tests::daily_gifts_keep_per_session_bound_tan_do_and_win_points_idempotent ... ok
+test systems::tournament::tests::disconnected_entrant_and_pending_reward_block_deletion_until_settlement ... ok
+test systems::tournament::tests::durable_warp_peek_requires_matching_ack_and_storage_failure_retains_it ... ok
+test systems::tournament::tests::legacy_reward_without_ranking_metadata_never_invents_historical_points ... ok
+test systems::tournament::tests::exchange_binds_items_checks_gender_ownership_quantity_and_durable_payment ... ok
+test systems::tournament::tests::exchange_replays_transport_receipt_once_and_rejects_conflicting_rid ... ok
+test systems::tournament::tests::public_schedule_boundaries_weekend_team_and_realm_gates ... ok
+test systems::tournament::tests::exchange_without_account_does_not_mutate_player ... ok
+test systems::tournament::tests::missing_players_get_twenty_seconds_to_rejoin_then_forfeit ... ok
+test systems::tournament::tests::postgres_persistence_does_not_fall_back_to_legacy_json ... ok
+test systems::tournament::tests::restart_recovers_active_entry_and_spectators_but_never_reenters_finished_matches ... ok
+test systems::tournament::tests::reward_settlement_is_atomic_for_online_and_offline_accounts_and_replays_once ... ok
+test systems::tournament::tests::registration_cancel_caps_restart_and_failed_persistence_are_authoritative ... ok
+test systems::tournament::tests::solo_real_damage_countdown_timeout_rewards_and_reconnect ... ok
+test systems::tournament::tests::rewards_wait_for_admission_retained_disconnect_and_pending_combat_owners ... ok
+test systems::tournament::tests::team_three_vs_three_balances_reserves_friendly_fire_and_team_elimination ... ok
+test systems::tournament::tests::spectator_cannot_fight_and_stale_restart_markers_clear ... ok
+test ws::account_integration_tests::character_creation_storage_failure_has_no_spawn_and_retry_is_durable ... ok
+test ws::account_integration_tests::administrator_warp_retries_after_storage_recovery_without_losing_the_instruction ... ok
+test ws::account_integration_tests::failed_transfer_refund_preserves_formation_end_and_pending_state ... ok
+test ws::account_integration_tests::direct_paid_warp_storage_failure_refunds_and_never_announces_a_destination ... ok
+test ws::account_integration_tests::map_transfer_cannot_restore_credentials_rotated_while_waiting_for_the_room ... ok
+test ws::account_integration_tests::live_survey_push_submission_persists_before_ack_and_reconnect_denies_duplicate ... ok
+test ws::appearance::tests::creation_keeps_catalog_cosmetics_and_discards_forged_progress_and_effects ... ok
+test ws::appearance::tests::creation_rejects_oversized_nested_unknown_or_locked_known_choices ... ok
+test ws::appearance::tests::legacy_public_configuration_derives_realm_and_equipment_from_save ... ok
+test ws::appearance::tests::public_configuration_preserves_authoritative_render_art_and_clears_removed_equipment ... ok
+test ws::appearance::tests::special_weapon_visuals_require_saved_book_relic_realm_and_compatible_weapon ... ok
+test ws::audit_tests::duplicate_sessions_and_username_guest_takeover_are_rejected ... ok
+test ws::audit_tests::disconnected_progress_is_retained_until_durable_before_next_session ... ok
+test ws::audit_tests::home_revive_keeps_current_progress_mana_and_skill_cooldowns ... ok
+test ws::audit_tests::khu_transfer_preserves_valid_positions_before_first_tile_center ... ok
+test ws::audit_tests::live_command_warps_change_rooms_preserve_vitals_and_ignore_injected_destinations ... ok
+test ws::audit_tests::live_feedback_storage_error_is_honest_and_immediately_retryable ... ok
+test ws::audit_tests::live_feedback_uses_authenticated_identity_and_survives_replay_and_reconnect ... ok
+test ws::audit_tests::live_formation_charges_once_rejects_stale_epoch_and_restores_cooldown_on_reconnect ... ok
+test ws::audit_tests::live_giftcode_failure_ack_is_truthful_and_retry_redeems_once ... ok
+test ws::audit_tests::live_login_backfills_known_legacy_book_markers_before_initial_state ... ok
+test ws::audit_tests::live_inventory_receipts_replay_once_and_reset_only_on_new_server_session ... ok
+test ws::audit_tests::live_login_clears_stale_sect_task_tracker_without_membership ... ok
+test ws::audit_tests::live_medal_shop_preserves_request_id_across_new_rids_and_persists_exact_exchange ... ok
+test ws::audit_tests::live_ordinary_world_heartbeat_and_chat_skip_busy_tam_ma_registry ... ok
+test ws::audit_tests::live_moves_bound_animation_flight_epoch_coordinates_and_speed ... ok
+test ws::audit_tests::live_player_inspection_matches_ui_charges_configured_sp_and_keeps_private_data_out ... ok
+test ws::audit_tests::live_socket_character_and_reward_replays_cannot_mutate_progress ... ok
+test ws::audit_tests::live_socket_rejects_username_spoof_and_duplicate_account_session ... ok
+test ws::audit_tests::live_stone_dialogue_uses_actual_interactable_and_reusable_boards_buy_once ... ok
+test ws::audit_tests::live_two_player_party_chat_and_duel_use_the_actual_client_actions ... ok
+test ws::audit_tests::live_whispers_reject_ambiguous_names_and_enforce_admin_mute ... ok
+test ws::audit_tests::live_whispers_use_client_fields_and_deliver_privately_across_maps ... ok
+test ws::audit_tests::map_transfer_resets_spot_revive_quota ... ok
+test ws::audit_tests::movement_pose_only_relays_public_animation_names ... ok
+test ws::audit_tests::map_transition_requires_adjacent_portal_and_proximity ... ok
+test ws::audit_tests::movement_visuals_cannot_enable_meditation_or_report_fake_death ... ok
+test ws::audit_tests::reconnect_restores_spot_revive_quota_without_resetting_it ... ok
+test ws::audit_tests::reconnect_restores_vitals_and_cooldown_instead_of_refilling ... ok
+test ws::audit_tests::session_snapshot_keeps_offline_rewards_committed_after_initial_authentication ... ok
+test ws::audit_tests::shutdown_drains_idle_sockets_and_persists_latest_live_progress ... ok
+test ws::audit_tests::reconnect_upgrades_legacy_weapon_flag_before_authoritative_state ... ok
+test ws::audit_tests::spawn_storage_failure_emits_no_character_state_and_retry_commits ... ok
+test ws::audit_tests::trusted_match_warp_keeps_isolated_khu_vitals_and_tournament_state ... ok
+test ws::audit_tests::spot_revive_acknowledges_once_and_raw_revive_keeps_existing_events ... ok
+test ws::movement::tests::client_corner_slide_is_accepted_and_charged_for_the_clear_detour ... ok
+test ws::movement::tests::complete_wall_blocks_endpoints_that_are_both_walkable ... ok
+test ws::audit_tests::websocket_identity_requires_current_token_not_username ... ok
+test ws::movement::tests::decorations_props_and_conditional_quest_material_follow_client_tiles ... ok
+test ws::audit_tests::wrapped_revive_rejects_alive_invalid_mode_and_exhausted_spot_without_mutation ... ok
+test ws::movement::tests::feet_rectangle_rejects_sides_and_top_but_respects_integer_rounding ... ok
+test ws::movement::tests::changing_maps_replaces_the_single_connection_cache_and_horse_stays_on_ground ... ok
+test ws::movement::tests::current_catalog_maps_and_aliases_build_without_materializing_daily_spawns ... ok
+test ws::movement::tests::flying_uses_one_way_cliffs_and_still_blocks_solid_objects ... ok
+test ws::movement::tests::invalid_coordinates_and_insufficient_credit_are_rejected ... ok
+test ws::movement::tests::dynamic_cut_tiles_block_crossing_and_repair_restores_cached_geometry ... ok
+test ws::movement::tests::flight_requires_equipped_mount_realm_and_valid_boolean_intent ... ok
+test ws::movement::tests::flight_speed_uses_only_authorized_mount_and_tam_ma_skips_bonuses ... ok
+test ws::movement::tests::sweep_catches_short_corner_clips_between_sampled_positions ... ok
+test ws::movement::tests::movement_speed_uses_ground_equipment_slots_and_realm_not_client_bonuses ... ok
+test ws::movement::tests::native_rift_dynamic_maps_build_and_closed_doors_block_both_flight_modes ... ok
+test ws::movement::tests::public_client_axis_steps_remain_valid_when_batched_into_network_reports ... ok
+test ws::territory_integration_tests::reconnect_to_foreign_land_chooses_owned_khu_40_and_preserves_vitals ... ok
+test ws::territory_integration_tests::live_portal_automatically_enters_owned_khu_and_lists_all_40_khu ... ok
+test ws::transport::tests::byte_limit_charges_reserved_string_capacity ... ok
+test ws::transport::tests::ack_state_and_map_are_fifo_barriers_with_exact_original_bytes ... ok
+test ws::transport::tests::byte_limit_counts_utf8_bytes_and_the_message_in_flight ... ok
+test ws::transport::tests::changed_epochs_and_equal_or_backwards_sequences_are_not_replaced ... ok
+test ws::transport::tests::consecutive_full_snapshots_keep_only_the_strictly_newer_tail ... ok
+test ws::transport::tests::closed_input_drains_packets_in_fifo_order_and_preserves_bytes ... ok
+test ws::transport::tests::malformed_unknown_legacy_and_delta_packets_are_preserved_as_barriers ... ok
+test ws::transport::tests::new_ingress_does_not_restart_a_send_waiting_for_flush ... ok
+test ws::transport::tests::continuing_snapshot_ingress_does_not_refresh_the_write_deadline ... ok
+test ws::transport::tests::pending_message_limit_includes_the_socket_message_in_flight ... ok
+test ws::transport::tests::preexisting_ingress_overflow_disconnects_before_sending_it ... ok
+test ws::transport::tests::replacing_a_snapshot_at_the_message_limit_does_not_reject_it ... ok
+test ws::transport::tests::socket_error_wakes_a_stalled_writer_and_releases_its_input ... ok
+test ws::transport::tests::stalled_flush_keeps_receiving_and_detects_overload_before_write_timeout ... ok
+test ws::transport::tests::stalled_socket_times_out_and_closes_input_even_while_the_sender_is_idle ... ok
+test ws::territory_integration_tests::reconnect_without_any_eligible_territory_returns_to_home_spawn ... ok
+test ws::territory_integration_tests::territory_tick_and_spawn_entry_checks_complete_without_reversed_room_locks ... ok
+test ws_admission::tests::admission_configuration_rejects_invalid_or_out_of_range_values ... ok
+test ws_admission::tests::admission_owned_permit_is_released_when_a_socket_task_is_cancelled ... ok
+test ws::transport::tests::overflow_cleans_up_an_idle_authenticated_session_without_client_input ... ok
+test ws_admission::tests::production_requires_an_explicit_connection_ceiling_but_local_modes_keep_defaults ... ok
+test ws_admission::tests::admission_concurrent_upgrades_never_exceed_the_shared_ceiling ... ok
+test ws_admission::tests::admission_both_upgrade_paths_share_capacity_and_disconnect_releases_it ... ok
+test ws_admission::tests::admission_unauthenticated_deadline_cannot_be_extended_by_ping_or_invalid_hello ... ok
+
+failures:
+
+---- systems::combat::audit_tests::companion_kill_and_cooldown_wait_for_the_same_world_commit stdout ----
+
+thread 'systems::combat::audit_tests::companion_kill_and_cooldown_wait_for_the_same_world_commit' (4099889) panicked at src/systems/combat.rs:2326:9:
+assertion failed: received(&mut rx).is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- systems::combat::audit_tests::failed_world_tick_keeps_fractional_meditation_and_vitals_retryable stdout ----
+
+thread 'systems::combat::audit_tests::failed_world_tick_keeps_fractional_meditation_and_vitals_retryable' (4100109) panicked at src/systems/combat.rs:2095:9:
+assertion failed: received(&mut rx).is_empty()
+
+---- systems::combat::audit_tests::revival_regeneration_and_dosat_timeout_rollback_and_retry_as_one_world_tick stdout ----
+
+thread 'systems::combat::audit_tests::revival_regeneration_and_dosat_timeout_rollback_and_retry_as_one_world_tick' (4100450) panicked at src/systems/combat.rs:2186:13:
+assertion failed: received(rx).is_empty()
+
+---- systems::social_activities::encounters::pvp::tests::human_activity_catalog_reports_real_queue_and_present_players_survive_delayed_tick stdout ----
+
+thread 'systems::social_activities::encounters::pvp::tests::human_activity_catalog_reports_real_queue_and_present_players_survive_delayed_tick' (4106956) panicked at src/systems/social_activity_pvp_tests.rs:473:9:
+assertion `left == right` failed
+  left: Number(1)
+ right: 2
+
+---- systems::social_activities::encounters::tmc::tests::human_tmc_final_player_and_guild_rewards_commit_once_with_result_and_survive_restart stdout ----
+
+thread 'systems::social_activities::encounters::tmc::tests::human_tmc_final_player_and_guild_rewards_commit_once_with_result_and_survive_restart' (4107881) panicked at src/systems/social_activity_tmc_tests.rs:413:5:
+assertion failed: kill(&state, &mut room, &sides[0][0], &sides[1][2], third) > 0.0
+
+---- systems::social_activities::encounters::tmc::tests::human_tmc_rejoin_retains_phase_death_and_absent_guild_cannot_farm_rewards stdout ----
+
+thread 'systems::social_activities::encounters::tmc::tests::human_tmc_rejoin_retains_phase_death_and_absent_guild_cannot_farm_rewards' (4107884) panicked at src/systems/social_activity_tmc_tests.rs:486:5:
+assertion `left == right` failed
+  left: String("rest")
+ right: "done"
+
+
+failures:
+    systems::combat::audit_tests::companion_kill_and_cooldown_wait_for_the_same_world_commit
+    systems::combat::audit_tests::failed_world_tick_keeps_fractional_meditation_and_vitals_retryable
+    systems::combat::audit_tests::revival_regeneration_and_dosat_timeout_rollback_and_retry_as_one_world_tick
+    systems::social_activities::encounters::pvp::tests::human_activity_catalog_reports_real_queue_and_present_players_survive_delayed_tick
+    systems::social_activities::encounters::tmc::tests::human_tmc_final_player_and_guild_rewards_commit_once_with_result_and_survive_restart
+    systems::social_activities::encounters::tmc::tests::human_tmc_rejoin_retains_phase_death_and_absent_guild_cannot_farm_rewards
+
+test result: FAILED. 804 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 175.12s
+
+error: test failed, to rerun pass `--bin tutienpixel-server`

@@ -1,0 +1,779 @@
+
+> thien-kiep-luc-react-frontend@1.1.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: admin numbers reject fractions, NaN, negative grants and unsafe integers
+ok 1 - admin numbers reject fractions, NaN, negative grants and unsafe integers
+  ---
+  duration_ms: 17.732326
+  ...
+# Subtest: gift item input validates catalog identity and positive quantity
+ok 2 - gift item input validates catalog identity and positive quantity
+  ---
+  duration_ms: 3.490339
+  ...
+# Subtest: admin grants and starter items share the authoritative 10,000 item cap
+ok 3 - admin grants and starter items share the authoritative 10,000 item cap
+  ---
+  duration_ms: 1.16808
+  ...
+# Subtest: payment state honors expiry and delivered orders remain completed
+ok 4 - payment state honors expiry and delivered orders remain completed
+  ---
+  duration_ms: 0.212178
+  ...
+# Subtest: SePay drafts whitelist public fields with the same defaults as the server
+ok 5 - SePay drafts whitelist public fields with the same defaults as the server
+  ---
+  duration_ms: 0.367901
+  ...
+# Subtest: SePay validates settings and preserves a saved secret when the password is blank
+ok 6 - SePay validates settings and preserves a saved secret when the password is blank
+  ---
+  duration_ms: 0.860334
+  ...
+# Subtest: SePay rejects invalid bank identifiers, secrets and multiplier boundaries before saving
+ok 7 - SePay rejects invalid bank identifiers, secrets and multiplier boundaries before saving
+  ---
+  duration_ms: 0.649595
+  ...
+# Subtest: SePay webhook URLs stay on the admin origin without credentials or secret queries
+ok 8 - SePay webhook URLs stay on the admin origin without credentials or secret queries
+  ---
+  duration_ms: 1.093451
+  ...
+# Subtest: CSV escapes quotes/newlines and neutralizes spreadsheet formulas
+ok 9 - CSV escapes quotes/newlines and neutralizes spreadsheet formulas
+  ---
+  duration_ms: 0.76488
+  ...
+# Subtest: sprite optimizations require existing images and complete atlas pairs
+ok 10 - sprite optimizations require existing images and complete atlas pairs
+  ---
+  duration_ms: 2.012261
+  ...
+# Subtest: head tracking uses installed motion data and retains the ordinary sprite path otherwise
+ok 11 - head tracking uses installed motion data and retains the ordinary sprite path otherwise
+  ---
+  duration_ms: 0.270741
+  ...
+# Subtest: every client index requests only installed sprite variants
+ok 12 - every client index requests only installed sprite variants
+  ---
+  duration_ms: 234.352291
+  ...
+# Subtest: each catalog loader has one entry for every supported locale
+ok 13 - each catalog loader has one entry for every supported locale
+  ---
+  duration_ms: 2.734876
+  ...
+# Subtest: catalog loaders resolve to a catalog or the deliberate Vietnamese content fallback
+ok 14 - catalog loaders resolve to a catalog or the deliberate Vietnamese content fallback
+  ---
+  duration_ms: 1198.051592
+  ...
+# Subtest: translation entrypoints initialize and the game translator loads screen and content catalogs
+ok 15 - translation entrypoints initialize and the game translator loads screen and content catalogs
+  ---
+  duration_ms: 537.753749
+  ...
+# Subtest: market replies route by an explicit boolean, including empty mine results
+ok 16 - market replies route by an explicit boolean, including empty mine results
+  ---
+  duration_ms: 1.855078
+  ...
+# Subtest: mail replies expose unread count and replace the list when supplied
+ok 17 - mail replies expose unread count and replace the list when supplied
+  ---
+  duration_ms: 0.57317
+  ...
+# Subtest: garden envelope is retained as a named view with account id and garden state
+ok 18 - garden envelope is retained as a named view with account id and garden state
+  ---
+  duration_ms: 2.060758
+  ...
+# Subtest: rank rows retain the public value field used by the rank UI
+ok 19 - rank rows retain the public value field used by the rank UI
+  ---
+  duration_ms: 1.234964
+  ...
+# Subtest: event rank replies retain server scope and history metadata
+ok 20 - event rank replies retain server scope and history metadata
+  ---
+  duration_ms: 1.419587
+  ...
+# Subtest: development mobile config retains its emulator URL by default
+ok 21 - development mobile config retains its emulator URL by default
+  ---
+  duration_ms: 1.189147
+  ...
+# Subtest: production config requires HTTPS and disables Android cleartext
+ok 22 - production config requires HTTPS and disables Android cleartext
+  ---
+  duration_ms: 0.215016
+  ...
+# Subtest: production config rejects missing, insecure, malformed, and credentialed URLs
+ok 23 - production config rejects missing, insecure, malformed, and credentialed URLs
+  ---
+  duration_ms: 1.748127
+  ...
+# Subtest: battlefield side and military rank survive sparse patches and clear on departure
+ok 24 - battlefield side and military rank survive sparse patches and clear on departure
+  ---
+  duration_ms: 2.334795
+  ...
+# Subtest: ping waits for the server pong and reports measured elapsed time
+ok 25 - ping waits for the server pong and reports measured elapsed time
+  ---
+  duration_ms: 17.401868
+  ...
+# Subtest: abnormal socket close signals drop for outer rejoin and then leave once
+ok 26 - abnormal socket close signals drop for outer rejoin and then leave once
+  ---
+  duration_ms: 0.471346
+  ...
+# Subtest: consented leave does not signal a transport drop
+ok 27 - consented leave does not signal a transport drop
+  ---
+  duration_ms: 0.385315
+  ...
+# Subtest: a ping expires without invoking its callback, even if a late pong arrives
+ok 28 - a ping expires without invoking its callback, even if a late pong arrives
+  ---
+  duration_ms: 3010.167167
+  ...
+# Subtest: local rank boards are not presented as cross-server competitions
+ok 29 - local rank boards are not presented as cross-server competitions
+  ---
+  duration_ms: 1.240878
+  ...
+# Subtest: unrecorded history never promises reconstructed standings or rewards
+ok 30 - unrecorded history never promises reconstructed standings or rewards
+  ---
+  duration_ms: 0.179207
+  ...
+# Subtest: native reforge waits for the matching me.rfPend then takes its server proposal
+ok 31 - native reforge waits for the matching me.rfPend then takes its server proposal
+  ---
+  duration_ms: 3.817788
+  ...
+# Subtest: native keep sends false, and special reforge never requests the ordinary HQ catalyst
+ok 32 - native keep sends false, and special reforge never requests the ordinary HQ catalyst
+  ---
+  duration_ms: 1.080673
+  ...
+# Subtest: native reforge ignores a missing line and refuses to pick another item pending result
+ok 33 - native reforge ignores a missing line and refuses to pick another item pending result
+  ---
+  duration_ms: 2.038759
+  ...
+# Subtest: runtime asset inventory is installed and every motion JSON is valid
+ok 34 - runtime asset inventory is installed and every motion JSON is valid
+  ---
+  duration_ms: 1293.121038
+  ...
+# Subtest: all faction login/load art exists for desktop, portrait, landscape and lite screens
+ok 35 - all faction login/load art exists for desktop, portrait, landscape and lite screens
+  ---
+  duration_ms: 11.170291
+  ...
+# Subtest: missing faction variants retain their own existing artwork before a generic fallback
+ok 36 - missing faction variants retain their own existing artwork before a generic fallback
+  ---
+  duration_ms: 0.422434
+  ...
+# Subtest: inline bootstrap and runtime selectors agree and never advertise nonexistent lightweight files
+ok 37 - inline bootstrap and runtime selectors agree and never advertise nonexistent lightweight files
+  ---
+  duration_ms: 2.894426
+  ...
+# Subtest: every legacy art index resolves login and lightweight art to a real file
+ok 38 - every legacy art index resolves login and lightweight art to a real file
+  ---
+  duration_ms: 173.293457
+  ...
+# Subtest: admin rejects insecure or executable server URLs
+ok 39 - admin rejects insecure or executable server URLs
+  ---
+  duration_ms: 1.931362
+  ...
+# Subtest: admin sends an explicit scoped Bearer key and rejects failed writes
+ok 40 - admin sends an explicit scoped Bearer key and rejects failed writes
+  ---
+  duration_ms: 3.445396
+  ...
+# Subtest: stale admin responses cannot clear a newer key or return private data after logout
+ok 41 - stale admin responses cannot clear a newer key or return private data after logout
+  ---
+  duration_ms: 1.253067
+  ...
+# Subtest: SePay configuration uses authenticated JSON writes with no key in the URL
+ok 42 - SePay configuration uses authenticated JSON writes with no key in the URL
+  ---
+  duration_ms: 0.856786
+  ...
+# Subtest: desktop isolates game origin and never opens executable external protocols
+ok 43 - desktop isolates game origin and never opens executable external protocols
+  ---
+  duration_ms: 5.013717
+  ...
+# Subtest: password change uses server fields in every API variant and returns the rotated token
+ok 44 - password change uses server fields in every API variant and returns the rotated token
+  ---
+  duration_ms: 7.669899
+  ...
+# Subtest: client error telemetry never includes a player session token
+ok 45 - client error telemetry never includes a player session token
+  ---
+  duration_ms: 0.693754
+  ...
+# Subtest: disabled soul capability stops automatic polling and keeps authoritative status
+ok 46 - disabled soul capability stops automatic polling and keeps authoritative status
+  ---
+  duration_ms: 1.53234
+  ...
+# Subtest: disabled exchange capability cannot replay a saved transaction in any network variant
+ok 47 - disabled exchange capability cannot replay a saved transaction in any network variant
+  ---
+  duration_ms: 6.143626
+  ...
+# Subtest: read-only activity catalogs hide unsupported management actions in both legacy admins
+ok 48 - read-only activity catalogs hide unsupported management actions in both legacy admins
+  ---
+  duration_ms: 3.603146
+  ...
+# Subtest: quick admin dock reacts to native checkout and dialog visibility and cleans up on unmount
+ok 49 - quick admin dock reacts to native checkout and dialog visibility and cleans up on unmount
+  ---
+  duration_ms: 26.043199
+  ...
+# Subtest: checkout keeps authenticated requests scoped and copies the actual virtual receiving account
+ok 50 - checkout keeps authenticated requests scoped and copies the actual virtual receiving account
+  ---
+  duration_ms: 39.993464
+  ...
+# Subtest: failed QR retains transfer details and manual checking retries the QR without a second order
+ok 51 - failed QR retains transfer details and manual checking retries the QR without a second order
+  ---
+  duration_ms: 4.372522
+  ...
+# Subtest: closing checkout aborts its request and ignores a late create response
+ok 52 - closing checkout aborts its request and ignores a late create response
+  ---
+  duration_ms: 2.615654
+  ...
+# Subtest: expiry hides the QR and prevents showing an expired code as payable
+ok 53 - expiry hides the QR and prevents showing an expired code as payable
+  ---
+  duration_ms: 2.503299
+  ...
+# Subtest: phone checkout stacks transfer details below QR even if the game viewport has not refreshed
+ok 54 - phone checkout stacks transfer details below QR even if the game viewport has not refreshed
+  ---
+  duration_ms: 2.347847
+  ...
+# Subtest: a failed create can be retried and successful payment stops automatic polling
+ok 55 - a failed create can be retried and successful payment stops automatic polling
+  ---
+  duration_ms: 3.502895
+  ...
+# Subtest: shop availability fails closed until the server publishes supported entries
+ok 56 - shop availability fails closed until the server publishes supported entries
+  ---
+  duration_ms: 2.487396
+  ...
+# Subtest: new purchase confirmations have distinct IDs compatible with durable receipts
+ok 57 - new purchase confirmations have distinct IDs compatible with durable receipts
+  ---
+  duration_ms: 2.509864
+  ...
+# Subtest: the native availability notice explains both supported and locked catalog counts
+ok 58 - the native availability notice explains both supported and locked catalog counts
+  ---
+  duration_ms: 0.357208
+  ...
+# Subtest: the native catalog filters unsupported products including dynamic packs
+ok 59 - the native catalog filters unsupported products including dynamic packs
+  ---
+  duration_ms: 2.834966
+  ...
+# Subtest: native purchase retries reuse one ID and the next confirmation receives another
+ok 60 - native purchase retries reuse one ID and the next confirmation receives another
+  ---
+  duration_ms: 1.200842
+  ...
+# Subtest: native Kỳ Duyên token purchases reuse an ID across retry callbacks
+ok 61 - native Kỳ Duyên token purchases reuse an ID across retry callbacks
+  ---
+  duration_ms: 2.416311
+  ...
+# Subtest: topup ticket purchases preserve an ID for a repeated send callback
+ok 62 - topup ticket purchases preserve an ID for a repeated send callback
+  ---
+  duration_ms: 0.959004
+  ...
+# Subtest: limited offers preserve an ID for a repeated send callback
+ok 63 - limited offers preserve an ID for a repeated send callback
+  ---
+  duration_ms: 1.486741
+  ...
+# Subtest: native smithResult receiver completes the actual smith UI only for its correlated result
+ok 64 - native smithResult receiver completes the actual smith UI only for its correlated result
+  ---
+  duration_ms: 3.737472
+  ...
+# Subtest: native failed smith results release the wait without showing invented gear
+ok 65 - native failed smith results release the wait without showing invented gear
+  ---
+  duration_ms: 1.300432
+  ...
+# Subtest: a previously received result cannot satisfy a new craft wait
+ok 66 - a previously received result cannot satisfy a new craft wait
+  ---
+  duration_ms: 1.115441
+  ...
+# Subtest: the backend emits the exact event consumed by the public network registry
+ok 67 - the backend emits the exact event consumed by the public network registry
+  ---
+  duration_ms: 0.325715
+  ...
+# Subtest: Soul requests current state on join and opens each real hold transition once
+ok 68 - Soul requests current state on join and opens each real hold transition once
+  ---
+  duration_ms: 3.63881
+  ...
+# Subtest: travel/leave clears polling and old room state cannot reopen or command the new room
+ok 69 - travel/leave clears polling and old room state cannot reopen or command the new room
+  ---
+  duration_ms: 1.052646
+  ...
+# Subtest: Tide countdowns use server deadlines and hold progress never advances locally
+ok 70 - Tide countdowns use server deadlines and hold progress never advances locally
+  ---
+  duration_ms: 1.824642
+  ...
+# Subtest: Tide objectives and bosses are hidden after a map or line change
+ok 71 - Tide objectives and bosses are hidden after a map or line change
+  ---
+  duration_ms: 0.368375
+  ...
+# Subtest: malformed objective data cannot render NaN progress or an invalid circle
+ok 72 - malformed objective data cannot render NaN progress or an invalid circle
+  ---
+  duration_ms: 1.233147
+  ...
+# Subtest: the field circle reuses its objects and disappears on expiry or map travel
+ok 73 - the field circle reuses its objects and disappears on expiry or map travel
+  ---
+  duration_ms: 1.679289
+  ...
+# Subtest: the activity HUD consumes hold milliseconds, server variant and circle destination
+ok 74 - the activity HUD consumes hold milliseconds, server variant and circle destination
+  ---
+  duration_ms: 4.418838
+  ...
+# Subtest: the activity HUD exposes the active event boss and its server destination
+ok 75 - the activity HUD exposes the active event boss and its server destination
+  ---
+  duration_ms: 7.028913
+  ...
+# Subtest: a thousand distant zones allocate no particle emitters, floors or lazy assets
+ok 76 - a thousand distant zones allocate no particle emitters, floors or lazy assets
+  ---
+  duration_ms: 9.200664
+  ...
+# Subtest: leaving and returning to the viewport pauses and reuses existing particles and danger art
+ok 77 - leaving and returning to the viewport pauses and reuses existing particles and danger art
+  ---
+  duration_ms: 2.780838
+  ...
+# Subtest: large hostile telegraphs remain visible when their origin is outside the camera
+ok 78 - large hostile telegraphs remain visible when their origin is outside the camera
+  ---
+  duration_ms: 2.648178
+  ...
+# Subtest: an ended hidden zone still destroys its emitter without being recreated
+ok 79 - an ended hidden zone still destroys its emitter without being recreated
+  ---
+  duration_ms: 2.25994
+  ...
+# Subtest: hidden-to-visible transitions retain overlap and low-quality emission policies
+ok 80 - hidden-to-visible transitions retain overlap and low-quality emission policies
+  ---
+  duration_ms: 4.17569
+  ...
+1..80
+# tests 80
+# suites 0
+# pass 80
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3131.487065
+
+> thien-kiep-luc-react-frontend@1.1.0 build
+> vite build && node build/checkDistClosure.mjs
+
+vite v6.4.6 building for production...
+transforming...
+✓ 2409 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /home/vantrong/Downloads/game2/thiendaoh5/web/src/game/network/net.v4.js is dynamically imported by /home/vantrong/Downloads/game2/thiendaoh5/web/src/game/network/net.v5.js, /home/vantrong/Downloads/game2/thiendaoh5/web/src/game/shared/boot.v4.js but also statically imported by /home/vantrong/Downloads/game2/thiendaoh5/web/src/game/plugins/wsPing.js, dynamic import will not move module into another chunk.
+
+computing gzip size...
+dist/app/workers/inkScanWorker.js                                          1.28 kB
+dist/app/workers/thumbWorker.js                                            1.38 kB
+dist/admin.html                                                            3.20 kB │ gzip:     1.23 kB
+dist/app/media/win-paper-sky.webp                                          5.08 kB
+dist/app/media/m-plus-rounded-1c-vietnamese-400-normal-DKrW71hf.woff2      6.27 kB
+dist/app/media/m-plus-rounded-1c-vietnamese-500-normal-3CsmIWCd.woff2      6.28 kB
+dist/app/media/m-plus-rounded-1c-vietnamese-900-normal-BI-Vum52.woff2      6.33 kB
+dist/app/media/m-plus-rounded-1c-vietnamese-700-normal-B9bsCmPE.woff2      6.39 kB
+dist/app/media/m-plus-rounded-1c-vietnamese-800-normal-BaABUDfh.woff2      6.54 kB
+dist/index.html                                                           15.40 kB │ gzip:     5.37 kB
+dist/app/media/btn-default.webp                                           15.56 kB
+dist/app/media/btn-primary.webp                                           16.92 kB
+dist/app/media/btn-danger.webp                                            16.97 kB
+dist/app/media/m-plus-rounded-1c-latin-900-normal-C3bL2EA2.woff2          21.66 kB
+dist/app/media/m-plus-rounded-1c-latin-500-normal-D4L1U0OF.woff2          22.04 kB
+dist/app/media/m-plus-rounded-1c-latin-400-normal-GF9lDfTs.woff2          22.08 kB
+dist/app/media/m-plus-rounded-1c-latin-800-normal-941enk6N.woff2          22.62 kB
+dist/app/media/m-plus-rounded-1c-latin-700-normal-BYs1YzuX.woff2          22.71 kB
+dist/app/media/logo.webp                                                 271.55 kB
+dist/app/media/out-thaiHu-land.webp                                      634.96 kB
+dist/app/media/ReactAdminModal.css                                        38.46 kB │ gzip:     7.92 kB
+dist/app/chunks/actRecord.js                                               0.07 kB │ gzip:     0.09 kB
+dist/app/chunks/audioUrl.js                                                0.15 kB │ gzip:     0.14 kB
+dist/app/admin.js                                                          0.21 kB │ gzip:     0.19 kB
+dist/app/chunks/community.js                                               0.22 kB │ gzip:     0.18 kB
+dist/app/chunks/handoff.js                                                 0.25 kB │ gzip:     0.19 kB
+dist/app/chunks/ornament.js                                                0.27 kB │ gzip:     0.21 kB
+dist/app/chunks/coach.js                                                   0.27 kB │ gzip:     0.22 kB
+dist/app/chunks/nameBreak.js                                               0.28 kB │ gzip:     0.23 kB
+dist/app/chunks/ringed.js                                                  0.30 kB │ gzip:     0.21 kB
+dist/app/chunks/hudSurface.js                                              0.32 kB │ gzip:     0.24 kB
+dist/app/chunks/vucFlag.js                                                 0.34 kB │ gzip:     0.26 kB
+dist/app/chunks/esm.js                                                     0.36 kB │ gzip:     0.24 kB
+dist/app/chunks/store.js                                                   0.36 kB │ gzip:     0.21 kB
+dist/app/chunks/lines.js                                                   0.38 kB │ gzip:     0.27 kB
+dist/app/chunks/parts.v4.js                                                0.40 kB │ gzip:     0.29 kB
+dist/app/chunks/updateAuto.js                                              0.43 kB │ gzip:     0.31 kB
+dist/app/chunks/hubSurface.js                                              0.45 kB │ gzip:     0.29 kB
+dist/app/chunks/warmArt.js                                                 0.49 kB │ gzip:     0.33 kB
+dist/app/chunks/tinhVucHall.js                                             0.59 kB │ gzip:     0.41 kB
+dist/app/chunks/password.js                                                0.61 kB │ gzip:     0.38 kB
+dist/app/chunks/chipPick.js                                                0.65 kB │ gzip:     0.41 kB
+dist/app/chunks/clientHotReload.js                                         0.70 kB │ gzip:     0.46 kB
+dist/app/chunks/cabinet.js                                                 0.72 kB │ gzip:     0.48 kB
+dist/app/chunks/web.js                                                     0.84 kB │ gzip:     0.39 kB
+dist/app/chunks/CharacterEquipmentWindow.js                                0.84 kB │ gzip:     0.42 kB
+dist/app/chunks/pwa.js                                                     0.86 kB │ gzip:     0.49 kB
+dist/app/chunks/seatSeal.js                                                0.90 kB │ gzip:     0.53 kB
+dist/app/chunks/plate.js                                                   0.92 kB │ gzip:     0.50 kB
+dist/app/chunks/claim.js                                                   0.92 kB │ gzip:     0.57 kB
+dist/app/chunks/ctx.v2.js                                                  0.93 kB │ gzip:     0.56 kB
+dist/app/chunks/factionMark.js                                             1.03 kB │ gzip:     0.58 kB
+dist/app/chunks/web.v2.js                                                  1.05 kB │ gzip:     0.34 kB
+dist/app/chunks/questRewards.js                                            1.08 kB │ gzip:     0.57 kB
+dist/app/chunks/characterEntry.js                                          1.12 kB │ gzip:     0.43 kB
+dist/app/chunks/inspectEntry.js                                            1.12 kB │ gzip:     0.43 kB
+dist/app/chunks/entry.js                                                   1.12 kB │ gzip:     0.43 kB
+dist/app/chunks/rankEntry.js                                               1.12 kB │ gzip:     0.43 kB
+dist/app/chunks/errReport.js                                               1.13 kB │ gzip:     0.70 kB
+dist/app/chunks/button.js                                                  1.15 kB │ gzip:     0.72 kB
+dist/app/chunks/guildEmblem.js                                             1.15 kB │ gzip:     0.63 kB
+dist/app/chunks/CharacterCreationScreen.js                                 1.18 kB │ gzip:     0.71 kB
+dist/app/chunks/SectShowcaseLoginScene.js                                  1.18 kB │ gzip:     0.64 kB
+dist/app/chunks/beckon.js                                                  1.20 kB │ gzip:     0.62 kB
+dist/app/chunks/preloadHelper.v3.js                                        1.22 kB │ gzip:     0.70 kB
+dist/app/chunks/changelog.js                                               1.24 kB │ gzip:     0.73 kB
+dist/app/chunks/gameSessionStore.js                                        1.25 kB │ gzip:     0.72 kB
+dist/app/chunks/preload-helper.js                                          1.25 kB │ gzip:     0.70 kB
+dist/app/chunks/rankBoard.js                                               1.27 kB │ gzip:     0.73 kB
+dist/app/chunks/moment.js                                                  1.31 kB │ gzip:     0.70 kB
+dist/app/chunks/tower.js                                                   1.35 kB │ gzip:     0.74 kB
+dist/app/chunks/sepayAdmin.js                                              1.37 kB │ gzip:     0.80 kB
+dist/app/chunks/ctx.js                                                     1.54 kB │ gzip:     0.81 kB
+dist/app/chunks/flag.js                                                    1.54 kB │ gzip:     1.01 kB
+dist/app/chunks/mauPick.js                                                 1.58 kB │ gzip:     0.88 kB
+dist/app/chunks/figure.js                                                  1.63 kB │ gzip:     0.87 kB
+dist/app/chunks/target.js                                                  1.69 kB │ gzip:     0.90 kB
+dist/app/chunks/bootSplash.js                                              1.75 kB │ gzip:     0.89 kB
+dist/app/chunks/EventPopup.js                                              1.76 kB │ gzip:     0.77 kB
+dist/app/chunks/strip.js                                                   1.79 kB │ gzip:     0.95 kB
+dist/app/chunks/web.kd.js                                                  1.84 kB │ gzip:     0.70 kB
+dist/app/chunks/stage.v4.js                                                1.90 kB │ gzip:     1.05 kB
+dist/app/chunks/titlePlate.js                                              1.92 kB │ gzip:     0.86 kB
+dist/app/chunks/plate.v2.js                                                1.94 kB │ gzip:     1.13 kB
+dist/app/chunks/devSdk.js                                                  1.98 kB │ gzip:     0.97 kB
+dist/app/chunks/aura.js                                                    1.98 kB │ gzip:     1.03 kB
+dist/app/chunks/scrim.js                                                   1.98 kB │ gzip:     1.02 kB
+dist/app/chunks/pickGlow.js                                                1.99 kB │ gzip:     1.03 kB
+dist/app/chunks/rankBadge.js                                               2.00 kB │ gzip:     1.03 kB
+dist/app/chunks/autoCfg.js                                                 2.01 kB │ gzip:     1.03 kB
+dist/app/chunks/tinhVucEnd.js                                              2.04 kB │ gzip:     1.05 kB
+dist/app/chunks/shopAsk.v2.js                                              2.06 kB │ gzip:     1.12 kB
+dist/app/chunks/phaserSceneBridge.js                                       2.10 kB │ gzip:     0.70 kB
+dist/app/chunks/bar.js                                                     2.15 kB │ gzip:     0.86 kB
+dist/app/chunks/actCard.js                                                 2.15 kB │ gzip:     1.06 kB
+dist/app/chunks/actionGuide.js                                             2.21 kB │ gzip:     1.13 kB
+dist/app/chunks/parts.js                                                   2.22 kB │ gzip:     1.05 kB
+dist/app/chunks/GamotaLink.js                                              2.56 kB │ gzip:     1.20 kB
+dist/app/chunks/boot.v2.js                                                 2.56 kB │ gzip:     1.18 kB
+dist/app/chunks/GamotaNudge.js                                             2.83 kB │ gzip:     1.32 kB
+dist/app/chunks/LiveopsBar.js                                              2.95 kB │ gzip:     1.42 kB
+dist/app/chunks/api.js                                                     2.98 kB │ gzip:     1.35 kB
+dist/app/chunks/boot.js                                                    3.00 kB │ gzip:     1.31 kB
+dist/app/chunks/rankRow.js                                                 3.01 kB │ gzip:     1.36 kB
+dist/app/chunks/mau.js                                                     3.02 kB │ gzip:     1.56 kB
+dist/app/chunks/ltThuong.js                                                3.04 kB │ gzip:     1.46 kB
+dist/app/chunks/seal.js                                                    3.13 kB │ gzip:     1.61 kB
+dist/app/chunks/responsiveUiScaler.js                                      3.14 kB │ gzip:     1.47 kB
+dist/app/chunks/modal.js                                                   3.16 kB │ gzip:     1.45 kB
+dist/app/chunks/sectTraits.js                                              3.16 kB │ gzip:     1.60 kB
+dist/app/chunks/card.js                                                    3.31 kB │ gzip:     1.53 kB
+dist/app/chunks/stage.v2.js                                                3.33 kB │ gzip:     1.41 kB
+dist/app/chunks/windowManagerStore.js                                      3.47 kB │ gzip:     1.61 kB
+dist/app/chunks/war.js                                                     3.54 kB │ gzip:     1.71 kB
+dist/app/chunks/Stick.js                                                   3.63 kB │ gzip:     1.64 kB
+dist/app/chunks/state.js                                                   3.73 kB │ gzip:     1.80 kB
+dist/app/chunks/shopAsk.kd.js                                              3.78 kB │ gzip:     1.80 kB
+dist/app/chunks/stage.v3.js                                                3.81 kB │ gzip:     1.96 kB
+dist/app/chunks/fx.js                                                      3.82 kB │ gzip:     1.91 kB
+dist/app/chunks/settings.js                                                3.82 kB │ gzip:     2.07 kB
+dist/app/chunks/worldMap.js                                                3.84 kB │ gzip:     1.84 kB
+dist/app/chunks/crash.js                                                   3.85 kB │ gzip:     1.89 kB
+dist/app/chunks/haloStage.js                                               4.02 kB │ gzip:     1.93 kB
+dist/app/chunks/toastNoticeStore.js                                        4.03 kB │ gzip:     1.88 kB
+dist/app/chunks/evScene.js                                                 4.06 kB │ gzip:     2.14 kB
+dist/app/chunks/mainAndSideQuestsCatalog.js                                4.09 kB │ gzip:     1.79 kB
+dist/app/chunks/ml.js                                                      4.10 kB │ gzip:     2.02 kB
+dist/app/chunks/nov22Ui.js                                                 4.19 kB │ gzip:     1.97 kB
+dist/app/chunks/statsHud.js                                                4.31 kB │ gzip:     2.37 kB
+dist/app/chunks/overlays2.js                                               4.31 kB │ gzip:     1.70 kB
+dist/app/chunks/RewardReveal.js                                            4.37 kB │ gzip:     2.05 kB
+dist/app/chunks/thUp.js                                                    4.38 kB │ gzip:     2.18 kB
+dist/app/chunks/catalogLoaders.js                                          4.49 kB │ gzip:     0.93 kB
+dist/app/chunks/userSettingsStore.js                                       4.62 kB │ gzip:     1.99 kB
+dist/app/chunks/prizes.js                                                  4.68 kB │ gzip:     2.10 kB
+dist/app/chunks/friends.js                                                 4.69 kB │ gzip:     2.20 kB
+dist/app/chunks/soPage.js                                                  4.81 kB │ gzip:     2.13 kB
+dist/app/chunks/claims.js                                                  5.14 kB │ gzip:     2.45 kB
+dist/app/chunks/WelfareAndGiftcodeWindow.js                                5.14 kB │ gzip:     2.28 kB
+dist/app/chunks/locked.js                                                  5.16 kB │ gzip:     2.25 kB
+dist/app/chunks/CastBar.js                                                 5.18 kB │ gzip:     2.36 kB
+dist/app/chunks/AutoStatus.js                                              5.22 kB │ gzip:     2.44 kB
+dist/app/chunks/collection.js                                              5.44 kB │ gzip:     2.47 kB
+dist/app/chunks/BreakthroughPillHud.js                                     5.49 kB │ gzip:     2.50 kB
+dist/app/chunks/ChangelogWindow.js                                         5.61 kB │ gzip:     2.57 kB
+dist/app/chunks/bosses.js                                                  5.66 kB │ gzip:     2.60 kB
+dist/app/chunks/connDiag.js                                                5.67 kB │ gzip:     2.86 kB
+dist/app/chunks/playerActs.js                                              5.68 kB │ gzip:     2.26 kB
+dist/app/chunks/cast.js                                                    5.69 kB │ gzip:     2.43 kB
+dist/app/chunks/bag.js                                                     5.90 kB │ gzip:     2.65 kB
+dist/app/chunks/ArtDownload.js                                             6.12 kB │ gzip:     2.53 kB
+dist/app/chunks/ChatBar.js                                                 6.29 kB │ gzip:     3.12 kB
+dist/app/chunks/BuffBar.js                                                 6.31 kB │ gzip:     3.06 kB
+dist/app/chunks/tex.js                                                     6.33 kB │ gzip:     2.76 kB
+dist/app/chunks/screenCanvasHost.js                                        6.54 kB │ gzip:     2.75 kB
+dist/app/chunks/loadingMaps.js                                             6.56 kB │ gzip:     2.91 kB
+dist/app/chunks/SparCountdown.js                                           6.85 kB │ gzip:     3.05 kB
+dist/app/chunks/combat.js                                                  7.00 kB │ gzip:     3.13 kB
+dist/app/chunks/tuTam.v2.js                                                7.02 kB │ gzip:     3.01 kB
+dist/app/chunks/perfLab.js                                                 7.05 kB │ gzip:     3.45 kB
+dist/app/chunks/BetterGearPromptWindow.js                                  7.22 kB │ gzip:     3.30 kB
+dist/app/chunks/evPage.js                                                  7.28 kB │ gzip:     3.50 kB
+dist/app/chunks/adminUtils.js                                              7.34 kB │ gzip:     3.54 kB
+dist/app/chunks/backdrop.js                                                7.73 kB │ gzip:     2.95 kB
+dist/app/chunks/dist.js                                                    7.75 kB │ gzip:     3.18 kB
+dist/app/chunks/char.js                                                    7.82 kB │ gzip:     3.53 kB
+dist/app/chunks/Saver.js                                                   7.88 kB │ gzip:     3.39 kB
+dist/app/chunks/parts.v2.js                                                8.18 kB │ gzip:     3.70 kB
+dist/app/chunks/stage.js                                                   8.19 kB │ gzip:     3.55 kB
+dist/app/chunks/pops.js                                                    8.38 kB │ gzip:     3.47 kB
+dist/app/chunks/i18nTranslator.js                                          8.46 kB │ gzip:     3.75 kB
+dist/app/chunks/loginView.js                                               8.67 kB │ gzip:     3.98 kB
+dist/app/chunks/WorldBossesWindow.js                                       8.70 kB │ gzip:     3.50 kB
+dist/app/chunks/Invites.js                                                 8.70 kB │ gzip:     3.88 kB
+dist/app/chunks/kd.js                                                      8.73 kB │ gzip:     3.42 kB
+dist/app/chunks/ActivityAlertBannerHud.js                                  8.86 kB │ gzip:     3.94 kB
+dist/app/chunks/forge.js                                                   9.13 kB │ gzip:     3.76 kB
+dist/app/chunks/applicationBootstrap.js                                    9.35 kB │ gzip:     3.67 kB
+dist/app/chunks/Proclaim.js                                                9.40 kB │ gzip:     4.68 kB
+dist/app/chunks/Hotbar.js                                                  9.60 kB │ gzip:     4.30 kB
+dist/app/chunks/i18nZhHansCultivation.js                                   9.72 kB │ gzip:     3.29 kB
+dist/app/chunks/i18nZhHantCultivation.js                                   9.75 kB │ gzip:     3.32 kB
+dist/app/chunks/companion.v2.js                                            9.83 kB │ gzip:     4.65 kB
+dist/app/chunks/text.js                                                    9.98 kB │ gzip:     4.28 kB
+dist/app/chunks/asks.js                                                   10.08 kB │ gzip:     4.18 kB
+dist/app/chunks/DestinyWheelWindow.js                                     10.16 kB │ gzip:     4.60 kB
+dist/app/chunks/parts2.v4.js                                              10.54 kB │ gzip:     4.80 kB
+dist/app/chunks/i18nJaCultivation.js                                      10.73 kB │ gzip:     3.56 kB
+dist/app/chunks/notice.js                                                 10.73 kB │ gzip:     4.37 kB
+dist/app/chunks/i18nEnCultivation.js                                      11.19 kB │ gzip:     3.44 kB
+dist/app/chunks/reveal.js                                                 11.28 kB │ gzip:     4.74 kB
+dist/app/chunks/i18nKoCultivation.js                                      11.32 kB │ gzip:     3.60 kB
+dist/app/chunks/QuizCard.js                                               11.33 kB │ gzip:     4.59 kB
+dist/app/chunks/i18nIdCultivation.js                                      11.59 kB │ gzip:     3.44 kB
+dist/app/chunks/Offer.js                                                  12.53 kB │ gzip:     5.86 kB
+dist/app/chunks/ChatSheet.js                                              12.62 kB │ gzip:     5.47 kB
+dist/app/chunks/log.js                                                    12.85 kB │ gzip:     5.81 kB
+dist/app/chunks/Target2.js                                                12.92 kB │ gzip:     5.70 kB
+dist/app/chunks/gem.js                                                    12.98 kB │ gzip:     5.29 kB
+dist/app/chunks/ware.js                                                   13.19 kB │ gzip:     5.40 kB
+dist/app/chunks/Guide.js                                                  13.39 kB │ gzip:     6.06 kB
+dist/app/chunks/petDivine.v2.js                                           13.55 kB │ gzip:     5.78 kB
+dist/app/chunks/npc.js                                                    13.60 kB │ gzip:     5.46 kB
+dist/app/chunks/garden.js                                                 13.80 kB │ gzip:     6.18 kB
+dist/app/chunks/PlayerMenu.js                                             13.83 kB │ gzip:     5.83 kB
+dist/app/chunks/PlayerFrame.js                                            14.42 kB │ gzip:     6.11 kB
+dist/app/chunks/FirstPay.js                                               14.46 kB │ gzip:     6.08 kB
+dist/app/chunks/parts.v3.js                                               14.63 kB │ gzip:     6.04 kB
+dist/app/chunks/Overlays.js                                               14.81 kB │ gzip:     6.26 kB
+dist/app/chunks/loading.js                                                15.43 kB │ gzip:     6.41 kB
+dist/app/chunks/nav.js                                                    16.02 kB │ gzip:     6.43 kB
+dist/app/chunks/gate.js                                                   16.11 kB │ gzip:     6.35 kB
+dist/app/chunks/gamota.js                                                 16.39 kB │ gzip:     6.37 kB
+dist/app/chunks/common.v2.js                                              16.45 kB │ gzip:     6.92 kB
+dist/app/chunks/parts.v5.js                                               16.58 kB │ gzip:     6.65 kB
+dist/app/chunks/MainActionMenuBarHud.js                                   17.04 kB │ gzip:     7.13 kB
+dist/app/chunks/client.js                                                 17.11 kB │ gzip:     6.97 kB
+dist/app/chunks/i18nThCultivation.js                                      17.93 kB │ gzip:     4.02 kB
+dist/app/chunks/PlayerTradeWindow.js                                      17.94 kB │ gzip:     7.16 kB
+dist/app/chunks/upA.js                                                    18.19 kB │ gzip:     7.05 kB
+dist/app/chunks/map.js                                                    18.42 kB │ gzip:     7.93 kB
+dist/app/chunks/TreasureGachaWindow.js                                    18.79 kB │ gzip:     7.84 kB
+dist/app/chunks/drawPop.js                                                19.03 kB │ gzip:     7.55 kB
+dist/app/chunks/Ranks.js                                                  19.15 kB │ gzip:     8.07 kB
+dist/app/chunks/MailboxWindow.js                                          19.52 kB │ gzip:     7.60 kB
+dist/app/chunks/exchange.js                                               20.04 kB │ gzip:     8.49 kB
+dist/app/chunks/InventoryBagWindow.js                                     20.07 kB │ gzip:     8.38 kB
+dist/app/chunks/social.js                                                 20.58 kB │ gzip:     7.88 kB
+dist/app/chunks/Gv.js                                                     20.63 kB │ gzip:     8.31 kB
+dist/app/chunks/liveops.js                                                22.77 kB │ gzip:     8.84 kB
+dist/app/chunks/ArenaWindow.js                                            22.89 kB │ gzip:     8.68 kB
+dist/app/chunks/Dialogue.js                                               23.33 kB │ gzip:     9.20 kB
+dist/app/chunks/KyNgo.js                                                  23.39 kB │ gzip:     9.15 kB
+dist/app/main.js                                                          23.54 kB │ gzip:     8.27 kB
+dist/app/chunks/assets.js                                                 25.94 kB │ gzip:    10.26 kB
+dist/app/chunks/tabs.js                                                   26.31 kB │ gzip:     9.20 kB
+dist/app/chunks/common.js                                                 27.06 kB │ gzip:     8.35 kB
+dist/app/chunks/Avatar.js                                                 27.54 kB │ gzip:    11.04 kB
+dist/app/chunks/FlyingSwordWindow.js                                      28.69 kB │ gzip:    11.76 kB
+dist/app/chunks/PetEquipmentWindow.js                                     28.82 kB │ gzip:    11.34 kB
+dist/app/chunks/Notices.js                                                29.34 kB │ gzip:    11.83 kB
+dist/app/chunks/SystemSettingsWindow.js                                   29.62 kB │ gzip:    11.50 kB
+dist/app/chunks/Quests.js                                                 32.75 kB │ gzip:    11.51 kB
+dist/app/chunks/companion.js                                              33.19 kB │ gzip:    12.90 kB
+dist/app/chunks/SectTournamentWindow.js                                   33.23 kB │ gzip:    11.71 kB
+dist/app/chunks/create.js                                                 34.69 kB │ gzip:    14.38 kB
+dist/app/chunks/Map2.js                                                   35.24 kB │ gzip:    13.81 kB
+dist/app/chunks/EncyclopediaCodexWindow.js                                35.98 kB │ gzip:    14.08 kB
+dist/app/chunks/Race.js                                                   37.36 kB │ gzip:    14.90 kB
+dist/app/chunks/panel.js                                                  38.40 kB │ gzip:    13.94 kB
+dist/app/chunks/Jade.js                                                   38.85 kB │ gzip:    14.70 kB
+dist/app/chunks/FriendsAndSocialWindow.js                                 39.35 kB │ gzip:    13.95 kB
+dist/app/chunks/Results.js                                                41.36 kB │ gzip:    15.06 kB
+dist/app/chunks/MarketAuctionWindow.js                                    41.40 kB │ gzip:    15.80 kB
+dist/app/chunks/TopupAndVipWindow.js                                      42.73 kB │ gzip:    15.67 kB
+dist/app/chunks/nguyenThan.js                                             45.19 kB │ gzip:    16.58 kB
+dist/app/chunks/track.js                                                  46.12 kB │ gzip:    15.45 kB
+dist/app/chunks/ActivityWindow.js                                         47.01 kB │ gzip:    18.53 kB
+dist/app/chunks/info.js                                                   47.10 kB │ gzip:    16.90 kB
+dist/app/chunks/cultivationFormulasCatalog.js                             51.66 kB │ gzip:    19.42 kB
+dist/app/chunks/assetVariants.js                                          54.60 kB │ gzip:     6.13 kB
+dist/app/chunks/StarRealmWarWindow.js                                     66.09 kB │ gzip:    23.66 kB
+dist/app/chunks/tabs.v2.js                                                69.96 kB │ gzip:    25.47 kB
+dist/app/chunks/assetDownload.js                                          72.13 kB │ gzip:    14.16 kB
+dist/app/chunks/PartyAndTargetFramesHud.js                                73.93 kB │ gzip:    24.96 kB
+dist/app/chunks/Side.js                                                   74.99 kB │ gzip:    27.78 kB
+dist/app/chunks/HomesteadCaveWindow.js                                    75.45 kB │ gzip:    27.43 kB
+dist/app/chunks/liveContent.v4.js                                         77.89 kB │ gzip:    28.29 kB
+dist/app/chunks/liveHero.kd.js                                            89.35 kB │ gzip:    30.27 kB
+dist/app/chunks/traits.v3.js                                              96.59 kB │ gzip:    25.75 kB
+dist/app/chunks/shopExtra.js                                              99.32 kB │ gzip:    34.73 kB
+dist/app/chunks/login.js                                                 111.27 kB │ gzip:    40.34 kB
+dist/app/chunks/i18nZhHantWorld.js                                       119.32 kB │ gzip:    28.20 kB
+dist/app/chunks/i18nZhHansWorld.v2.js                                    119.42 kB │ gzip:    27.80 kB
+dist/app/chunks/CompanionPetWindow.js                                    120.07 kB │ gzip:    42.57 kB
+dist/app/chunks/tongVan.js                                               121.77 kB │ gzip:    39.23 kB
+dist/app/chunks/MartialSkillsWindow.js                                   132.02 kB │ gzip:    47.05 kB
+dist/app/chunks/i18nJaWorld.v2.js                                        135.68 kB │ gzip:    29.58 kB
+dist/app/chunks/SectGuildWindow.js                                       136.66 kB │ gzip:    46.53 kB
+dist/app/chunks/GuildEvents.js                                           137.12 kB │ gzip:    46.75 kB
+dist/app/chunks/canvasButtonsAndInputs.js                                142.49 kB │ gzip:    43.40 kB
+dist/app/chunks/i18nKoWorld.v2.js                                        144.09 kB │ gzip:    30.23 kB
+dist/app/chunks/i18nEnWorld.js                                           149.13 kB │ gzip:    29.88 kB
+dist/app/chunks/i18nIdWorld.v2.js                                        150.57 kB │ gzip:    29.47 kB
+dist/app/chunks/SpecialEventsWindow.js                                   161.80 kB │ gzip:    59.65 kB
+dist/app/chunks/vi.js                                                    207.27 kB │ gzip:    54.03 kB
+dist/app/chunks/ReactAdminModal.js                                       219.52 kB │ gzip:    68.15 kB
+dist/app/chunks/NpcDialogAndSmithWindow.js                               223.70 kB │ gzip:    76.02 kB
+dist/app/chunks/virtualGameIcons.v2.js                                   224.80 kB │ gzip:   100.57 kB
+dist/app/chunks/virtualGameIcons.kd.js                                   225.02 kB │ gzip:   100.72 kB
+dist/app/chunks/net.js                                                   225.80 kB │ gzip:    90.21 kB
+dist/app/chunks/scroll.js                                                229.00 kB │ gzip:    95.33 kB
+dist/app/chunks/autoMode.v2.js                                           250.20 kB │ gzip:    86.54 kB
+dist/app/chunks/i18nThWorld.v2.js                                        264.74 kB │ gzip:    33.79 kB
+dist/app/chunks/tinhVuc.v3.js                                            307.91 kB │ gzip:    83.51 kB
+dist/app/chunks/bootstrapLatest.js                                       318.04 kB │ gzip:    87.03 kB
+dist/app/chunks/liveHero.js                                              320.95 kB │ gzip:   111.03 kB
+dist/app/chunks/tinhVuc.js                                               352.61 kB │ gzip:   102.73 kB
+dist/app/chunks/CultivationSystemsWindow.js                              357.24 kB │ gzip:   128.20 kB
+dist/app/chunks/artIndex.js                                              363.58 kB │ gzip:    81.11 kB
+dist/app/chunks/net2.js                                                  377.21 kB │ gzip:   133.05 kB
+dist/app/chunks/window.js                                                377.40 kB │ gzip:   139.55 kB
+dist/app/chunks/tongVan.v4.js                                            419.17 kB │ gzip:   119.30 kB
+dist/app/chunks/vi.v3.js                                                 538.94 kB │ gzip:   158.42 kB
+dist/app/chunks/vi.v2.js                                                 539.71 kB │ gzip:   158.68 kB
+dist/app/chunks/changelog2.js                                            540.29 kB │ gzip:   198.05 kB
+dist/app/chunks/zhHans.v6.js                                             629.83 kB │ gzip:   221.83 kB
+dist/app/chunks/zhHans.js                                                630.44 kB │ gzip:   222.05 kB
+dist/app/chunks/zhHans.v3.js                                             639.32 kB │ gzip:   225.34 kB
+dist/app/chunks/zhHant.v6.js                                             640.94 kB │ gzip:   226.18 kB
+dist/app/chunks/zhHant.v5.js                                             641.56 kB │ gzip:   226.40 kB
+dist/app/chunks/zhHant.v2.js                                             650.41 kB │ gzip:   229.71 kB
+dist/app/chunks/en.v2.js                                                 714.10 kB │ gzip:   219.64 kB
+dist/app/chunks/en.v5.js                                                 714.80 kB │ gzip:   219.88 kB
+dist/app/chunks/en.v3.js                                                 724.31 kB │ gzip:   222.90 kB
+dist/app/chunks/id.v3.js                                                 751.15 kB │ gzip:   219.53 kB
+dist/app/chunks/id.v5.js                                                 751.91 kB │ gzip:   219.77 kB
+dist/app/chunks/vi2.v2.js                                                757.46 kB │ gzip:   215.06 kB
+dist/app/chunks/id.v2.js                                                 761.85 kB │ gzip:   222.81 kB
+dist/app/chunks/ko.js                                                    776.90 kB │ gzip:   233.84 kB
+dist/app/chunks/ko.v2.js                                                 777.62 kB │ gzip:   234.08 kB
+dist/app/chunks/ja.v2.js                                                 785.52 kB │ gzip:   241.64 kB
+dist/app/chunks/ja.js                                                    786.29 kB │ gzip:   241.89 kB
+dist/app/chunks/ko.v5.js                                                 788.49 kB │ gzip:   237.51 kB
+dist/app/chunks/ja.v5.js                                                 797.06 kB │ gzip:   245.36 kB
+dist/app/chunks/Minimap.js                                               986.74 kB │ gzip:   271.29 kB
+dist/app/chunks/phaser.js                                              1,075.56 kB │ gzip:   281.62 kB
+dist/app/chunks/worldMapsAndMonstersCatalog.js                         1,102.94 kB │ gzip:   261.32 kB
+dist/app/chunks/maps.v4.js                                             1,124.31 kB │ gzip:   280.46 kB
+dist/app/chunks/maps.v3.js                                             1,178.65 kB │ gzip:   293.71 kB
+dist/app/chunks/maps.v5.js                                             1,188.58 kB │ gzip:   296.10 kB
+dist/app/chunks/maps.js                                                1,203.24 kB │ gzip:   300.91 kB
+dist/app/chunks/th.v2.js                                               1,284.36 kB │ gzip:   252.23 kB
+dist/app/chunks/th.v4.js                                               1,285.79 kB │ gzip:   252.48 kB
+dist/app/chunks/th.v5.js                                               1,302.82 kB │ gzip:   256.06 kB
+dist/app/chunks/zhHans.v5.js                                           1,340.23 kB │ gzip:   270.48 kB
+dist/app/chunks/zhHant.v4.js                                           1,346.57 kB │ gzip:   273.38 kB
+dist/app/chunks/i18nZhHansWorld.js                                     1,432.92 kB │ gzip:   292.68 kB
+dist/app/chunks/i18nZhHantWorld.v2.js                                  1,439.16 kB │ gzip:   295.97 kB
+dist/app/chunks/ja.v6.js                                               1,546.61 kB │ gzip:   286.95 kB
+dist/app/chunks/ko.v3.js                                               1,614.56 kB │ gzip:   287.99 kB
+dist/app/chunks/en.js                                                  1,619.88 kB │ gzip:   283.24 kB
+dist/app/chunks/i18nJaWorld.js                                         1,652.33 kB │ gzip:   310.45 kB
+dist/app/chunks/id.v6.js                                               1,686.15 kB │ gzip:   275.79 kB
+dist/app/chunks/i18nKoWorld.js                                         1,727.23 kB │ gzip:   312.36 kB
+dist/app/chunks/i18nEnWorld.v2.js                                      1,738.36 kB │ gzip:   307.18 kB
+dist/app/chunks/i18nIdWorld.js                                         1,804.61 kB │ gzip:   299.71 kB
+dist/app/chunks/api.v2.js                                              2,235.41 kB │ gzip:   541.53 kB
+dist/app/chunks/th.js                                                  2,924.51 kB │ gzip:   322.91 kB
+dist/app/chunks/i18nThWorld.js                                         3,140.21 kB │ gzip:   350.30 kB
+dist/app/chunks/modernWindowHost.js                                    3,693.38 kB │ gzip: 1,076.30 kB
+✓ built in 27.18s
+Production closure: 361 files; all local imports, HTML/CSS references resolve; old public chunks absent.

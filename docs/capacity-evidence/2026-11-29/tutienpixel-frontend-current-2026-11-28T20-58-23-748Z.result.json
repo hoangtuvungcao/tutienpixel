@@ -1,0 +1,29 @@
+{
+  "game": "tutienpixel",
+  "scope": "frontend source/config/tests excluding generated output and dependencies",
+  "node": "v22.23.4",
+  "startedAt": "2026-11-28T20:58:23.748Z",
+  "finishedAt": "2026-11-28T20:58:45.555Z",
+  "steps": [
+    {
+      "args": [
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "run",
+        "test"
+      ],
+      "exitCode": 1
+    }
+  ],
+  "sourceStable": true,
+  "beforeSha256": "3ab4d95b23f7b025b7309d7376a293dd1142901015a5de45c72db1a597edb2a7",
+  "afterSha256": "3ab4d95b23f7b025b7309d7376a293dd1142901015a5de45c72db1a597edb2a7",
+  "inputFiles": 70,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-frontend-current-2026-11-28T20-58-23-748Z.test.log",
+  "pass": false
+}

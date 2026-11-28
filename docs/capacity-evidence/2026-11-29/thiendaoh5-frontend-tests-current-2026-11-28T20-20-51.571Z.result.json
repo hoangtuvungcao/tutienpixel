@@ -1,0 +1,29 @@
+{
+  "startedAt": "2026-11-28T20:20:51.810Z",
+  "finishedAt": "2026-11-28T20:20:55.314Z",
+  "cwd": "/home/vantrong/Downloads/game2/thiendaoh5/web",
+  "command": "npm test",
+  "shellPipefail": true,
+  "node": "v22.23.4",
+  "exitCode": 0,
+  "signal": null,
+  "summary": {
+    "tests": 80,
+    "suites": 0,
+    "pass": 80,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 3153.202479
+  },
+  "sourceStable": true,
+  "beforeSha256": "280aba42997431e612ef26d2e97dbe26f4aa4c4b3a8dab7f66b5ca5d0e24ed8f",
+  "afterSha256": "280aba42997431e612ef26d2e97dbe26f4aa4c4b3a8dab7f66b5ca5d0e24ed8f",
+  "beforeInputs": 863,
+  "afterInputs": 863,
+  "changedPaths": [],
+  "log": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-frontend-tests-current-2026-11-28T20-20-51.571Z.test.log",
+  "beforeManifest": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-frontend-tests-current-2026-11-28T20-20-51.571Z.before.json",
+  "afterManifest": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-frontend-tests-current-2026-11-28T20-20-51.571Z.after.json"
+}

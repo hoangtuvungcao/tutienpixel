@@ -3,6 +3,9 @@ use super::{AccountRecord, AppState, MarketListing, OnlinePlayer, SectRecord};
 use anyhow::Context;
 use serde_json::Value;
 
+#[path = "combat_transactions.rs"]
+mod combat_transactions;
+
 /// Confirm the original writer still owns authority before a no-change or
 /// cached receipt can acknowledge success.
 pub(super) fn recover_for_state(state: &AppState) -> anyhow::Result<()> {

@@ -1,0 +1,594 @@
+TAP version 13
+# Subtest: development mobile config retains its emulator URL by default
+ok 1 - development mobile config retains its emulator URL by default
+  ---
+  duration_ms: 1.791734
+  type: 'test'
+  ...
+# Subtest: production config requires HTTPS and disables Android cleartext
+ok 2 - production config requires HTTPS and disables Android cleartext
+  ---
+  duration_ms: 0.257514
+  type: 'test'
+  ...
+# Subtest: production config rejects missing, insecure, malformed, and credentialed URLs
+ok 3 - production config rejects missing, insecure, malformed, and credentialed URLs
+  ---
+  duration_ms: 0.360876
+  type: 'test'
+  ...
+# Subtest: lab safety rejects live/development origins and missing acknowledgement
+ok 4 - lab safety rejects live/development origins and missing acknowledgement
+  ---
+  duration_ms: 2.006096
+  type: 'test'
+  ...
+# Subtest: readiness and signup redirects cannot escape the lab origin
+ok 5 - readiness and signup redirects cannot escape the lab origin
+  ---
+  duration_ms: 43.248618
+  type: 'test'
+  ...
+# Subtest: stages and pacing reject invalid/unbounded inputs
+ok 6 - stages and pacing reject invalid/unbounded inputs
+  ---
+  duration_ms: 2.076531
+  type: 'test'
+  ...
+# Subtest: ordinary PvE allowlist excludes strong story guards and dead targets
+ok 7 - ordinary PvE allowlist excludes strong story guards and dead targets
+  ---
+  duration_ms: 0.270007
+  type: 'test'
+  ...
+# Subtest: bounded histogram reports nearest-rank percentiles without hiding stalls
+ok 8 - bounded histogram reports nearest-rank percentiles without hiding stalls
+  ---
+  duration_ms: 0.777815
+  type: 'test'
+  ...
+# Subtest: ordinary PvE movement escapes guard aggro and avoids chase lines across it
+ok 9 - ordinary PvE movement escapes guard aggro and avoids chase lines across it
+  ---
+  duration_ms: 0.470364
+  type: 'test'
+  ...
+# Subtest: verdict fails disconnects, missing snapshots and driver saturation
+ok 10 - verdict fails disconnects, missing snapshots and driver saturation
+  ---
+  duration_ms: 1.365478
+  type: 'test'
+  ...
+# Subtest: ping completion is checked per client at 95 percent with one actual in-flight allowance
+ok 11 - ping completion is checked per client at 95 percent with one actual in-flight allowance
+  ---
+  duration_ms: 0.50452
+  type: 'test'
+  ...
+# Subtest: combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+ok 12 - combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+  ---
+  duration_ms: 0.540099
+  type: 'test'
+  ...
+# Subtest: requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+ok 13 - requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+  ---
+  duration_ms: 1.922762
+  type: 'test'
+  ...
+# Subtest: cached token fixtures must be lab accounts for exact origin
+ok 14 - cached token fixtures must be lab accounts for exact origin
+  ---
+  duration_ms: 0.41994
+  type: 'test'
+  ...
+# Subtest: cgroup resources distinguish CPU quota, throttle periods and OOM events
+ok 15 - cgroup resources distinguish CPU quota, throttle periods and OOM events
+  ---
+  duration_ms: 4.197286
+  type: 'test'
+  ...
+# Subtest: cgroup sampler rejects read errors and malformed mandatory values
+ok 16 - cgroup sampler rejects read errors and malformed mandatory values
+  ---
+  duration_ms: 20.490628
+  type: 'test'
+  ...
+# Subtest: Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+ok 17 - Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+  ---
+  duration_ms: 1.88988
+  type: 'test'
+  ...
+# Subtest: Player applies native full/delta movement, death, addition, removal and null deletion
+ok 18 - Player applies native full/delta movement, death, addition, removal and null deletion
+  ---
+  duration_ms: 1.132444
+  type: 'test'
+  ...
+# Subtest: Player requests one native resync per broken baseline and resets per map epoch
+ok 19 - Player requests one native resync per broken baseline and resets per map epoch
+  ---
+  duration_ms: 1.123741
+  type: 'test'
+  ...
+# Subtest: native equal-sequence full resync restores baseline without manufacturing tick progress
+ok 20 - native equal-sequence full resync restores baseline without manufacturing tick progress
+  ---
+  duration_ms: 0.790776
+  type: 'test'
+  ...
+# Subtest: empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+ok 21 - empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+  ---
+  duration_ms: 2.858187
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.997Hz, dropped=0, driver=0.004cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 0.1s
+# Result 1: FAIL ping p95=nullms, snap p95=101ms, min=9.967Hz, dropped=0, driver=0.125cpu {"pass":false,"reasons":["ping_p95","ping_replies_missing","combat_not_verified","resource_sampling_failed"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.996Hz, dropped=0, driver=0.006cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Subtest: real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+ok 22 - real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+  ---
+  duration_ms: 5172.622341
+  type: 'test'
+  ...
+# Subtest: interrupted account preparation is reported as interrupted with a completed-stage summary
+ok 23 - interrupted account preparation is reported as interrupted with a completed-stage summary
+  ---
+  duration_ms: 50.964534
+  type: 'test'
+  ...
+# Subtest: safe-route geometry comes from the actual SQL map and native guard definitions
+ok 24 - safe-route geometry comes from the actual SQL map and native guard definitions
+  ---
+  duration_ms: 3.029757
+  type: 'test'
+  ...
+# Subtest: real-catalog route preserves native movement budget and combat reach from spawn
+ok 25 - real-catalog route preserves native movement budget and combat reach from spawn
+  ---
+  duration_ms: 14.142944
+  type: 'test'
+  ...
+# Subtest: real-catalog path detours instead of crossing the guard wander and aggro envelope
+ok 26 - real-catalog path detours instead of crossing the guard wander and aggro envelope
+  ---
+  duration_ms: 36.729219
+  type: 'test'
+  ...
+# Subtest: final movement validation rejects unsafe post-plan displacement and off-map vectors
+ok 27 - final movement validation rejects unsafe post-plan displacement and off-map vectors
+  ---
+  duration_ms: 0.228421
+  type: 'test'
+  ...
+# Subtest: premeasurement native map channel alive and snapshot baseline are fail-closed
+ok 28 - premeasurement native map channel alive and snapshot baseline are fail-closed
+  ---
+  duration_ms: 0.235281
+  type: 'test'
+  ...
+# Subtest: persisted village recovery uses bounded native walk and explicit proximity-checked enter
+ok 29 - persisted village recovery uses bounded native walk and explicit proximity-checked enter
+  ---
+  duration_ms: 502.497546
+  type: 'test'
+  ...
+# Subtest: lab safety rejects live/development origins and missing acknowledgement
+ok 30 - lab safety rejects live/development origins and missing acknowledgement
+  ---
+  duration_ms: 0.474975
+  type: 'test'
+  ...
+# Subtest: readiness and signup redirects cannot escape the lab origin
+ok 31 - readiness and signup redirects cannot escape the lab origin
+  ---
+  duration_ms: 26.630526
+  type: 'test'
+  ...
+# Subtest: stages and pacing reject invalid/unbounded inputs
+ok 32 - stages and pacing reject invalid/unbounded inputs
+  ---
+  duration_ms: 0.736006
+  type: 'test'
+  ...
+# Subtest: ordinary PvE allowlist excludes strong story guards and dead targets
+ok 33 - ordinary PvE allowlist excludes strong story guards and dead targets
+  ---
+  duration_ms: 0.177012
+  type: 'test'
+  ...
+# Subtest: bounded histogram reports nearest-rank percentiles without hiding stalls
+ok 34 - bounded histogram reports nearest-rank percentiles without hiding stalls
+  ---
+  duration_ms: 0.33254
+  type: 'test'
+  ...
+# Subtest: ordinary PvE movement escapes guard aggro and avoids chase lines across it
+ok 35 - ordinary PvE movement escapes guard aggro and avoids chase lines across it
+  ---
+  duration_ms: 0.21204
+  type: 'test'
+  ...
+# Subtest: verdict fails disconnects, missing snapshots and driver saturation
+ok 36 - verdict fails disconnects, missing snapshots and driver saturation
+  ---
+  duration_ms: 0.904722
+  type: 'test'
+  ...
+# Subtest: ping completion is checked per client at 95 percent with one actual in-flight allowance
+ok 37 - ping completion is checked per client at 95 percent with one actual in-flight allowance
+  ---
+  duration_ms: 0.189154
+  type: 'test'
+  ...
+# Subtest: combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+ok 38 - combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+  ---
+  duration_ms: 0.210766
+  type: 'test'
+  ...
+# Subtest: requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+ok 39 - requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+  ---
+  duration_ms: 0.503531
+  type: 'test'
+  ...
+# Subtest: cached token fixtures must be lab accounts for exact origin
+ok 40 - cached token fixtures must be lab accounts for exact origin
+  ---
+  duration_ms: 0.283315
+  type: 'test'
+  ...
+# Subtest: cgroup resources distinguish CPU quota, throttle periods and OOM events
+ok 41 - cgroup resources distinguish CPU quota, throttle periods and OOM events
+  ---
+  duration_ms: 0.397883
+  type: 'test'
+  ...
+# Subtest: cgroup sampler rejects read errors and malformed mandatory values
+ok 42 - cgroup sampler rejects read errors and malformed mandatory values
+  ---
+  duration_ms: 7.567761
+  type: 'test'
+  ...
+# Subtest: Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+ok 43 - Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+  ---
+  duration_ms: 0.944862
+  type: 'test'
+  ...
+# Subtest: Player applies native full/delta movement, death, addition, removal and null deletion
+ok 44 - Player applies native full/delta movement, death, addition, removal and null deletion
+  ---
+  duration_ms: 0.816468
+  type: 'test'
+  ...
+# Subtest: Player requests one native resync per broken baseline and resets per map epoch
+ok 45 - Player requests one native resync per broken baseline and resets per map epoch
+  ---
+  duration_ms: 0.658349
+  type: 'test'
+  ...
+# Subtest: native equal-sequence full resync restores baseline without manufacturing tick progress
+ok 46 - native equal-sequence full resync restores baseline without manufacturing tick progress
+  ---
+  duration_ms: 0.493382
+  type: 'test'
+  ...
+# Subtest: empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+ok 47 - empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+  ---
+  duration_ms: 1.696524
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.997Hz, dropped=0, driver=0.005cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 0.1s
+# Result 1: FAIL ping p95=nullms, snap p95=100ms, min=19.774Hz, dropped=0, driver=0.008cpu {"pass":false,"reasons":["room_gameplay_progress_missing","ping_p95","ping_replies_missing","combat_not_verified","resource_sampling_failed"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.495Hz, dropped=0, driver=0.014cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 0.2s
+# Result 1: FAIL ping p95=nullms, snap p95=101ms, min=9.971Hz, dropped=0, driver=0.006cpu {"pass":false,"reasons":["room_gameplay_progress_missing","ping_p95","ping_replies_missing","combat_not_verified","stored_population_changed"],"generatorLimited":false}
+# Subtest: real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+ok 48 - real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+  ---
+  duration_ms: 6522.549174
+  type: 'test'
+  ...
+# Subtest: interrupted account preparation is reported as interrupted with a completed-stage summary
+ok 49 - interrupted account preparation is reported as interrupted with a completed-stage summary
+  ---
+  duration_ms: 51.546603
+  type: 'test'
+  ...
+# Subtest: verdict fails nonfinite, missing, or incomplete durations and explicit interruption even after the full window
+ok 50 - verdict fails nonfinite, missing, or incomplete durations and explicit interruption even after the full window
+  ---
+  duration_ms: 1.086524
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 120s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=10.003Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["measurement_interrupted","measurement_duration_incomplete"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 120s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.996Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["measurement_interrupted","measurement_duration_incomplete"],"generatorLimited":false}
+# Subtest: SIGINT and SIGTERM during native gameplay retain partial confirmation metrics but never passing capacity
+ok 51 - SIGINT and SIGTERM during native gameplay retain partial confirmation metrics but never passing capacity
+  ---
+  duration_ms: 3104.795239
+  type: 'test'
+  ...
+# Subtest: verdict retains every unexpected admission/warmup protocol error after recovery
+ok 52 - verdict retains every unexpected admission/warmup protocol error after recovery
+  ---
+  duration_ms: 0.762531
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.996Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["ramp_protocol_errors"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.999Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["ramp_protocol_errors"],"generatorLimited":false}
+# Subtest: malformed and gapped native admission/warmup traffic remains a failure after full recovery before measurement
+ok 53 - malformed and gapped native admission/warmup traffic remains a failure after full recovery before measurement
+  ---
+  duration_ms: 6104.859736
+  type: 'test'
+  ...
+# Subtest: scale2 population options are fixed, integral, and cannot undershoot a requested stage
+ok 54 - scale2 population options are fixed, integral, and cannot undershoot a requested stage
+  ---
+  duration_ms: 0.504048
+  type: 'test'
+  ...
+# Subtest: SQL verification requires exactly the fixed lab account AND character population
+ok 55 - SQL verification requires exactly the fixed lab account AND character population
+  ---
+  duration_ms: 0.183461
+  type: 'test'
+  ...
+# Subtest: lab verification binds exact loopback origin, immutable binary label, private database and resource envelope
+ok 56 - lab verification binds exact loopback origin, immutable binary label, private database and resource envelope
+  ---
+  duration_ms: 0.745805
+  type: 'test'
+  ...
+# Subtest: scale2 cache cannot cross container identity or duplicate native identities
+ok 57 - scale2 cache cannot cross container identity or duplicate native identities
+  ---
+  duration_ms: 0.197391
+  type: 'test'
+  ...
+# Subtest: recovered snapshot outages over two seconds stay latched, including equal/stale resync traffic
+ok 58 - recovered snapshot outages over two seconds stay latched, including equal/stale resync traffic
+  ---
+  duration_ms: 0.532198
+  type: 'test'
+  ...
+# Subtest: per-room gameplay evidence rejects one frozen/noncombat room despite healthy aggregates
+ok 59 - per-room gameplay evidence rejects one frozen/noncombat room despite healthy aggregates
+  ---
+  duration_ms: 0.685952
+  type: 'test'
+  ...
+# Subtest: prepare-only creates and authenticates every native character before any stage or gameplay input
+ok 60 - prepare-only creates and authenticates every native character before any stage or gameplay input
+  ---
+  duration_ms: 116.082463
+  type: 'test'
+  ...
+# Subtest: lab safety rejects live/development origins and missing acknowledgement
+ok 61 - lab safety rejects live/development origins and missing acknowledgement
+  ---
+  duration_ms: 1.561578
+  type: 'test'
+  ...
+# Subtest: readiness and signup redirects cannot escape the lab origin
+ok 62 - readiness and signup redirects cannot escape the lab origin
+  ---
+  duration_ms: 32.822422
+  type: 'test'
+  ...
+# Subtest: stages and pacing reject invalid/unbounded inputs
+ok 63 - stages and pacing reject invalid/unbounded inputs
+  ---
+  duration_ms: 1.702955
+  type: 'test'
+  ...
+# Subtest: ordinary PvE allowlist excludes strong story guards and dead targets
+ok 64 - ordinary PvE allowlist excludes strong story guards and dead targets
+  ---
+  duration_ms: 0.283623
+  type: 'test'
+  ...
+# Subtest: bounded histogram reports nearest-rank percentiles without hiding stalls
+ok 65 - bounded histogram reports nearest-rank percentiles without hiding stalls
+  ---
+  duration_ms: 0.826332
+  type: 'test'
+  ...
+# Subtest: ordinary PvE movement escapes guard aggro and avoids chase lines across it
+ok 66 - ordinary PvE movement escapes guard aggro and avoids chase lines across it
+  ---
+  duration_ms: 0.485566
+  type: 'test'
+  ...
+# Subtest: verdict fails disconnects, missing snapshots and driver saturation
+ok 67 - verdict fails disconnects, missing snapshots and driver saturation
+  ---
+  duration_ms: 1.351494
+  type: 'test'
+  ...
+# Subtest: ping completion is checked per client at 95 percent with one actual in-flight allowance
+ok 68 - ping completion is checked per client at 95 percent with one actual in-flight allowance
+  ---
+  duration_ms: 0.410617
+  type: 'test'
+  ...
+# Subtest: combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+ok 69 - combat coverage requires original-map residence and little downed time, without per-bot hit quotas
+  ---
+  duration_ms: 0.468599
+  type: 'test'
+  ...
+# Subtest: requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+ok 70 - requested cgroup monitoring fails on missing, incomplete or gapped samples and lifetime OOMs
+  ---
+  duration_ms: 0.84616
+  type: 'test'
+  ...
+# Subtest: cached token fixtures must be lab accounts for exact origin
+ok 71 - cached token fixtures must be lab accounts for exact origin
+  ---
+  duration_ms: 0.553249
+  type: 'test'
+  ...
+# Subtest: cgroup resources distinguish CPU quota, throttle periods and OOM events
+ok 72 - cgroup resources distinguish CPU quota, throttle periods and OOM events
+  ---
+  duration_ms: 0.606952
+  type: 'test'
+  ...
+# Subtest: cgroup sampler rejects read errors and malformed mandatory values
+ok 73 - cgroup sampler rejects read errors and malformed mandatory values
+  ---
+  duration_ms: 18.187652
+  type: 'test'
+  ...
+# Subtest: Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+ok 74 - Player attributes pongs only to their sending stage and latches overdue requests before cleanup
+  ---
+  duration_ms: 1.891867
+  type: 'test'
+  ...
+# Subtest: Player applies native full/delta movement, death, addition, removal and null deletion
+ok 75 - Player applies native full/delta movement, death, addition, removal and null deletion
+  ---
+  duration_ms: 1.560228
+  type: 'test'
+  ...
+# Subtest: Player requests one native resync per broken baseline and resets per map epoch
+ok 76 - Player requests one native resync per broken baseline and resets per map epoch
+  ---
+  duration_ms: 1.466919
+  type: 'test'
+  ...
+# Subtest: native equal-sequence full resync restores baseline without manufacturing tick progress
+ok 77 - native equal-sequence full resync restores baseline without manufacturing tick progress
+  ---
+  duration_ms: 1.13026
+  type: 'test'
+  ...
+# Subtest: empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+ok 78 - empty ordinary full snapshots and malformed sequence/time cannot pass, with native tam_ma ghost exception
+  ---
+  duration_ms: 3.858905
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.997Hz, dropped=0, driver=0.005cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 0.1s
+# Result 1: FAIL ping p95=nullms, snap p95=100ms, min=9.901Hz, dropped=0, driver=0.007cpu {"pass":false,"reasons":["room_gameplay_progress_missing","ping_p95","ping_replies_missing","combat_not_verified","resource_sampling_failed"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: PASS ping p95=0ms, snap p95=101ms, min=9.998Hz, dropped=0, driver=0.007cpu {"pass":true,"reasons":[],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 0.2s
+# Result 1: FAIL ping p95=nullms, snap p95=100ms, min=9.954Hz, dropped=0, driver=0.007cpu {"pass":false,"reasons":["room_gameplay_progress_missing","ping_p95","ping_replies_missing","combat_not_verified","stored_population_changed"],"generatorLimited":false}
+# Subtest: real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+ok 79 - real harness measures native protocol activity, rejects missing monitoring and final cleanup OOM, and closes every client
+  ---
+  duration_ms: 6524.252908
+  type: 'test'
+  ...
+# Subtest: interrupted account preparation is reported as interrupted with a completed-stage summary
+ok 80 - interrupted account preparation is reported as interrupted with a completed-stage summary
+  ---
+  duration_ms: 50.901807
+  type: 'test'
+  ...
+# Subtest: verdict fails nonfinite, missing, or incomplete durations and explicit interruption even after the full window
+ok 81 - verdict fails nonfinite, missing, or incomplete durations and explicit interruption even after the full window
+  ---
+  duration_ms: 1.09627
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 120s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.997Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["measurement_interrupted","measurement_duration_incomplete"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 120s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=10Hz, dropped=0, driver=0.019cpu {"pass":false,"reasons":["measurement_interrupted","measurement_duration_incomplete"],"generatorLimited":false}
+# Subtest: SIGINT and SIGTERM during native gameplay retain partial confirmation metrics but never passing capacity
+ok 82 - SIGINT and SIGTERM during native gameplay retain partial confirmation metrics but never passing capacity
+  ---
+  duration_ms: 3103.228804
+  type: 'test'
+  ...
+# Subtest: verdict retains every unexpected admission/warmup protocol error after recovery
+ok 83 - verdict retains every unexpected admission/warmup protocol error after recovery
+  ---
+  duration_ms: 0.547708
+  type: 'test'
+  ...
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.999Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["ramp_protocol_errors"],"generatorLimited":false}
+# Measure hotspot: target=1, ready=1, 2s
+# Result 1: FAIL ping p95=0ms, snap p95=101ms, min=9.999Hz, dropped=0, driver=0.004cpu {"pass":false,"reasons":["ramp_protocol_errors"],"generatorLimited":false}
+# Subtest: malformed and gapped native admission/warmup traffic remains a failure after full recovery before measurement
+ok 84 - malformed and gapped native admission/warmup traffic remains a failure after full recovery before measurement
+  ---
+  duration_ms: 6103.716232
+  type: 'test'
+  ...
+# Subtest: scale2 population options are fixed, integral, and cannot undershoot a requested stage
+ok 85 - scale2 population options are fixed, integral, and cannot undershoot a requested stage
+  ---
+  duration_ms: 0.664849
+  type: 'test'
+  ...
+# Subtest: SQL verification requires exactly the fixed lab account AND character population
+ok 86 - SQL verification requires exactly the fixed lab account AND character population
+  ---
+  duration_ms: 0.270197
+  type: 'test'
+  ...
+# Subtest: lab verification binds exact loopback origin, immutable binary label, private database and resource envelope
+ok 87 - lab verification binds exact loopback origin, immutable binary label, private database and resource envelope
+  ---
+  duration_ms: 1.104511
+  type: 'test'
+  ...
+# Subtest: scale2 cache cannot cross container identity or duplicate native identities
+ok 88 - scale2 cache cannot cross container identity or duplicate native identities
+  ---
+  duration_ms: 0.272133
+  type: 'test'
+  ...
+# Subtest: recovered snapshot outages over two seconds stay latched, including equal/stale resync traffic
+ok 89 - recovered snapshot outages over two seconds stay latched, including equal/stale resync traffic
+  ---
+  duration_ms: 0.716707
+  type: 'test'
+  ...
+# Subtest: per-room gameplay evidence rejects one frozen/noncombat room despite healthy aggregates
+ok 90 - per-room gameplay evidence rejects one frozen/noncombat room despite healthy aggregates
+  ---
+  duration_ms: 0.723159
+  type: 'test'
+  ...
+# Subtest: prepare-only creates and authenticates every native character before any stage or gameplay input
+ok 91 - prepare-only creates and authenticates every native character before any stage or gameplay input
+  ---
+  duration_ms: 118.775889
+  type: 'test'
+  ...
+1..91
+# tests 91
+# suites 0
+# pass 91
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16676.352189

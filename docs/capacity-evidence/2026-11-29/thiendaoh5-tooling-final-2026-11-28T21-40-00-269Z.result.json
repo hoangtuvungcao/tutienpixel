@@ -1,0 +1,28 @@
+{
+  "repo": "thiendaoh5",
+  "startedAt": "2026-11-28T21:40:00.279Z",
+  "finishedAt": "2026-11-28T21:40:03.200Z",
+  "command": [
+    "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+    "--test",
+    "scripts/dual-capacity/fingerprint-final-capacity.test.mjs",
+    "scripts/capacity-load.test.mjs",
+    "scripts/dual-capacity/capacity-final.test.mjs",
+    "scripts/load-test.test.mjs",
+    "scripts/probe-h5-gameplay.test.mjs",
+    "scripts/probe-h5-scale2.test.mjs"
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "d7230ce49d3c5309ef98639d7770bd61797c496773acabcfe3248ce19e152160",
+  "afterSha256": "d7230ce49d3c5309ef98639d7770bd61797c496773acabcfe3248ce19e152160",
+  "inputFiles": 27,
+  "summary": [
+    "# tests 86",
+    "# pass 86",
+    "# fail 0",
+    "# skipped 0",
+    "# duration_ms 2870.09631"
+  ],
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-tooling-final-2026-11-28T21-40-00-269Z.test.log"
+}

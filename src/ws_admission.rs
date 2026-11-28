@@ -35,7 +35,10 @@ fn parse_limit(raw: Option<&OsStr>) -> anyhow::Result<usize> {
     Ok(limit)
 }
 
-fn parse_limit_for_environment(app_env: Option<&str>, raw: Option<&OsStr>) -> anyhow::Result<usize> {
+fn parse_limit_for_environment(
+    app_env: Option<&str>,
+    raw: Option<&OsStr>,
+) -> anyhow::Result<usize> {
     if matches!(app_env, Some("staging" | "production")) && raw.is_none() {
         anyhow::bail!("APP_ENV=production requires an explicit WS_MAX_CONNECTIONS admission ceiling measured for this deployment");
     }
@@ -52,7 +55,10 @@ impl Admission {
     pub(crate) fn from_environment() -> anyhow::Result<Self> {
         let app_env = std::env::var("APP_ENV").ok();
         let raw = std::env::var_os("WS_MAX_CONNECTIONS");
-        Ok(Self::new(parse_limit_for_environment(app_env.as_deref(), raw.as_deref())?))
+        Ok(Self::new(parse_limit_for_environment(
+            app_env.as_deref(),
+            raw.as_deref(),
+        )?))
     }
 
     /// Standalone routers used by tests and embedders still share one ceiling.

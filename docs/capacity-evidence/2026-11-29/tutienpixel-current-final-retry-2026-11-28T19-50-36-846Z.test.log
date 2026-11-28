@@ -1,0 +1,38 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+error[E0425]: cannot find type `Value` in this scope
+   --> src/account_transactions.rs:268:41
+    |
+268 |         let mut documents: Vec<(String, Value)> = crate::systems::inventory::fishing_weekly_deletion_document(
+    |                                         ^^^^^ not found in this scope
+    |
+help: consider importing one of these items
+    |
+  2 + use crate::Value;
+    |
+  2 + use serde_json::Value;
+    |
+  2 + use sqlx::Value;
+    |
+  2 + use tracing::Value;
+    |
+
+error[E0425]: cannot find function `activity_pvp` in module `encounters`
+   --> src/systems/social_activities.rs:184:17
+    |
+184 |     encounters::activity_pvp(room, attacker, target, now)
+    |                 ^^^^^^^^^^^^ not found in `encounters`
+
+error[E0425]: cannot find function `activity_allied` in module `encounters`
+   --> src/systems/social_activities.rs:191:17
+    |
+191 |     encounters::activity_allied(a, b)
+    |                 ^^^^^^^^^^^^^^^ not found in `encounters`
+
+error[E0425]: cannot find function `record_activity_damage` in module `encounters`
+   --> src/systems/social_activities.rs:202:17
+    |
+202 |     encounters::record_activity_damage(room, attacker, target, dealt, killed, now);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^ not found in `encounters`
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `tutienpixel-server` (bin "tutienpixel-server" test) due to 4 previous errors

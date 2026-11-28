@@ -1,0 +1,47 @@
+{
+  "name": "game2-final-capacity-c13-load-mx0z8ia5",
+  "runId": "8ab31a98e9215a9e2eb5241428013620",
+  "budget": {
+    "cpu": 2,
+    "memoryMiB": 1536,
+    "memorySwapMiB": 1536,
+    "postgresClusters": 2,
+    "nominalHostAllowanceMiB": 512
+  },
+  "containers": {
+    "h5-db": {
+      "id": "800f504d703ba7b2c14eacaf33776aa2d701d0935d94b5b6e9eda815c1951b45",
+      "image": "sha256:76500a7555b1f245546af93974bb208366013cf537fa3038f0bdd493efe0c612",
+      "cpu": 0.25,
+      "memoryMiB": 256,
+      "pids": 128
+    },
+    "pixel-db": {
+      "id": "aeaa8079cbd8274a0b771316abe2f5a70e4624c6b11f27734cc71df4c9304150",
+      "image": "sha256:76500a7555b1f245546af93974bb208366013cf537fa3038f0bdd493efe0c612",
+      "cpu": 0.25,
+      "memoryMiB": 256,
+      "pids": 128
+    },
+    "h5": {
+      "id": "45acb9b113d560e89f87f0da44a5d72fc76e8ce17af3b0126513efa6b5aa7c36",
+      "image": "sha256:76500a7555b1f245546af93974bb208366013cf537fa3038f0bdd493efe0c612",
+      "cpu": 0.75,
+      "memoryMiB": 512,
+      "pids": 256,
+      "origin": "http://127.0.0.1:3490",
+      "binarySha256": "dbd3c0d6946752b90090d0280abd9dafb76c7cc06f99b2d8d12bc3b2f2c8177d",
+      "wsMaxConnections": 5
+    },
+    "pixel": {
+      "id": "77ec45452467b5ccad12534a1acded0e1c526161d8df40338bdc4211520cb68c",
+      "image": "sha256:76500a7555b1f245546af93974bb208366013cf537fa3038f0bdd493efe0c612",
+      "cpu": 0.75,
+      "memoryMiB": 512,
+      "pids": 256,
+      "origin": "http://127.0.0.1:3491",
+      "binarySha256": "dcdb8c99b90856eba0a483028fb05bf318e3137b82350f74e39764f2bb303032",
+      "wsMaxConnections": 10
+    }
+  }
+}

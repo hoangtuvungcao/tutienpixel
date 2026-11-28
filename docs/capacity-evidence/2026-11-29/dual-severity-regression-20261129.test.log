@@ -1,0 +1,202 @@
+TAP version 13
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 1 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 1.587558
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 2 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 2.522764
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 3 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.219534
+  type: 'test'
+  ...
+# Subtest: documented CLI accepts the H5 option with its digit and rejects malformed arguments
+ok 4 - documented CLI accepts the H5 option with its digit and rejects malformed arguments
+  ---
+  duration_ms: 0.550641
+  type: 'test'
+  ...
+# Subtest: final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+ok 5 - final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+  ---
+  duration_ms: 56.776629
+  type: 'test'
+  ...
+# Subtest: log severity uses the tracing prefix rather than SQL catalog or message payloads
+ok 6 - log severity uses the tracing prefix rather than SQL catalog or message payloads
+  ---
+  duration_ms: 10.281989
+  type: 'test'
+  ...
+# Subtest: real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+ok 7 - real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+  ---
+  duration_ms: 0.296728
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 8 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.11995
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 9 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.511859
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 10 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 0.846263
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 11 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 2.572699
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 12 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.353461
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 13 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.338041
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 14 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.140411
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 15 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.485731
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 16 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.220953
+  type: 'test'
+  ...
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 17 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 1.52126
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 18 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 2.413283
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 19 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.22255
+  type: 'test'
+  ...
+# Subtest: documented CLI accepts the H5 option with its digit and rejects malformed arguments
+ok 20 - documented CLI accepts the H5 option with its digit and rejects malformed arguments
+  ---
+  duration_ms: 0.698302
+  type: 'test'
+  ...
+# Subtest: final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+ok 21 - final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+  ---
+  duration_ms: 53.949402
+  type: 'test'
+  ...
+# Subtest: log severity uses the tracing prefix rather than SQL catalog or message payloads
+ok 22 - log severity uses the tracing prefix rather than SQL catalog or message payloads
+  ---
+  duration_ms: 10.267045
+  type: 'test'
+  ...
+# Subtest: real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+ok 23 - real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+  ---
+  duration_ms: 0.475961
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 24 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.140965
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 25 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.492954
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 26 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 0.851353
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 27 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 3.247883
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 28 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.523651
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 29 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.543989
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 30 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.243926
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 31 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 2.768571
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 32 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.221096
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 137.328504

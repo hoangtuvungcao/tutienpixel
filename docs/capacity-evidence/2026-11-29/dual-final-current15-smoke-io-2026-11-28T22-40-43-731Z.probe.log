@@ -1,0 +1,12 @@
+COMMON measurement: H5=1, Pixel=1, 30s, 2 CPU/1536 MiB total
+{
+  "verdict": {
+    "pass": true,
+    "reasons": []
+  },
+  "h5": 1,
+  "pixel": 1,
+  "seconds": 30.000254496999997,
+  "fatalError": null,
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current15-smoke-io-2026-11-28T22-40-43-731Z.report.json"
+}

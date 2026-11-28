@@ -1,0 +1,29 @@
+{
+  "game": "tutienpixel",
+  "startedAt": "2026-11-28T20:52:21.413Z",
+  "finishedAt": "2026-11-28T20:52:54.466Z",
+  "outcomes": [
+    {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "0f9d37b6146a7b073a33d1e4c373a659b1844a5b80dc9b479b1c086a4d27780c",
+  "afterSha256": "0f9d37b6146a7b073a33d1e4c373a659b1844a5b80dc9b479b1c086a4d27780c",
+  "inputFiles": 68,
+  "scope": "src/tests/build and root package, Vite, TypeScript, HTML inputs; static assets checked by separate browser gate",
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-gameplay-current5-frontend-2026-11-28T20-52-21-413Z.test-build.log"
+}

@@ -1,0 +1,15 @@
+PASS Tu Tiên Pixel: 39 distinct maps (53 entries with aliases); 106 enemy definitions.
+PASS guarded stock expansion: 189 -> 250 spawns; 8 -> 13 boss spawns; 56 added regular enemies + 5 bosses on 11 maps.
+PASS second wave beyond the previous 232/11 checkpoint: +16 regular enemies +2 bosses; benchmark forest remains at 32 spawns.
+PASS all added positions reference existing enemies, match the actual Rust stock signatures, are walkable/reachable, and avoid portals and story/profession objectives.
+  Rừng Trúc (thanh_truc_lam): 26 -> 32
+  Thảo Dược Cốc (duoc_vien): 14 -> 21; +1 boss
+  Hang Động (hang_dong_co): 16 -> 21; +1 boss
+  Miếu Hoang (mieu_hoang): 4 -> 7
+  Miếu Ông Trường Con (dong_mach_ngam): 15 -> 19
+  Bãi Đá (bai_da_hang_gio): 18 -> 22
+  Mỏ Linh Thạch (mo_linh_thach): 11 -> 19; +1 boss
+  Thung Lũng (thach_phong_thung_lung): 4 -> 12
+  Long Uyên Cốc (long_uyen): 8 -> 12; +1 boss
+  Hắc Phong Lĩnh (hac_phong_linh): 12 -> 19
+  Hồ Tây (van_can): 21 -> 26; +1 boss

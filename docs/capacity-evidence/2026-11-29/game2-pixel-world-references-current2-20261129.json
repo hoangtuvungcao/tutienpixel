@@ -1,0 +1,129 @@
+{
+  "scope": "Repository clean SQL only; typed Loot fields and known keyed tables, not every runtime producer",
+  "maps": 39,
+  "npcPlacements": 41,
+  "distinctNpcIds": 39,
+  "itemReferences": 328,
+  "distinctItemIds": 199,
+  "enemyReferences": 173,
+  "distinctEnemyIds": 25,
+  "mapReferences": 7,
+  "emptyStaticMaps": [
+    {
+      "id": "tan_vien",
+      "scope": "shared",
+      "npcs": 7
+    },
+    {
+      "id": "dai_hoi_cho",
+      "scope": "shared",
+      "npcs": 1
+    },
+    {
+      "id": "tmc_cho",
+      "scope": "shared",
+      "npcs": 1
+    },
+    {
+      "id": "dai_hoi_dau",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "chien_bang_dai",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "bat_quai_thach_phan",
+      "scope": "shared",
+      "npcs": 6
+    },
+    {
+      "id": "u_uynh_vuc",
+      "scope": "shared",
+      "npcs": 5
+    },
+    {
+      "id": "san_dau_vip",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "dai_hoi_doi",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "chien_truong",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "chien_truong_cho",
+      "scope": "shared",
+      "npcs": 1
+    },
+    {
+      "id": "tam_lo",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "linh_thu",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "tam_ma",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "hac_thi",
+      "scope": "shared",
+      "npcs": 5
+    },
+    {
+      "id": "tam_canh",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "lam_lang",
+      "scope": "match",
+      "npcs": 3
+    },
+    {
+      "id": "hu_thien_1",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "hu_thien_2",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "hu_thien_3",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "hu_thien_4",
+      "scope": "match",
+      "npcs": 0
+    },
+    {
+      "id": "yen_lang_son",
+      "scope": "party",
+      "npcs": 0
+    }
+  ],
+  "failures": {
+    "items": [],
+    "enemies": [],
+    "maps": [],
+    "npcPlacements": []
+  }
+}

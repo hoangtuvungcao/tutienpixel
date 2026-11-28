@@ -1,0 +1,494 @@
+
+> thien-kiep-luc-react-frontend@1.1.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: admin numbers reject fractions, NaN, negative grants and unsafe integers
+ok 1 - admin numbers reject fractions, NaN, negative grants and unsafe integers
+  ---
+  duration_ms: 39.869643
+  type: 'test'
+  ...
+# Subtest: gift item input validates catalog identity and positive quantity
+ok 2 - gift item input validates catalog identity and positive quantity
+  ---
+  duration_ms: 5.927549
+  type: 'test'
+  ...
+# Subtest: admin grants and starter items share the authoritative 10,000 item cap
+ok 3 - admin grants and starter items share the authoritative 10,000 item cap
+  ---
+  duration_ms: 1.0685
+  type: 'test'
+  ...
+# Subtest: payment state honors expiry and delivered orders remain completed
+ok 4 - payment state honors expiry and delivered orders remain completed
+  ---
+  duration_ms: 2.519337
+  type: 'test'
+  ...
+# Subtest: SePay drafts whitelist public fields with the same defaults as the server
+ok 5 - SePay drafts whitelist public fields with the same defaults as the server
+  ---
+  duration_ms: 0.385867
+  type: 'test'
+  ...
+# Subtest: SePay validates settings and preserves a saved secret when the password is blank
+ok 6 - SePay validates settings and preserves a saved secret when the password is blank
+  ---
+  duration_ms: 1.026683
+  type: 'test'
+  ...
+# Subtest: SePay rejects invalid bank identifiers, secrets and multiplier boundaries before saving
+ok 7 - SePay rejects invalid bank identifiers, secrets and multiplier boundaries before saving
+  ---
+  duration_ms: 0.653177
+  type: 'test'
+  ...
+# Subtest: SePay webhook URLs stay on the admin origin without credentials or secret queries
+ok 8 - SePay webhook URLs stay on the admin origin without credentials or secret queries
+  ---
+  duration_ms: 1.514742
+  type: 'test'
+  ...
+# Subtest: CSV escapes quotes/newlines and neutralizes spreadsheet formulas
+ok 9 - CSV escapes quotes/newlines and neutralizes spreadsheet formulas
+  ---
+  duration_ms: 0.787666
+  type: 'test'
+  ...
+# Subtest: sprite optimizations require existing images and complete atlas pairs
+ok 10 - sprite optimizations require existing images and complete atlas pairs
+  ---
+  duration_ms: 6.141603
+  type: 'test'
+  ...
+# Subtest: head tracking uses installed motion data and retains the ordinary sprite path otherwise
+ok 11 - head tracking uses installed motion data and retains the ordinary sprite path otherwise
+  ---
+  duration_ms: 0.261324
+  type: 'test'
+  ...
+# Subtest: every client index requests only installed sprite variants
+ok 12 - every client index requests only installed sprite variants
+  ---
+  duration_ms: 288.373036
+  type: 'test'
+  ...
+# Subtest: each catalog loader has one entry for every supported locale
+ok 13 - each catalog loader has one entry for every supported locale
+  ---
+  duration_ms: 1.915752
+  type: 'test'
+  ...
+# Subtest: catalog loaders resolve to a catalog or the deliberate Vietnamese content fallback
+ok 14 - catalog loaders resolve to a catalog or the deliberate Vietnamese content fallback
+  ---
+  duration_ms: 1492.679582
+  type: 'test'
+  ...
+# Subtest: translation entrypoints initialize and the game translator loads screen and content catalogs
+ok 15 - translation entrypoints initialize and the game translator loads screen and content catalogs
+  ---
+  duration_ms: 796.955705
+  type: 'test'
+  ...
+# Subtest: market replies route by an explicit boolean, including empty mine results
+ok 16 - market replies route by an explicit boolean, including empty mine results
+  ---
+  duration_ms: 2.296089
+  type: 'test'
+  ...
+# Subtest: mail replies expose unread count and replace the list when supplied
+ok 17 - mail replies expose unread count and replace the list when supplied
+  ---
+  duration_ms: 2.174139
+  type: 'test'
+  ...
+# Subtest: garden envelope is retained as a named view with account id and garden state
+ok 18 - garden envelope is retained as a named view with account id and garden state
+  ---
+  duration_ms: 0.927432
+  type: 'test'
+  ...
+# Subtest: rank rows retain the public value field used by the rank UI
+ok 19 - rank rows retain the public value field used by the rank UI
+  ---
+  duration_ms: 1.466492
+  type: 'test'
+  ...
+# Subtest: event rank replies retain server scope and history metadata
+ok 20 - event rank replies retain server scope and history metadata
+  ---
+  duration_ms: 0.93841
+  type: 'test'
+  ...
+# Subtest: development mobile config retains its emulator URL by default
+ok 21 - development mobile config retains its emulator URL by default
+  ---
+  duration_ms: 1.958986
+  type: 'test'
+  ...
+# Subtest: production config requires HTTPS and disables Android cleartext
+ok 22 - production config requires HTTPS and disables Android cleartext
+  ---
+  duration_ms: 0.189474
+  type: 'test'
+  ...
+# Subtest: production config rejects missing, insecure, malformed, and credentialed URLs
+ok 23 - production config rejects missing, insecure, malformed, and credentialed URLs
+  ---
+  duration_ms: 0.43721
+  type: 'test'
+  ...
+# Subtest: battlefield side and military rank survive sparse patches and clear on departure
+ok 24 - battlefield side and military rank survive sparse patches and clear on departure
+  ---
+  duration_ms: 2.538946
+  type: 'test'
+  ...
+# Subtest: ping waits for the server pong and reports measured elapsed time
+ok 25 - ping waits for the server pong and reports measured elapsed time
+  ---
+  duration_ms: 16.404513
+  type: 'test'
+  ...
+# Subtest: abnormal socket close signals drop for outer rejoin and then leave once
+ok 26 - abnormal socket close signals drop for outer rejoin and then leave once
+  ---
+  duration_ms: 0.522011
+  type: 'test'
+  ...
+# Subtest: consented leave does not signal a transport drop
+ok 27 - consented leave does not signal a transport drop
+  ---
+  duration_ms: 0.557157
+  type: 'test'
+  ...
+# Subtest: a ping expires without invoking its callback, even if a late pong arrives
+ok 28 - a ping expires without invoking its callback, even if a late pong arrives
+  ---
+  duration_ms: 3010.849714
+  type: 'test'
+  ...
+# Subtest: local rank boards are not presented as cross-server competitions
+ok 29 - local rank boards are not presented as cross-server competitions
+  ---
+  duration_ms: 1.138542
+  type: 'test'
+  ...
+# Subtest: unrecorded history never promises reconstructed standings or rewards
+ok 30 - unrecorded history never promises reconstructed standings or rewards
+  ---
+  duration_ms: 0.26599
+  type: 'test'
+  ...
+# Subtest: native reforge waits for the matching me.rfPend then takes its server proposal
+ok 31 - native reforge waits for the matching me.rfPend then takes its server proposal
+  ---
+  duration_ms: 4.256208
+  type: 'test'
+  ...
+# Subtest: native keep sends false, and special reforge never requests the ordinary HQ catalyst
+ok 32 - native keep sends false, and special reforge never requests the ordinary HQ catalyst
+  ---
+  duration_ms: 0.999301
+  type: 'test'
+  ...
+# Subtest: native reforge ignores a missing line and refuses to pick another item pending result
+ok 33 - native reforge ignores a missing line and refuses to pick another item pending result
+  ---
+  duration_ms: 0.876234
+  type: 'test'
+  ...
+# Subtest: runtime asset inventory is installed and every motion JSON is valid
+ok 34 - runtime asset inventory is installed and every motion JSON is valid
+  ---
+  duration_ms: 1932.752132
+  type: 'test'
+  ...
+# Subtest: all faction login/load art exists for desktop, portrait, landscape and lite screens
+ok 35 - all faction login/load art exists for desktop, portrait, landscape and lite screens
+  ---
+  duration_ms: 9.712612
+  type: 'test'
+  ...
+# Subtest: missing faction variants retain their own existing artwork before a generic fallback
+ok 36 - missing faction variants retain their own existing artwork before a generic fallback
+  ---
+  duration_ms: 0.501738
+  type: 'test'
+  ...
+# Subtest: inline bootstrap and runtime selectors agree and never advertise nonexistent lightweight files
+ok 37 - inline bootstrap and runtime selectors agree and never advertise nonexistent lightweight files
+  ---
+  duration_ms: 2.9012
+  type: 'test'
+  ...
+# Subtest: every legacy art index resolves login and lightweight art to a real file
+ok 38 - every legacy art index resolves login and lightweight art to a real file
+  ---
+  duration_ms: 208.722362
+  type: 'test'
+  ...
+# Subtest: admin rejects insecure or executable server URLs
+ok 39 - admin rejects insecure or executable server URLs
+  ---
+  duration_ms: 1.542558
+  type: 'test'
+  ...
+# Subtest: admin sends an explicit scoped Bearer key and rejects failed writes
+ok 40 - admin sends an explicit scoped Bearer key and rejects failed writes
+  ---
+  duration_ms: 2.299492
+  type: 'test'
+  ...
+# Subtest: stale admin responses cannot clear a newer key or return private data after logout
+ok 41 - stale admin responses cannot clear a newer key or return private data after logout
+  ---
+  duration_ms: 0.895815
+  type: 'test'
+  ...
+# Subtest: SePay configuration uses authenticated JSON writes with no key in the URL
+ok 42 - SePay configuration uses authenticated JSON writes with no key in the URL
+  ---
+  duration_ms: 0.644159
+  type: 'test'
+  ...
+# Subtest: desktop isolates game origin and never opens executable external protocols
+ok 43 - desktop isolates game origin and never opens executable external protocols
+  ---
+  duration_ms: 2.511582
+  type: 'test'
+  ...
+# Subtest: password change uses server fields in every API variant and returns the rotated token
+ok 44 - password change uses server fields in every API variant and returns the rotated token
+  ---
+  duration_ms: 7.528071
+  type: 'test'
+  ...
+# Subtest: client error telemetry never includes a player session token
+ok 45 - client error telemetry never includes a player session token
+  ---
+  duration_ms: 0.484286
+  type: 'test'
+  ...
+# Subtest: disabled soul capability stops automatic polling and keeps authoritative status
+ok 46 - disabled soul capability stops automatic polling and keeps authoritative status
+  ---
+  duration_ms: 1.291767
+  type: 'test'
+  ...
+# Subtest: disabled exchange capability cannot replay a saved transaction in any network variant
+ok 47 - disabled exchange capability cannot replay a saved transaction in any network variant
+  ---
+  duration_ms: 7.146339
+  type: 'test'
+  ...
+# Subtest: read-only activity catalogs hide unsupported management actions in both legacy admins
+ok 48 - read-only activity catalogs hide unsupported management actions in both legacy admins
+  ---
+  duration_ms: 3.169532
+  type: 'test'
+  ...
+# Subtest: quick admin dock reacts to native checkout and dialog visibility and cleans up on unmount
+ok 49 - quick admin dock reacts to native checkout and dialog visibility and cleans up on unmount
+  ---
+  duration_ms: 8.907794
+  type: 'test'
+  ...
+# Subtest: checkout keeps authenticated requests scoped and copies the actual virtual receiving account
+ok 50 - checkout keeps authenticated requests scoped and copies the actual virtual receiving account
+  ---
+  duration_ms: 38.745697
+  type: 'test'
+  ...
+# Subtest: failed QR retains transfer details and manual checking retries the QR without a second order
+ok 51 - failed QR retains transfer details and manual checking retries the QR without a second order
+  ---
+  duration_ms: 7.160373
+  type: 'test'
+  ...
+# Subtest: closing checkout aborts its request and ignores a late create response
+ok 52 - closing checkout aborts its request and ignores a late create response
+  ---
+  duration_ms: 2.826276
+  type: 'test'
+  ...
+# Subtest: expiry hides the QR and prevents showing an expired code as payable
+ok 53 - expiry hides the QR and prevents showing an expired code as payable
+  ---
+  duration_ms: 2.192684
+  type: 'test'
+  ...
+# Subtest: phone checkout stacks transfer details below QR even if the game viewport has not refreshed
+ok 54 - phone checkout stacks transfer details below QR even if the game viewport has not refreshed
+  ---
+  duration_ms: 2.829907
+  type: 'test'
+  ...
+# Subtest: a failed create can be retried and successful payment stops automatic polling
+ok 55 - a failed create can be retried and successful payment stops automatic polling
+  ---
+  duration_ms: 2.522181
+  type: 'test'
+  ...
+# Subtest: shop availability fails closed until the server publishes supported entries
+ok 56 - shop availability fails closed until the server publishes supported entries
+  ---
+  duration_ms: 2.626505
+  type: 'test'
+  ...
+# Subtest: new purchase confirmations have distinct IDs compatible with durable receipts
+ok 57 - new purchase confirmations have distinct IDs compatible with durable receipts
+  ---
+  duration_ms: 2.889077
+  type: 'test'
+  ...
+# Subtest: the native availability notice explains both supported and locked catalog counts
+ok 58 - the native availability notice explains both supported and locked catalog counts
+  ---
+  duration_ms: 0.380073
+  type: 'test'
+  ...
+# Subtest: the native catalog filters unsupported products including dynamic packs
+ok 59 - the native catalog filters unsupported products including dynamic packs
+  ---
+  duration_ms: 2.515413
+  type: 'test'
+  ...
+# Subtest: native purchase retries reuse one ID and the next confirmation receives another
+ok 60 - native purchase retries reuse one ID and the next confirmation receives another
+  ---
+  duration_ms: 1.30923
+  type: 'test'
+  ...
+# Subtest: native Kỳ Duyên token purchases reuse an ID across retry callbacks
+ok 61 - native Kỳ Duyên token purchases reuse an ID across retry callbacks
+  ---
+  duration_ms: 1.256745
+  type: 'test'
+  ...
+# Subtest: topup ticket purchases preserve an ID for a repeated send callback
+ok 62 - topup ticket purchases preserve an ID for a repeated send callback
+  ---
+  duration_ms: 12.128339
+  type: 'test'
+  ...
+# Subtest: limited offers preserve an ID for a repeated send callback
+ok 63 - limited offers preserve an ID for a repeated send callback
+  ---
+  duration_ms: 1.281853
+  type: 'test'
+  ...
+# Subtest: native smithResult receiver completes the actual smith UI only for its correlated result
+ok 64 - native smithResult receiver completes the actual smith UI only for its correlated result
+  ---
+  duration_ms: 4.265719
+  type: 'test'
+  ...
+# Subtest: native failed smith results release the wait without showing invented gear
+ok 65 - native failed smith results release the wait without showing invented gear
+  ---
+  duration_ms: 1.494433
+  type: 'test'
+  ...
+# Subtest: a previously received result cannot satisfy a new craft wait
+ok 66 - a previously received result cannot satisfy a new craft wait
+  ---
+  duration_ms: 1.337086
+  type: 'test'
+  ...
+# Subtest: the backend emits the exact event consumed by the public network registry
+ok 67 - the backend emits the exact event consumed by the public network registry
+  ---
+  duration_ms: 0.366712
+  type: 'test'
+  ...
+# Subtest: Soul requests current state on join and opens each real hold transition once
+ok 68 - Soul requests current state on join and opens each real hold transition once
+  ---
+  duration_ms: 3.785522
+  type: 'test'
+  ...
+# Subtest: travel/leave clears polling and old room state cannot reopen or command the new room
+ok 69 - travel/leave clears polling and old room state cannot reopen or command the new room
+  ---
+  duration_ms: 2.361805
+  type: 'test'
+  ...
+# Subtest: Tide countdowns use server deadlines and hold progress never advances locally
+ok 70 - Tide countdowns use server deadlines and hold progress never advances locally
+  ---
+  duration_ms: 1.93011
+  type: 'test'
+  ...
+# Subtest: Tide objectives and bosses are hidden after a map or line change
+ok 71 - Tide objectives and bosses are hidden after a map or line change
+  ---
+  duration_ms: 0.334495
+  type: 'test'
+  ...
+# Subtest: malformed objective data cannot render NaN progress or an invalid circle
+ok 72 - malformed objective data cannot render NaN progress or an invalid circle
+  ---
+  duration_ms: 0.343241
+  type: 'test'
+  ...
+# Subtest: the field circle reuses its objects and disappears on expiry or map travel
+ok 73 - the field circle reuses its objects and disappears on expiry or map travel
+  ---
+  duration_ms: 1.803692
+  type: 'test'
+  ...
+# Subtest: the activity HUD consumes hold milliseconds, server variant and circle destination
+ok 74 - the activity HUD consumes hold milliseconds, server variant and circle destination
+  ---
+  duration_ms: 4.492466
+  type: 'test'
+  ...
+# Subtest: the activity HUD exposes the active event boss and its server destination
+ok 75 - the activity HUD exposes the active event boss and its server destination
+  ---
+  duration_ms: 6.09839
+  type: 'test'
+  ...
+# Subtest: a thousand distant zones allocate no particle emitters, floors or lazy assets
+ok 76 - a thousand distant zones allocate no particle emitters, floors or lazy assets
+  ---
+  duration_ms: 8.44734
+  type: 'test'
+  ...
+# Subtest: leaving and returning to the viewport pauses and reuses existing particles and danger art
+ok 77 - leaving and returning to the viewport pauses and reuses existing particles and danger art
+  ---
+  duration_ms: 2.981384
+  type: 'test'
+  ...
+# Subtest: large hostile telegraphs remain visible when their origin is outside the camera
+ok 78 - large hostile telegraphs remain visible when their origin is outside the camera
+  ---
+  duration_ms: 2.681962
+  type: 'test'
+  ...
+# Subtest: an ended hidden zone still destroys its emitter without being recreated
+ok 79 - an ended hidden zone still destroys its emitter without being recreated
+  ---
+  duration_ms: 2.535927
+  type: 'test'
+  ...
+# Subtest: hidden-to-visible transitions retain overlap and low-quality emission policies
+ok 80 - hidden-to-visible transitions retain overlap and low-quality emission policies
+  ---
+  duration_ms: 2.50065
+  type: 'test'
+  ...
+1..80
+# tests 80
+# suites 0
+# pass 80
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3153.202479

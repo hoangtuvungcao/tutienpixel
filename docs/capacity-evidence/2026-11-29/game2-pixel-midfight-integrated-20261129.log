@@ -1,0 +1,62 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+warning: function `upsert_account_to_postgres` is never used
+   --> src/database.rs:422:14
+    |
+422 | pub async fn upsert_account_to_postgres(pool: &PgPool, acc: &AccountRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `upsert_sect_to_postgres` is never used
+   --> src/database.rs:573:14
+    |
+573 | pub async fn upsert_sect_to_postgres(pool: &PgPool, sect: &SectRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `name` is never read
+   --> src/state.rs:783:9
+    |
+780 | pub struct EnemyInstance {
+    |            ------------- field in this struct
+...
+783 |     pub name: String,
+    |         ^^^^
+    |
+    = note: `EnemyInstance` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `save_sects` and `save_market` are never used
+    --> src/state.rs:1392:12
+     |
+ 974 | impl AppState {
+     | ------------- methods in this implementation
+...
+1392 |     pub fn save_sects(&self) {
+     |            ^^^^^^^^^^
+...
+1480 |     pub fn save_market(&self) {
+     |            ^^^^^^^^^^^
+
+warning: method `transact_sect_state` is never used
+   --> src/market_persistence.rs:488:19
+    |
+ 70 | impl AppState {
+    | ------------- method in this implementation
+...
+488 |     pub(crate) fn transact_sect_state(
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `damage_player` is never used
+   --> src/systems/combat/effects.rs:879:15
+    |
+879 | pub(crate) fn damage_player(
+    |               ^^^^^^^^^^^^^
+
+warning: `tutienpixel-server` (bin "tutienpixel-server" test) generated 6 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.57s
+     Running unittests src/main.rs (target/debug/deps/tutienpixel_server-d16cc5ee2470d471)
+
+running 1 test
+test systems::combat::audit_tests::leopard_midfight_crossing_rolls_back_retries_and_resets_only_for_a_new_life ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 691 filtered out; finished in 0.85s
+

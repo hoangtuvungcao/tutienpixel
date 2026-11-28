@@ -8,6 +8,7 @@
 use crate::state::{AppState, OnlinePlayer};
 use crate::systems::{inventory, social_competitions};
 use serde_json::Value;
+use std::borrow::Cow;
 
 const TILE: f64 = 32.0;
 const ROUNDING: f64 = 0.501;
@@ -15,11 +16,18 @@ const EPSILON: f64 = 1e-7;
 const MAX_ROUTE_TILES: usize = 4096;
 const MAX_ROUTE_VERTICES: usize = 128;
 
-fn map_definition<'a>(state: &'a AppState, id: &str) -> Option<&'a Value> {
-    let maps = state.world_data.get("MapData")?.as_object()?;
-    maps.get(id)
-        .or_else(|| maps.get(&id.to_uppercase()))
-        .or_else(|| maps.values().find(|map| map["id"].as_str() == Some(id)))
+fn map_definition<'a>(state: &'a AppState, id: &str) -> Option<Cow<'a, Value>> {
+    state
+        .world_data
+        .get("MapData")
+        .and_then(Value::as_object)
+        .and_then(|maps| {
+            maps.get(id)
+                .or_else(|| maps.get(&id.to_uppercase()))
+                .or_else(|| maps.values().find(|map| map["id"].as_str() == Some(id)))
+        })
+        .map(Cow::Borrowed)
+        .or_else(|| crate::systems::social_activities::map_definition(id).map(Cow::Owned))
 }
 
 fn equipped_item<'a>(state: &'a AppState, player: &OnlinePlayer, slot: &str) -> Option<&'a Value> {
@@ -548,7 +556,7 @@ impl MovementGeometry {
             let half_width = config["HITBOX_W"].as_f64().unwrap_or(16.0) / 2.0;
             let foot_height = config["HITBOX_H"].as_f64().unwrap_or(12.0);
             self.current = Geometry::from_map(
-                map_definition(state, &player.map_id)?,
+                map_definition(state, &player.map_id)?.as_ref(),
                 &player.map_id,
                 half_width,
                 foot_height,
@@ -557,17 +565,34 @@ impl MovementGeometry {
         let mount = player.save["equipment"]["phi_hanh"].as_str().unwrap_or("");
         let over_terrain = allowed_fly(state, player, i64::from(fly)) == 1
             && state.game_data["ITEMS"][mount]["fly"]["art"] != "ngua";
+        let overrides = crate::systems::social_activities::activity_terrain_overrides(
+            &player.save,
+            &player.map_id,
+            AppState::now_ms(),
+        )
+        .unwrap_or_default();
         let geometry = self.current.as_mut()?;
-        let mut restored = Vec::with_capacity(blocked.len());
+        let mut restored = Vec::with_capacity(blocked.len() + overrides.len());
+        for (x, y, is_blocked) in overrides {
+            if x < geometry.width && y < geometry.height {
+                let index = y * geometry.width + x;
+                if !restored.iter().any(|(saved, _)| *saved == index) {
+                    restored.push((index, geometry.cells[index]));
+                }
+                geometry.cells[index].walk = is_blocked;
+                geometry.cells[index].fly = is_blocked;
+                geometry.cells[index].drop = 0;
+            }
+        }
         for &(x, y) in blocked {
             if x < geometry.width && y < geometry.height {
                 let index = y * geometry.width + x;
                 if !restored.iter().any(|(saved, _)| *saved == index) {
                     restored.push((index, geometry.cells[index]));
-                    geometry.cells[index].walk = true;
-                    geometry.cells[index].fly = true;
-                    geometry.cells[index].drop = 0;
                 }
+                geometry.cells[index].walk = true;
+                geometry.cells[index].fly = true;
+                geometry.cells[index].drop = 0;
             }
         }
         let result = geometry.checked_distance(
@@ -817,6 +842,53 @@ mod tests {
             );
             let alias = definition["id"].as_str().unwrap();
             assert!(map_definition(&state, alias).is_some(), "{alias}");
+        }
+    }
+
+    #[test]
+    fn native_rift_dynamic_maps_build_and_closed_doors_block_both_flight_modes() {
+        let state = crate::state::test_support::state();
+        let mut player = crate::state::test_support::player(&state);
+        player.save["realm"] = json!("truc_co_1");
+        player.save["equipment"] = json!({"phi_hanh":"phi_diep"});
+        let now = AppState::now_ms();
+        for number in 1..=5 {
+            let id = format!("vet_nut_{number}");
+            let definition =
+                map_definition(&state, &id).expect("native map must reach collision resolver");
+            assert_eq!(state.map_pixel_bounds(&id), Some((4096.0, 4096.0)));
+            assert!(Geometry::from_map(&definition, &id, 8.0, 12.0).is_some());
+            let cell = definition["vn"]["cuaSanh"][0][0].as_u64().unwrap() as usize;
+            player.map_id = id.clone();
+            player.x = (cell % 128) as f64 * TILE + 16.0;
+            player.y = (cell / 128) as f64 * TILE + 24.0;
+            player.save["svActivity"] = json!({
+                "nativeRift":true,"kind":"vetnut","active":true,"done":false,
+                "map":id,"end":now+60_000,"me":player.id,
+                "doors":{"sanh":[0,0,0,0,0],"an":[0,0,0,0,0]},"walls":{},"riftLoot":[]
+            });
+            let mut cache = MovementGeometry::default();
+            for fly in [0, 1] {
+                assert!(
+                    cache
+                        .checked_distance(&state, &player, player.x + 2.0, player.y, fly, 4.0)
+                        .is_none(),
+                    "closed {id}, fly={fly}"
+                );
+            }
+            player.save["svActivity"]["doors"]["sanh"][0] = json!(1);
+            for fly in [0, 1] {
+                assert_eq!(
+                    cache.checked_distance(&state, &player, player.x + 2.0, player.y, fly, 4.0),
+                    Some(2.0),
+                    "opened {id}, fly={fly}"
+                );
+            }
+            // Reclosing the same gate must not retain the previous intent's overlay.
+            player.save["svActivity"]["doors"]["sanh"][0] = json!(0);
+            assert!(cache
+                .checked_distance(&state, &player, player.x + 2.0, player.y, 0, 4.0)
+                .is_none());
         }
     }
 

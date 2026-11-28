@@ -28,6 +28,25 @@ pub struct TournamentRegistry {
 }
 
 impl TournamentRegistry {
+    /// The caller holds the tournament mutex until the account removal has
+    /// committed, so neither rollover nor a match result can queue a reward
+    /// for a participant after the account disappears.
+    pub(crate) fn blocks_account_deletion(&self, user_id: &str) -> bool {
+        self.rewards.iter().any(|reward| reward.player == user_id)
+            || self
+                .current
+                .iter()
+                .chain(self.previous.iter())
+                .any(|session| {
+                    session.brackets.values().any(|bracket| {
+                        bracket.entrants.iter().any(|entrant| {
+                            entrant.id == user_id
+                                && !matches!(entrant.status.as_str(), "BI_LOAI" | "VO_DICH")
+                        })
+                    })
+                })
+    }
+
     #[cfg(test)]
     pub fn load(state: &AppState) -> anyhow::Result<Self> {
         Ok(state
@@ -51,10 +70,18 @@ impl TournamentRegistry {
         }
         if let Some(mut old) = self.current.take() {
             for (bracket, b) in &mut old.brackets {
+                let entrants = b.entrants.iter().filter(|e| !e.reserve).count();
                 for e in &mut b.entrants {
                     if !matches!(e.status.as_str(), "BI_LOAI" | "VO_DICH") {
                         e.status = "BI_LOAI".into();
-                        queue_reward(&mut self.rewards, &old.schedule, bracket, e, false);
+                        queue_reward(
+                            &mut self.rewards,
+                            &old.schedule,
+                            bracket,
+                            e,
+                            false,
+                            entrants,
+                        );
                     }
                 }
                 b.done = true;
@@ -145,6 +172,12 @@ struct Reward {
     day: i64,
     #[serde(default)]
     team_mode: bool,
+    #[serde(default)]
+    ranking_wins: u32,
+    #[serde(default)]
+    ranking_entrants: usize,
+    #[serde(default)]
+    ranking_at: i64,
 }
 
 fn schedule(now: i64) -> Schedule {
@@ -219,6 +252,7 @@ fn queue_reward(
     bracket: &str,
     e: &Entrant,
     champion: bool,
+    entrants: usize,
 ) {
     let receipt = format!("{}:{bracket}:{}", s.id, e.id);
     if rewards.iter().any(|r| r.receipt == receipt) {
@@ -234,6 +268,9 @@ fn queue_reward(
         participated: e.participated,
         day: (s.begins + VN).div_euclid(DAY),
         team_mode: bracket == "truc_co" && team_slot(s),
+        ranking_wins: e.wins,
+        ranking_entrants: entrants,
+        ranking_at: s.begins,
     });
 }
 
@@ -594,11 +631,12 @@ pub async fn handle(
             reg.spectators.remove(id);
             let mut s = reg.current.take().unwrap();
             for (bracket, b) in &mut s.brackets {
+                let entrants = b.entrants.iter().filter(|e| !e.reserve).count();
                 if let Some(e) = b.entrants.iter_mut().find(|e| e.id == id) {
                     if !matches!(e.status.as_str(), "BI_LOAI" | "VO_DICH") {
                         e.status = "BI_LOAI".into();
                         e.rank = 0;
-                        queue_reward(&mut reg.rewards, &s.schedule, bracket, e, false);
+                        queue_reward(&mut reg.rewards, &s.schedule, bracket, e, false, entrants);
                     }
                 }
             }
@@ -940,6 +978,7 @@ fn advance_bracket(
     if b.done {
         return;
     }
+    let entrants = b.entrants.iter().filter(|e| !e.reserve).count();
     if now >= s.lobby && now < s.begins {
         for e in &mut b.entrants {
             if e.status == "GHI_DANH" {
@@ -972,7 +1011,7 @@ fn advance_bracket(
             b.done = true;
             for e in &mut b.entrants {
                 e.status = "BI_LOAI".into();
-                queue_reward(rewards, s, bracket, e, false);
+                queue_reward(rewards, s, bracket, e, false, entrants);
             }
             return;
         }
@@ -991,7 +1030,7 @@ fn advance_bracket(
                 if let Some(e) = b.entrants.iter_mut().find(|e| e.id == id) {
                     e.reserve = true;
                     e.status = "BI_LOAI".into();
-                    queue_reward(rewards, s, bracket, e, false);
+                    queue_reward(rewards, s, bracket, e, false, entrants);
                 }
             }
             ids = b.teams.keys().cloned().collect();
@@ -1209,12 +1248,15 @@ fn advance_bracket(
                                     participated: e.participated,
                                     day: (s.begins + VN).div_euclid(DAY),
                                     team_mode: !team_lookup.is_empty(),
+                                    ranking_wins: 1,
+                                    ranking_entrants: entrants,
+                                    ranking_at: s.begins,
                                 });
                             }
                         } else {
                             e.status = "BI_LOAI".into();
                             e.rank = round_len as u32 + 1;
-                            queue_reward(rewards, s, bracket, e, false);
+                            queue_reward(rewards, s, bracket, e, false, entrants);
                         }
                     }
                     warps.insert(id.clone(), warp("dai_hoi_cho", 1, 18.0, 18.0));
@@ -1243,7 +1285,7 @@ fn advance_bracket(
                     {
                         e.status = "VO_DICH".into();
                         e.rank = 1;
-                        queue_reward(rewards, s, bracket, e, true);
+                        queue_reward(rewards, s, bracket, e, true, entrants);
                     }
                 }
             }
@@ -1525,6 +1567,23 @@ fn apply_reward(save: &mut Value, reward: &Reward) -> bool {
     if reward.participated {
         save["flags"]["dai_hoi_ngay"] = json!(reward.day);
     }
+    if reward.ranking_at > 0 {
+        crate::systems::social_activities::record_ranking_tournament_result(
+            save,
+            &reward.receipt,
+            &reward.bracket,
+            if reward.rank == 0 {
+                reward.wins
+            } else {
+                reward.ranking_wins
+            },
+            reward.rank,
+            reward.champion,
+            reward.team_mode,
+            reward.ranking_entrants,
+            reward.ranking_at,
+        );
+    }
     if !save["flags"]["svDaiHoiRewards"].is_object() {
         save["flags"]["svDaiHoiRewards"] = json!({});
     }
@@ -1543,6 +1602,18 @@ async fn settle_rewards(state: &Arc<AppState>) {
         let mut online = false;
         for room in &rooms {
             let mut room = room.write().await;
+            if room
+                .formation_disconnects
+                .values()
+                .any(|p| p.user_id == reward.player)
+                || (room.social_runtime.contains_key("__combat_commit_pending")
+                    && room.players.contains_key(&reward.player))
+            {
+                // A retained player or pending combat draft still owns a full
+                // save and could overwrite an independent offline award.
+                online = true;
+                break;
+            }
             if let Some(p) = room.players.get_mut(&reward.player) {
                 online = true;
                 let mut changed = false;
@@ -1567,7 +1638,17 @@ async fn settle_rewards(state: &Arc<AppState>) {
             }
         }
         if !online {
+            if state.active_sessions.contains_key(&reward.player)
+                || state.online_users.contains_key(&reward.player)
+            {
+                continue;
+            }
             match state.update_account_durable(&reward.player, |account| {
+                if state.active_sessions.contains_key(&reward.player)
+                    || state.online_users.contains_key(&reward.player)
+                {
+                    return Err(crate::state::AccountCommitError::Stale);
+                }
                 apply_reward(&mut account.save, &reward);
                 Ok(())
             }) {
@@ -1704,8 +1785,146 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn disconnected_entrant_and_pending_reward_block_deletion_until_settlement() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("delete-tournament", &Default::default());
+        let time = at("2026-11-29T09:00:00+07:00");
+        let s = schedule(time);
+        let mut e = entrant(&account.user_id);
+        e.status = "GHI_DANH".into();
+        let b = Bracket {
+            entrants: vec![e.clone()],
+            ..Default::default()
+        };
+        *state.tournament.lock().await = registry(s.clone(), b);
+        assert!(matches!(
+            state.delete_verified_account_durable(&account),
+            Err(crate::state::AccountCommitError::DeletionBlocked(_))
+        ));
+        assert!(state.accounts.contains_key(&account.user_id));
+        {
+            let mut reg = state.tournament.lock().await;
+            reg.current
+                .as_mut()
+                .unwrap()
+                .brackets
+                .get_mut("luyen_khi")
+                .unwrap()
+                .entrants[0]
+                .status = "BI_LOAI".into();
+            e.status = "BI_LOAI".into();
+            e.participated = true;
+            queue_reward(&mut reg.rewards, &s, "luyen_khi", &e, false, 1);
+            assert!(!reg.rewards.is_empty());
+            reg.persist(&state).unwrap();
+        }
+        assert!(matches!(
+            state.delete_verified_account_durable(&account),
+            Err(crate::state::AccountCommitError::DeletionBlocked(_))
+        ));
+        // A durable queue survives a restart and still protects its recipient.
+        let restarted = test_support::restart(&state);
+        assert!(matches!(
+            restarted.delete_verified_account_durable(&account),
+            Err(crate::state::AccountCommitError::DeletionBlocked(_))
+        ));
+        settle_rewards(&restarted).await;
+        assert!(restarted.tournament.lock().await.rewards.is_empty());
+        assert!(
+            restarted.accounts.get(&account.user_id).unwrap().save["flags"]["svDaiHoiRewards"]
+                .as_object()
+                .is_some_and(|receipts| !receipts.is_empty())
+        );
+        restarted.delete_verified_account_durable(&account).unwrap();
+        assert!(!restarted.accounts.contains_key(&account.user_id));
+    }
+
+    #[tokio::test]
+    async fn rewards_wait_for_admission_retained_disconnect_and_pending_combat_owners() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("tournament-save-owner", &Default::default());
+        let p = player(&state, &account.user_id);
+        state.accounts.get_mut(&account.user_id).unwrap().save = p.persisted_save();
+        state.try_save_accounts().unwrap();
+        let before = state.accounts.get(&account.user_id).unwrap().save.clone();
+        {
+            let mut reg = state.tournament.lock().await;
+            reg.rewards.push(Reward {
+                receipt: "save-owner-prize".into(),
+                player: account.user_id.clone(),
+                bracket: "luyen_khi".into(),
+                wins: 1,
+                champion: false,
+                rank: 0,
+                participated: true,
+                day: 20_000,
+                team_mode: false,
+                ranking_wins: 0,
+                ranking_entrants: 2,
+                ranking_at: 0,
+            });
+            reg.persist(&state).unwrap();
+        }
+        state
+            .active_sessions
+            .insert(account.user_id.clone(), "admitting".into());
+        settle_rewards(&state).await;
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save, before);
+        state.active_sessions.remove(&account.user_id);
+        state
+            .online_users
+            .insert(account.user_id.clone(), ("tan_vien".into(), 1));
+        settle_rewards(&state).await;
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save, before);
+        state.online_users.remove(&account.user_id);
+        let room = state.get_or_create_room("tan_vien", 1);
+        room.write()
+            .await
+            .formation_disconnects
+            .insert(account.user_id.clone(), p);
+        settle_rewards(&state).await;
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save, before);
+        {
+            let mut room = room.write().await;
+            let mut p = room.formation_disconnects.remove(&account.user_id).unwrap();
+            state
+                .transact_player_state(&mut p, |_| (json!({"ok":true}), true))
+                .unwrap();
+            room.players.insert(account.user_id.clone(), p);
+            room.social_runtime
+                .insert("__combat_commit_pending".into(), json!(true));
+        }
+        settle_rewards(&state).await;
+        assert_eq!(state.accounts.get(&account.user_id).unwrap().save, before);
+        assert_eq!(state.tournament.lock().await.rewards.len(), 1);
+        room.write()
+            .await
+            .social_runtime
+            .remove("__combat_commit_pending");
+        settle_rewards(&state).await;
+        assert!(state.tournament.lock().await.rewards.is_empty());
+        let received = state.accounts.get(&account.user_id).unwrap().save.clone();
+        assert_eq!(received["stones"], 50);
+        assert_eq!(
+            received["flags"]["svDaiHoiRewards"]["save-owner-prize"],
+            true
+        );
+        assert_eq!(
+            room.read().await.players[&account.user_id].persisted_save(),
+            received
+        );
+        settle_rewards(&state).await;
+        let restarted = test_support::restart(&state);
+        assert_eq!(
+            restarted.accounts.get(&account.user_id).unwrap().save,
+            received
+        );
+    }
+
+    #[tokio::test]
     async fn reward_settlement_is_atomic_for_online_and_offline_accounts_and_replays_once() {
         let state = test_support::state();
+        let ranking_at = at("2026-11-29T20:00:00+07:00");
         let online = state.create_or_get_guest("reward-online", &Default::default());
         let offline = state.create_or_get_guest("reward-offline", &Default::default());
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1724,13 +1943,16 @@ mod tests {
             .map(|(i, id)| Reward {
                 receipt: format!("atomic-tournament-{i}"),
                 player: id.clone(),
-                bracket: "luyen_khi".into(),
+                bracket: "truc_co".into(),
                 wins: 2,
                 champion: true,
                 rank: 1,
                 participated: true,
                 day: 20_000,
                 team_mode: false,
+                ranking_wins: 2,
+                ranking_entrants: 16,
+                ranking_at,
             })
             .collect();
         state.tournament.lock().await.rewards = rewards.clone();
@@ -1742,6 +1964,9 @@ mod tests {
             0
         );
         assert_eq!(state.tournament.lock().await.rewards.len(), 2);
+        for id in [&online.user_id, &offline.user_id] {
+            assert!(state.accounts.get(id).unwrap().save["flags"]["svRankings"].is_null());
+        }
         assert!(rx.try_recv().is_err());
         test_support::fail_writes(&state, false);
         test_support::fail_document(&state, "tournaments", true);
@@ -1755,6 +1980,17 @@ mod tests {
             })
             .collect();
         assert!(balances.iter().all(|balance| *balance > 0));
+        for id in [&online.user_id, &offline.user_id] {
+            let account = state.accounts.get(id).unwrap();
+            assert_eq!(
+                account.save["flags"]["svRankings"]["daihoi"]["current"]["score"],
+                100.0
+            );
+            assert_eq!(
+                account.save["flags"]["svRankings"]["daihoi"]["current"]["vd"],
+                1
+            );
+        }
         assert_eq!(state.tournament.lock().await.rewards.len(), 2);
         test_support::fail_document(&state, "tournaments", false);
         settle_rewards(&state).await;
@@ -1771,11 +2007,27 @@ mod tests {
         let restarted = test_support::restart(&state);
         for reward in rewards {
             assert_eq!(
+                restarted.accounts.get(&reward.player).unwrap().save["flags"]["svRankings"]
+                    ["daihoi"]["current"]["score"],
+                100.0
+            );
+            assert_eq!(
                 restarted.accounts.get(&reward.player).unwrap().save["flags"]["svDaiHoiRewards"]
                     [reward.receipt],
                 true
             );
         }
+    }
+
+    #[test]
+    fn legacy_reward_without_ranking_metadata_never_invents_historical_points() {
+        let reward: Reward = serde_json::from_value(json!({"receipt":"old-queued-reward","player":"p","bracket":"truc_co","wins":2,"champion":true,"rank":1,"participated":true,"day":20000})).unwrap();
+        let mut save = json!({"flags":{},"bag":{},"stones":0});
+        assert!(apply_reward(&mut save, &reward));
+        assert!(save["flags"]["svRankings"].is_null());
+        let before = save.clone();
+        assert!(!apply_reward(&mut save, &reward));
+        assert_eq!(save, before);
     }
 
     #[tokio::test]
@@ -2428,6 +2680,9 @@ mod tests {
             participated: true,
             day: 20_000,
             team_mode: false,
+            ranking_wins: 0,
+            ranking_entrants: 0,
+            ranking_at: 0,
         };
         assert!(apply_reward(&mut save, &reward));
         assert!(!apply_reward(&mut save, &reward));

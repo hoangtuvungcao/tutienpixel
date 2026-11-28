@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 1 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 1.606361
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 2 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 2.54821
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 3 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.228093
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 4 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.112013
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 5 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.379852
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 6 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 0.745342
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 7 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 3.37193
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 8 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.686395
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 9 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.548403
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 10 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.327361
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 11 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.720069
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 12 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.413166
+  type: 'test'
+  ...
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 13 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 2.470603
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 14 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 4.297834
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 15 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.258253
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 16 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.120496
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 17 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.406958
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 18 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 0.712793
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 19 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 3.407893
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 20 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.64886
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 21 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.614613
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 22 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.384174
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 23 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.733372
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 24 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.433093
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 75.631153

@@ -35,6 +35,15 @@
             }, reply.channel + 120);
         });
     }
+    function teams() {
+        if (!current || !current.guildTeams || !Array.isArray(current.teams)) return;
+        body.appendChild(node("p", current.teams.map(function (team, side) {
+            return (team.name || team.ten || "Tông môn") + " · " + Number((current.scores || [])[side] || 0) + " điểm";
+        }).join(" — ")));
+        if (Array.isArray(current.results) && current.results.length) body.appendChild(node("small", current.results.map(function (result, index) {
+            return "Hiệp " + (index + 1) + ": " + (result === "hoa" ? "Hòa" : (current.teams[result === "a" ? 0 : 1] || {}).name || "—");
+        }).join(" · ")));
+    }
     function render() {
         if (!root) return;
         root.hidden = !opened; toggle.textContent = current && current.active ? "⚔ " + (current.name || "Bí Cảnh") : "⚔ Bí Cảnh";
@@ -42,7 +51,16 @@
         body.replaceChildren();
         if (current && current.active) {
             body.appendChild(node("strong", current.name));
+            if (current.phase === "queue") {
+                var queue = current.queue || {};
+                body.appendChild(node("p", current.guildTeams ? "Đang ghép hai tông khác nhau cùng khu, mỗi tông " + Number(queue.minimumGuild || 3) + "–" + Number(queue.maximumGuild || 10) + " người thật; gom phòng trong " + Math.round(Number(queue.gatherMs || 5000) / 1000) + " giây." : "Đang ghép với người thật cùng nhóm cảnh giới trong khu này. Cần " + Number(queue.minimum || 2) + "–" + Number(queue.maximum || 16) + " người; gom phòng trong " + Math.round(Number(queue.gatherMs || 5000) / 1000) + " giây."));
+                body.appendChild(node("small", current.guildTeams ? "Đang chờ chưa tiêu lượt. Hàng ghép tự hủy sau 2 phút; rời chỉ rút bản thân." : "Đang chờ chưa tiêu lượt hoặc Hư Không Lệnh. Hàng ghép tự hủy sau 2 phút."));
+                body.appendChild(button(current.guildTeams ? "Rời hàng ghép" : "Hủy ghép", function () { send(current.guildTeams ? "activity.roi" : "activity.huy", { kind: current.kind }); }));
+                return;
+            }
             body.appendChild(node("p", current.stageName || "Đang thử luyện"));
+            teams();
+            if (current.guildTeams && current.spectator) body.appendChild(node("small", "Đang dự bị, chờ hiệp hoặc đã gục: không được đánh hay hỗ trợ người thi đấu."));
             var seconds = Math.max(0, Math.ceil((Number(current.end || 0) - Date.now() - offset) / 1000));
             body.appendChild(node("small", Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " · " + Number(current.lives || 0) + " mạng" + (current.kind === "linhthu" ? " · " + Number(current.progress || 0) + "/600 điểm" : "")));
             if (current.kind === "chientruong") body.appendChild(node("p", "Ở trong bo quanh [64, 64] · bán kính " + Math.round(Number(current.radius || 0) / 32) + " ô."));
@@ -59,16 +77,17 @@
             body.appendChild(button("Rời bí cảnh", function () { send("activity.roi", { kind: current.kind }); }));
         } else {
             body.appendChild(node("strong", "Bí cảnh và thử luyện"));
-            body.appendChild(node("p", "Lượt thử luyện có đối thủ do máy chủ điều khiển, mở cả ngày. Các bí cảnh tông môn cần 3 đồng môn đủ điều kiện tập hợp cùng khu. Huyết Sắc có thể mở qua menu tổ đội."));
+            body.appendChild(node("p", "Chiến Trường và Tông Môn Chiến ghép người thật. Vết Nứt và Sỹ Sách Điện dùng lịch và điều kiện riêng của máy chủ. Các lượt thử luyện còn lại dùng đối thủ do máy chủ điều khiển. Huyết Sắc có thể mở qua menu tổ đội."));
             catalog.forEach(function (activity) {
                 var line = node("div"); line.className = "local-activity-row";
                 line.appendChild(node("strong", activity.name));
-                line.appendChild(node("small", activity.minutes + " phút · " + activity.used + "/" + activity.daily + " lượt · " + (activity.group ? "3+ đồng môn" : "1 người") + (activity.fee ? " · " + activity.fee + " LT" : "")));
-                line.appendChild(button("Vào thử luyện", function () { send("activity.vao", { kind: activity.id }); }, activity.used >= activity.daily));
+                var people = activity.guildTeams ? "2 tông · " + activity.minimumGuild + "–" + activity.maximumGuild + " người thật/tông" : activity.raid ? activity.minimumGuild + "–" + activity.maximumGuild + " người/tông · nhiều tông tranh điện" : activity.human ? activity.minimum + (activity.maximum != null ? "–" + activity.maximum : "+") + " người thật" : activity.group ? "3+ đồng môn" : "1 người";
+                line.appendChild(node("small", activity.minutes + " phút · " + activity.used + "/" + activity.daily + " lượt · " + people + (activity.fee ? " · " + activity.fee + " LT" : "")));
+                line.appendChild(button(activity.guildTeams ? "Ghép hai tông" : activity.raid ? "Ghi danh tông môn" : activity.human ? activity.queue ? "Ghép người thật" : "Vào hoạt động" : "Vào thử luyện", function () { send("activity.vao", { kind: activity.id }); }, activity.used >= activity.daily));
                 if (activity.id === "vetnut") line.appendChild(button("Mua Hư Không Lệnh · 300 LT", function () { send("vetnut.muaVe", {}); }));
                 body.appendChild(line);
             });
-            if (current && current.rewarded) body.appendChild(node("p", (current.won ? "Lượt trước: hoàn thành." : "Lượt trước đã kết thúc.") + " Phần thưởng đã lưu trong túi."));
+            if (current && current.rewarded) { teams(); body.appendChild(node("p", (current.won ? "Lượt trước: hoàn thành." : "Lượt trước đã kết thúc.") + " Phần thưởng hợp lệ đã được lưu.")); }
         }
     }
     ui.receive = function (packet) {

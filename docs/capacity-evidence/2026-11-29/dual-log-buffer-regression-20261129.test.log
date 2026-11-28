@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 1 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 1.555093
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 2 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 2.71119
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 3 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.226068
+  type: 'test'
+  ...
+# Subtest: documented CLI accepts the H5 option with its digit and rejects malformed arguments
+ok 4 - documented CLI accepts the H5 option with its digit and rejects malformed arguments
+  ---
+  duration_ms: 0.589868
+  type: 'test'
+  ...
+# Subtest: final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+ok 5 - final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+  ---
+  duration_ms: 56.870351
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 6 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.212039
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 7 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.362948
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 8 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 0.755231
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 9 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 3.216539
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 10 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.570876
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 11 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.364221
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 12 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.184869
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 13 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.650418
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 14 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.551041
+  type: 'test'
+  ...
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 15 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 2.397039
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 16 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 4.503175
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 17 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.381464
+  type: 'test'
+  ...
+# Subtest: documented CLI accepts the H5 option with its digit and rejects malformed arguments
+ok 18 - documented CLI accepts the H5 option with its digit and rejects malformed arguments
+  ---
+  duration_ms: 0.99382
+  type: 'test'
+  ...
+# Subtest: final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+ok 19 - final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+  ---
+  duration_ms: 58.227743
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 20 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.329039
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 21 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.645003
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 22 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 1.298898
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 23 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 3.833304
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 24 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.590591
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 25 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.386093
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 26 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.172791
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 27 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.614372
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 28 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.208148
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 129.896332

@@ -1,0 +1,26 @@
+{
+  "startedAt": "2026-11-28T21:04:23.829Z",
+  "finishedAt": "2026-11-28T21:05:21.021Z",
+  "steps": [
+    {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "sourceStable": true,
+  "beforeSha256": "f10611f77f38f13a038b7026c008c485e15e1d595193fa43ae047b917e4530f1",
+  "afterSha256": "f10611f77f38f13a038b7026c008c485e15e1d595193fa43ae047b917e4530f1",
+  "inputFiles": 97,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-frontend-final-2026-11-28T21-04-23-829Z.test-build.log"
+}

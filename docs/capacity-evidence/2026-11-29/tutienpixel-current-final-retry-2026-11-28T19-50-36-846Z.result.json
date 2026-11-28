@@ -1,0 +1,11 @@
+{
+  "startedAt": "2026-11-28T19:50:36.878Z",
+  "finishedAt": "2026-11-28T19:50:50.742Z",
+  "exitCode": 101,
+  "signal": null,
+  "sourceStable": true,
+  "beforeSha256": "7295b0e334e609fee5a9271cd186f1b87d12421fd17329f0a957922856aa61e4",
+  "afterSha256": "7295b0e334e609fee5a9271cd186f1b87d12421fd17329f0a957922856aa61e4",
+  "inputFiles": 95,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-current-final-retry-2026-11-28T19-50-36-846Z.test.log"
+}

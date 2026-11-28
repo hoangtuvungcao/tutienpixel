@@ -1,0 +1,113 @@
+{
+  "entries": [
+    {
+      "path": "scripts/audit-world-content.mjs",
+      "sha256": "2d0c7f0f1d0fa9b573f4ed06ff711bae4d085a333f40a4b39e4c331a63e38f8b"
+    },
+    {
+      "path": "scripts/capacity-gameplay-lab.sh",
+      "sha256": "169ed58a2c7292e608ab8b347673a5ca332db8f51674f058ff1ca96ebbdba85f"
+    },
+    {
+      "path": "scripts/capacity-lab.Dockerfile",
+      "sha256": "8d00c1695fcf4848cd9ca5e23fd4cd60363c88b5dade0232fa86ef29bf3bc66e"
+    },
+    {
+      "path": "scripts/capacity-lab.sh",
+      "sha256": "19d0e19613fa9e763659e93a7a8b0da2f1c2413546171bf5ffb5f2e85828630f"
+    },
+    {
+      "path": "scripts/capacity-load.mjs",
+      "sha256": "ec90bfcb8b22590ec6333197ecf7f9e07e74b1de442b3f1e4012963e962264c2"
+    },
+    {
+      "path": "scripts/capacity-load.test.mjs",
+      "sha256": "776569968a5e56bbffb86e909254da89131d1534c0950d7ab3305e55c80919fa"
+    },
+    {
+      "path": "scripts/capacity-scale2-lab.sh",
+      "sha256": "e6c2f5e34fc68a98f45eabfc94db42dd9556b721e69b0e1537a72f11b3e0d852"
+    },
+    {
+      "path": "scripts/dual-capacity/build-final-capacity.mjs",
+      "sha256": "513992c16fcd3495faf7c4fc6c3dc73094e250be8059ec65f7f32c60f4c059cc"
+    },
+    {
+      "path": "scripts/dual-capacity/capacity-final-lab.mjs",
+      "sha256": "0c9ef178c65f9e8ea3c501fd8a311d39f3b584a134837a95b776fbf520b0f4de"
+    },
+    {
+      "path": "scripts/dual-capacity/capacity-final-route.mjs",
+      "sha256": "aca98ff4cbfb2f587ee6bf5a135a15a68200d487b21461e859941995ecbc43bb"
+    },
+    {
+      "path": "scripts/dual-capacity/capacity-final.md",
+      "sha256": "7cfb1795d405b80a036efe5ffb557ec277ea170d12d3fad4002b54cc3bd36f0c"
+    },
+    {
+      "path": "scripts/dual-capacity/capacity-final.test.mjs",
+      "sha256": "92da6c2c366c489132cafb31b88f4949d5fd3b8ce2922eb9d5db740e7347e2b8"
+    },
+    {
+      "path": "scripts/dual-capacity/fingerprint-final-capacity.mjs",
+      "sha256": "adff0d385f8883ca615bf1cd930c3376e4eac039eb89bd58e8c4d8fd7053862a"
+    },
+    {
+      "path": "scripts/dual-capacity/fingerprint-final-capacity.test.mjs",
+      "sha256": "9613e553976f8526b589e01f7514d203cb4f43df04fcfe560002af0eebb3b4df"
+    },
+    {
+      "path": "scripts/dual-capacity/finish-final-backend.mjs",
+      "sha256": "9313b66e0c3d283f8ad30b2e7b9a2594fd58d82b9aaf2bc4fdc878a585c07082"
+    },
+    {
+      "path": "scripts/dual-capacity/probe-dual-final-capacity.mjs",
+      "sha256": "bf4d0b653765a22d85c9e0e8084afe964197097415b872a463a5581ff42bbafb"
+    },
+    {
+      "path": "scripts/dual-capacity/test-final-current.mjs",
+      "sha256": "db35677efa43b993c4dbd41a874e98743c1fc1e634e877652946fbf2a1d1c798"
+    },
+    {
+      "path": "scripts/load-test-lib.mjs",
+      "sha256": "fb67ca6812155c90c050f45cb9f50824d233f237f25bc6af01f6e0c9c4b1757e"
+    },
+    {
+      "path": "scripts/load-test.md",
+      "sha256": "17223f9eacbee6e4b5c9165d1276b1e98079172bc655dcf8e4242daaded152f5"
+    },
+    {
+      "path": "scripts/load-test.mjs",
+      "sha256": "ffc754953c332ad2de6245b9a6868666a0659f301ef7078c928ec89acbace19d"
+    },
+    {
+      "path": "scripts/load-test.test.mjs",
+      "sha256": "a1a6bbf7227c87840323a7a4bfab0b1b8ce21c52dd261804c003814c7e5a38a4"
+    },
+    {
+      "path": "scripts/probe-h5-gameplay.mjs",
+      "sha256": "bf65162e83eabf5e0f2759348d3095af1f7b5e1d73a9b7931072d88cf74a6fa7"
+    },
+    {
+      "path": "scripts/probe-h5-gameplay.test.mjs",
+      "sha256": "38d15eb5a1c26708a0fd416f7b4d8cdc1ebf84cec8caacbb92acfdcfe5af3241"
+    },
+    {
+      "path": "scripts/probe-h5-scale2.mjs",
+      "sha256": "033a8129279875b9893897d252c29e518d62c4613fbf0d98ab16c64145a7c707"
+    },
+    {
+      "path": "scripts/probe-h5-scale2.test.mjs",
+      "sha256": "ad58fcd72bb420d7f5c54ae463a38d49fd7e9a5917847aaf8be4450d1eb9fd9a"
+    },
+    {
+      "path": "scripts/sync-client-assets.mjs",
+      "sha256": "c43250f74596668b8d8210e3b0cf929a29035433c289c176571cb0175670e77a"
+    },
+    {
+      "path": "scripts/test-postgres-import.sh",
+      "sha256": "c23057b70a24a0b7c2f198699aa625aaa5ee460727457444f22035f95a96c671"
+    }
+  ],
+  "sha256": "047edba112c66ec73ad62131a3e9145c658cc712792efd8e6290fec40cfe1f53"
+}

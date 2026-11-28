@@ -1,0 +1,540 @@
+TAP version 13
+# Subtest: captures Linux I/O PSI without converting percentages or cumulative microseconds
+ok 1 - captures Linux I/O PSI without converting percentages or cumulative microseconds
+  ---
+  duration_ms: 1.375453
+  type: 'test'
+  ...
+# Subtest: rejects live, nonloopback, credentialed and unacknowledged targets
+ok 2 - rejects live, nonloopback, credentialed and unacknowledged targets
+  ---
+  duration_ms: 0.826153
+  type: 'test'
+  ...
+# Subtest: recognizes only marked release layouts and keeps PostgreSQL private
+ok 3 - recognizes only marked release layouts and keeps PostgreSQL private
+  ---
+  duration_ms: 0.609858
+  type: 'test'
+  ...
+# Subtest: dual gameplay proof requires explicit identity, both release hashes and dedicated loopback ports
+ok 4 - dual gameplay proof requires explicit identity, both release hashes and dedicated loopback ports
+  ---
+  duration_ms: 0.389141
+  type: 'test'
+  ...
+# Subtest: prepares a fixed stored population independently from connected players
+ok 5 - prepares a fixed stored population independently from connected players
+  ---
+  duration_ms: 0.387475
+  type: 'test'
+  ...
+# Subtest: merges movement deltas and counts only this player hitting actual monsters
+ok 6 - merges movement deltas and counts only this player hitting actual monsters
+  ---
+  duration_ms: 0.554659
+  type: 'test'
+  ...
+# Subtest: native monster damage accounts for shields without counting dodges or player hits
+ok 7 - native monster damage accounts for shields without counting dodges or player hits
+  ---
+  duration_ms: 0.334847
+  type: 'test'
+  ...
+# Subtest: gameplay client counts matched pongs per player and tolerates malformed native packets
+ok 8 - gameplay client counts matched pongs per player and tolerates malformed native packets
+  ---
+  duration_ms: 0.317911
+  type: 'test'
+  ...
+# Subtest: movement diagnostics count real native inputs and expose dead clients losing active input
+ok 9 - movement diagnostics count real native inputs and expose dead clients losing active input
+  ---
+  duration_ms: 0.514116
+  type: 'test'
+  ...
+# Subtest: active soak resumes native auto-PvE only after the real server respawn
+ok 10 - active soak resumes native auto-PvE only after the real server respawn
+  ---
+  duration_ms: 0.605597
+  type: 'test'
+  ...
+# Subtest: fast completed pings cannot hide blocked streams, OOM, or driver saturation
+ok 11 - fast completed pings cannot hide blocked streams, OOM, or driver saturation
+  ---
+  duration_ms: 0.296517
+  type: 'test'
+  ...
+# Subtest: production game launch environments set explicit measured admission ceilings
+ok 12 - production game launch environments set explicit measured admission ceilings
+  ---
+  duration_ms: 2.407525
+  type: 'test'
+  ...
+# Subtest: game inspection rejects missing, invalid, changed and duplicate admission ceilings
+ok 13 - game inspection rejects missing, invalid, changed and duplicate admission ceilings
+  ---
+  duration_ms: 2.445398
+  type: 'test'
+  ...
+# Subtest: public lab evidence reports each configured game admission ceiling
+ok 14 - public lab evidence reports each configured game admission ceiling
+  ---
+  duration_ms: 0.249435
+  type: 'test'
+  ...
+# Subtest: documented CLI accepts the H5 option with its digit and rejects malformed arguments
+ok 15 - documented CLI accepts the H5 option with its digit and rejects malformed arguments
+  ---
+  duration_ms: 0.716776
+  type: 'test'
+  ...
+# Subtest: final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+ok 16 - final log capture preserves server output beyond the previous 8 MiB limit and propagates errors
+  ---
+  duration_ms: 64.021579
+  type: 'test'
+  ...
+# Subtest: log severity uses the tracing prefix rather than SQL catalog or message payloads
+ok 17 - log severity uses the tracing prefix rather than SQL catalog or message payloads
+  ---
+  duration_ms: 10.491849
+  type: 'test'
+  ...
+# Subtest: real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+ok 18 - real tracing errors, unstructured Rust panics and fatal runtime errors remain failures
+  ---
+  duration_ms: 0.317713
+  type: 'test'
+  ...
+# Subtest: final fixture caps exactly match both small VPS configurations
+ok 19 - final fixture caps exactly match both small VPS configurations
+  ---
+  duration_ms: 0.151348
+  type: 'test'
+  ...
+# Subtest: database inspection rejects an extra host port or enlarged cap
+ok 20 - database inspection rejects an extra host port or enlarged cap
+  ---
+  duration_ms: 0.499181
+  type: 'test'
+  ...
+# Subtest: combined verdict preserves recovered stalls, deaths and cleanup durability failures
+ok 21 - combined verdict preserves recovered stalls, deaths and cleanup durability failures
+  ---
+  duration_ms: 1.031674
+  type: 'test'
+  ...
+# Subtest: terrain routing rejects crossing a blocked tile even with a free endpoint
+ok 22 - terrain routing rejects crossing a blocked tile even with a free endpoint
+  ---
+  duration_ms: 2.805894
+  type: 'test'
+  ...
+# Subtest: a single movement and a recovered motion freeze cannot pass the timed workload
+ok 23 - a single movement and a recovered motion freeze cannot pass the timed workload
+  ---
+  duration_ms: 0.374318
+  type: 'test'
+  ...
+# Subtest: warmup gains cannot substitute for rewards after the timed baseline
+ok 24 - warmup gains cannot substitute for rewards after the timed baseline
+  ---
+  duration_ms: 0.369241
+  type: 'test'
+  ...
+# Subtest: SQL stability and password login cannot replace native reload for every character
+ok 25 - SQL stability and password login cannot replace native reload for every character
+  ---
+  duration_ms: 0.155908
+  type: 'test'
+  ...
+# Subtest: post-restart native protocols reload existing characters using fresh tokens
+ok 26 - post-restart native protocols reload existing characters using fresh tokens
+  ---
+  duration_ms: 1.571111
+  type: 'test'
+  ...
+# Subtest: measurement duration and output are explicit and bounded
+ok 27 - measurement duration and output are explicit and bounded
+  ---
+  duration_ms: 0.230972
+  type: 'test'
+  ...
+# Subtest: import-safe helper captures and verifies a complete payload and matches the available sibling copy
+ok 28 - import-safe helper captures and verifies a complete payload and matches the available sibling copy
+  ---
+  duration_ms: 124.461877
+  type: 'test'
+  ...
+# Subtest: build-source manifest uses the release helper algorithm including optional files
+ok 29 - build-source manifest uses the release helper algorithm including optional files
+  ---
+  duration_ms: 12.86214
+  type: 'test'
+  ...
+# Subtest: build-source manifests include external literal assets and recursively included Rust
+ok 30 - build-source manifests include external literal assets and recursively included Rust
+  ---
+  duration_ms: 20.955303
+  type: 'test'
+  ...
+# Subtest: build includes cannot read outside the game checkout
+ok 31 - build includes cannot read outside the game checkout
+  ---
+  duration_ms: 10.31493
+  type: 'test'
+  ...
+# Subtest: build includes reject symbolic links to uncaptured files
+ok 32 - build includes reject symbolic links to uncaptured files
+  ---
+  duration_ms: 14.380539
+  type: 'test'
+  ...
+# Subtest: computed build includes fail closed until their inputs can be tracked
+ok 33 - computed build includes fail closed until their inputs can be tracked
+  ---
+  duration_ms: 8.87458
+  type: 'test'
+  ...
+# Subtest: packaged-only workspace captures and verifies with explicit root-copy absence
+ok 34 - packaged-only workspace captures and verifies with explicit root-copy absence
+  ---
+  duration_ms: 35.924807
+  type: 'test'
+  ...
+# Subtest: adding a previously absent complete harness copy invalidates verification
+ok 35 - adding a previously absent complete harness copy invalidates verification
+  ---
+  duration_ms: 39.450465
+  type: 'test'
+  ...
+# Subtest: removing an optional harness copy invalidates verification and records its absence
+ok 36 - removing an optional harness copy invalidates verification and records its absence
+  ---
+  duration_ms: 32.083203
+  type: 'test'
+  ...
+# Subtest: the executing helper copy and every entrypoint of any present copy are required
+ok 37 - the executing helper copy and every entrypoint of any present copy are required
+  ---
+  duration_ms: 16.422835
+  type: 'test'
+  ...
+# Subtest: unstable release fails before runtime hashing and persists a sanitized failure artifact
+ok 38 - unstable release fails before runtime hashing and persists a sanitized failure artifact
+  ---
+  duration_ms: 14.45951
+  type: 'test'
+  ...
+# Subtest: source mismatch and binary tampering both reject stale releases
+ok 39 - source mismatch and binary tampering both reject stale releases
+  ---
+  duration_ms: 16.008819
+  type: 'test'
+  ...
+# Subtest: closing provenance checks reject source and release drift during runtime hashing
+ok 40 - closing provenance checks reject source and release drift during runtime hashing
+  ---
+  duration_ms: 35.043638
+  type: 'test'
+  ...
+# Subtest: verification identifies runtime additions, deletions and changed contents
+ok 41 - verification identifies runtime additions, deletions and changed contents
+  ---
+  duration_ms: 43.170068
+  type: 'test'
+  ...
+# Subtest: recursive driver drift is covered and irrelevant H5 trees are excluded
+ok 42 - recursive driver drift is covered and irrelevant H5 trees are excluded
+  ---
+  duration_ms: 54.083331
+  type: 'test'
+  ...
+# Subtest: release-record changes and invalid baselines are rejected with failure artifacts
+ok 43 - release-record changes and invalid baselines are rejected with failure artifacts
+  ---
+  duration_ms: 35.375923
+  type: 'test'
+  ...
+# Subtest: the exact H5 reverse fixture changes only the identified test-module region
+ok 44 - the exact H5 reverse fixture changes only the identified test-module region
+  ---
+  duration_ms: 0.465032
+  type: 'test'
+  ...
+# Subtest: H5 reconstruction rejects duplicated, changed or out-of-module patch text and boundaries
+ok 45 - H5 reconstruction rejects duplicated, changed or out-of-module patch text and boundaries
+  ---
+  duration_ms: 0.207844
+  type: 'test'
+  ...
+# Subtest: H5 attestation creation rejects every release outside the hard-pinned original manifest
+ok 46 - H5 attestation creation rejects every release outside the hard-pinned original manifest
+  ---
+  duration_ms: 11.222067
+  type: 'test'
+  ...
+# Subtest: optional H5 sidecars fail closed without relaxing source checks or leaking their contents
+ok 47 - optional H5 sidecars fail closed without relaxing source checks or leaking their contents
+  ---
+  duration_ms: 23.42726
+  type: 'test'
+  ...
+# Subtest: dependency scanning handles native syntax and fails closed on unsupported dependencies
+ok 48 - dependency scanning handles native syntax and fails closed on unsupported dependencies
+  ---
+  duration_ms: 0.320032
+  type: 'test'
+  ...
+# Subtest: symlinked imported files and attempts to overwrite inputs fail safely
+ok 49 - symlinked imported files and attempts to overwrite inputs fail safely
+  ---
+  duration_ms: 24.872063
+  type: 'test'
+  ...
+# Subtest: capacity URL requires explicit loopback, dedicated port and disposable acknowledgement
+ok 50 - capacity URL requires explicit loopback, dedicated port and disposable acknowledgement
+  ---
+  duration_ms: 1.865035
+  type: 'test'
+  ...
+# Subtest: health and authenticated POST requests reject redirects before reaching another origin
+ok 51 - health and authenticated POST requests reject redirects before reaching another origin
+  ---
+  duration_ms: 40.843472
+  type: 'test'
+  ...
+# Subtest: only the exact marked container, resources, private PostgreSQL and loopback port are accepted
+ok 52 - only the exact marked container, resources, private PostgreSQL and loopback port are accepted
+  ---
+  duration_ms: 1.151548
+  type: 'test'
+  ...
+# Subtest: remote Docker endpoints cannot be mistaken for the local capacity lab
+ok 53 - remote Docker endpoints cannot be mistaken for the local capacity lab
+  ---
+  duration_ms: 0.421046
+  type: 'test'
+  ...
+# Subtest: shared two-game budget requires explicit mode and a dedicated dual-lab marker
+ok 54 - shared two-game budget requires explicit mode and a dedicated dual-lab marker
+  ---
+  duration_ms: 0.609163
+  type: 'test'
+  ...
+# Subtest: stage ramps and pacing are bounded and malformed/duplicate options fail closed
+ok 55 - stage ramps and pacing are bounded and malformed/duplicate options fail closed
+  ---
+  duration_ms: 2.065822
+  type: 'test'
+  ...
+# Subtest: bounded histogram preserves latency outliers and nearest-rank percentiles
+ok 56 - bounded histogram preserves latency outliers and nearest-rank percentiles
+  ---
+  duration_ms: 2.824291
+  type: 'test'
+  ...
+# Subtest: passing capacity requires every client, latency, resource evidence and no OOM/driver limit
+ok 57 - passing capacity requires every client, latency, resource evidence and no OOM/driver limit
+  ---
+  duration_ms: 0.569714
+  type: 'test'
+  ...
+# Subtest: resource summary reports the combined cgroup CPU, throttle, memory and OOM deltas
+ok 58 - resource summary reports the combined cgroup CPU, throttle, memory and OOM deltas
+  ---
+  duration_ms: 0.652739
+  type: 'test'
+  ...
+# Subtest: idle clients match native H5 ping, ignore unsolicited pongs and account for timeouts
+ok 59 - idle clients match native H5 ping, ignore unsolicited pongs and account for timeouts
+  ---
+  duration_ms: 1.153909
+  type: 'test'
+  ...
+# Subtest: unproven lab fails before any health/signup request
+ok 60 - unproven lab fails before any health/signup request
+  ---
+  duration_ms: 3.019646
+  type: 'test'
+  ...
+# H5 idle distributed: 1 target, 1 ready; 2s
+# 1: PASS, ping p95 0ms, CPU 0.001 cores, memory 100 MiB, {"pass":true,"reasons":[],"generatorLimited":false}
+# Subtest: real harness lifecycle uses fresh register/character/join/native pings and closes clients
+ok 61 - real harness lifecycle uses fresh register/character/join/native pings and closes clients
+  ---
+  duration_ms: 2701.605471
+  type: 'test'
+  ...
+# Subtest: parses Linux PSI percentages and cumulative microseconds
+ok 62 - parses Linux PSI percentages and cumulative microseconds
+  ---
+  duration_ms: 1.220429
+  type: 'test'
+  ...
+# Subtest: requires acknowledged dedicated loopback origins and nonduplicate valid options
+ok 63 - requires acknowledged dedicated loopback origins and nonduplicate valid options
+  ---
+  duration_ms: 1.044482
+  type: 'test'
+  ...
+# Subtest: fixed stored population and preparation-only create no capacity stage
+ok 64 - fixed stored population and preparation-only create no capacity stage
+  ---
+  duration_ms: 0.362868
+  type: 'test'
+  ...
+# Subtest: accepts only our labelled exact resource envelope and loopback port
+ok 65 - accepts only our labelled exact resource envelope and loopback port
+  ---
+  duration_ms: 0.417739
+  type: 'test'
+  ...
+# Subtest: mixed uses our own label and one private PostgreSQL cluster
+ok 66 - mixed uses our own label and one private PostgreSQL cluster
+  ---
+  duration_ms: 0.230811
+  type: 'test'
+  ...
+# Subtest: merges native deltas and verifies own attacks against actual monsters
+ok 67 - merges native deltas and verifies own attacks against actual monsters
+  ---
+  duration_ms: 0.743525
+  type: 'test'
+  ...
+# Subtest: replies crossing the warmup boundary cannot inflate current completion
+ok 68 - replies crossing the warmup boundary cannot inflate current completion
+  ---
+  duration_ms: 0.797107
+  type: 'test'
+  ...
+# Subtest: recovered stalls remain latched and only actual one inflight ping is allowed
+ok 69 - recovered stalls remain latched and only actual one inflight ping is allowed
+  ---
+  duration_ms: 0.507113
+  type: 'test'
+  ...
+# Subtest: blocks global-average false passes, stale resource samples and lifetime OOM
+ok 70 - blocks global-average false passes, stale resource samples and lifetime OOM
+  ---
+  duration_ms: 0.655015
+  type: 'test'
+  ...
+# Subtest: cleanup OOM invalidates previously passing stages
+ok 71 - cleanup OOM invalidates previously passing stages
+  ---
+  duration_ms: 0.514178
+  type: 'test'
+  ...
+# Subtest: malformed native packets are counted instead of crashing the runner
+ok 72 - malformed native packets are counted instead of crashing the runner
+  ---
+  duration_ms: 0.450054
+  type: 'test'
+  ...
+# Subtest: parses Linux PSI percentages and cumulative microseconds
+ok 73 - parses Linux PSI percentages and cumulative microseconds
+  ---
+  duration_ms: 1.293191
+  type: 'test'
+  ...
+# Subtest: requires acknowledged dedicated loopback origins and nonduplicate valid options
+ok 74 - requires acknowledged dedicated loopback origins and nonduplicate valid options
+  ---
+  duration_ms: 0.922644
+  type: 'test'
+  ...
+# Subtest: fixed stored population and preparation-only create no capacity stage
+ok 75 - fixed stored population and preparation-only create no capacity stage
+  ---
+  duration_ms: 0.478513
+  type: 'test'
+  ...
+# Subtest: accepts only our labelled exact resource envelope and loopback port
+ok 76 - accepts only our labelled exact resource envelope and loopback port
+  ---
+  duration_ms: 0.449239
+  type: 'test'
+  ...
+# Subtest: mixed uses our own label and one private PostgreSQL cluster
+ok 77 - mixed uses our own label and one private PostgreSQL cluster
+  ---
+  duration_ms: 0.256761
+  type: 'test'
+  ...
+# Subtest: merges native deltas and verifies own attacks against actual monsters
+ok 78 - merges native deltas and verifies own attacks against actual monsters
+  ---
+  duration_ms: 0.940626
+  type: 'test'
+  ...
+# Subtest: replies crossing the warmup boundary cannot inflate current completion
+ok 79 - replies crossing the warmup boundary cannot inflate current completion
+  ---
+  duration_ms: 0.836973
+  type: 'test'
+  ...
+# Subtest: recovered stalls remain latched and only actual one inflight ping is allowed
+ok 80 - recovered stalls remain latched and only actual one inflight ping is allowed
+  ---
+  duration_ms: 0.368448
+  type: 'test'
+  ...
+# Subtest: blocks global-average false passes, stale resource samples and lifetime OOM
+ok 81 - blocks global-average false passes, stale resource samples and lifetime OOM
+  ---
+  duration_ms: 0.481117
+  type: 'test'
+  ...
+# Subtest: cleanup OOM invalidates previously passing stages
+ok 82 - cleanup OOM invalidates previously passing stages
+  ---
+  duration_ms: 0.344548
+  type: 'test'
+  ...
+# Subtest: malformed native packets are counted instead of crashing the runner
+ok 83 - malformed native packets are counted instead of crashing the runner
+  ---
+  duration_ms: 0.363021
+  type: 'test'
+  ...
+# Subtest: scale2 rejects inactive clients, incomplete room distribution and rooms without PvE progress
+ok 84 - scale2 rejects inactive clients, incomplete room distribution and rooms without PvE progress
+  ---
+  duration_ms: 0.176344
+  type: 'test'
+  ...
+# Subtest: scale2 exact population checks reject drift without erasing measured evidence
+ok 85 - scale2 exact population checks reject drift without erasing measured evidence
+  ---
+  duration_ms: 0.176813
+  type: 'test'
+  ...
+# Subtest: scale2 rejects extra registered accounts left by failed native preparation
+ok 86 - scale2 rejects extra registered accounts left by failed native preparation
+  ---
+  duration_ms: 0.130602
+  type: 'test'
+  ...
+# Subtest: scale2 retains admission and warmup malformed-packet failures after metric reset
+ok 87 - scale2 retains admission and warmup malformed-packet failures after metric reset
+  ---
+  duration_ms: 0.076171
+  type: 'test'
+  ...
+# Subtest: scale2 cannot call a shortened or interrupted measured stage a full-duration pass
+ok 88 - scale2 cannot call a shortened or interrupted measured stage a full-duration pass
+  ---
+  duration_ms: 0.15831
+  type: 'test'
+  ...
+1..88
+# tests 88
+# suites 0
+# pass 88
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2838.972822

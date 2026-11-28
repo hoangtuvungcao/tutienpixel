@@ -314,6 +314,7 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
         ))
         .await
         .unwrap();
+    let mut saw_refund_state = false;
     loop {
         let message = tokio::time::timeout(std::time::Duration::from_secs(3), client.next())
             .await
@@ -323,6 +324,13 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
         if let ClientMessage::Text(raw) = message {
             let value: Value = serde_json::from_str(&raw).unwrap();
             assert_ne!(value["op"], "map", "uncommitted transfer announced a map");
+            if value["op"] == "state" {
+                assert_eq!(
+                    value["save"]["stones"], 100,
+                    "uncommitted transfer published a fee debit"
+                );
+                saw_refund_state = true;
+            }
             if value["op"] == "ack" && value["rid"] == 41 {
                 assert_eq!(value["ok"], false);
                 assert_eq!(value["code"], "persistence_unavailable");
@@ -330,6 +338,10 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
             }
         }
     }
+    assert!(
+        saw_refund_state,
+        "failed transfer did not publish restored state"
+    );
     let source = state.get_or_create_room("tan_vien", 1);
     assert_eq!(source.read().await.players[&id].save["stones"], 100);
     assert_eq!(state.accounts.get(&id).unwrap().map_id, "tan_vien");
@@ -342,6 +354,7 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
         .await
         .unwrap();
     let mut saw_map = false;
+    let mut saw_committed_state = false;
     loop {
         let message = tokio::time::timeout(std::time::Duration::from_secs(3), client.next())
             .await
@@ -350,17 +363,29 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
             .unwrap();
         if let ClientMessage::Text(raw) = message {
             let value: Value = serde_json::from_str(&raw).unwrap();
+            if value["op"] == "state" {
+                assert_eq!(value["save"]["stones"], 90);
+                if value["reason"] == "init" {
+                    saw_committed_state = true;
+                }
+            }
             if value["op"] == "map" {
                 assert_eq!(value["mapId"], "bat_quai_thach_phan");
                 saw_map = true;
             }
             if value["op"] == "ack" && value["rid"] == 42 {
                 assert_eq!(value["ok"], true);
+                assert_eq!(value["cost"], 10);
+                assert_eq!(value["stones"], 90);
                 break;
             }
         }
     }
     assert!(saw_map);
+    assert!(
+        saw_committed_state,
+        "committed transfer did not publish canonical state"
+    );
     let saved: Vec<AccountRecord> = crate::state::test_support::saved_accounts(&state);
     let saved = saved.iter().find(|saved| saved.user_id == id).unwrap();
     assert_eq!(saved.save["stones"], 90);
@@ -378,6 +403,316 @@ async fn direct_paid_warp_storage_failure_refunds_and_never_announces_a_destinat
         "bat_quai_thach_phan"
     );
     server.abort();
+}
+
+async fn command_transfer_fixture(
+    state: &Arc<AppState>,
+    label: &str,
+    mut player: OnlinePlayer,
+) -> (
+    String,
+    Arc<RwLock<MapRoom>>,
+    mpsc::UnboundedReceiver<String>,
+) {
+    let mut account = state.create_or_get_guest(label, &Default::default());
+    let id = account.user_id.clone();
+    player.id = id.clone();
+    player.user_id = id.clone();
+    player.save["realm"] = json!("luyen_khi_1");
+    player.save["stones"] = json!(100);
+    player.save["exp"] = json!(10);
+    player.meditating = true;
+    let (tx, rx) = mpsc::unbounded_channel();
+    player.tx = tx;
+    account.has_char = true;
+    account.appearance = player.appearance.clone();
+    account.save = player.persisted_save();
+    account.map_id = player.map_id.clone();
+    account.khu = player.khu;
+    account.x = player.x;
+    account.y = player.y;
+    state.accounts.insert(id.clone(), account);
+    state.try_save_accounts().unwrap();
+    state
+        .active_sessions
+        .insert(id.clone(), "transfer-session".into());
+    state
+        .online_users
+        .insert(id.clone(), (player.map_id.clone(), player.khu));
+    let source = state.get_or_create_room(&player.map_id, player.khu);
+    {
+        let mut room = source.write().await;
+        room.enemies.clear();
+        room.snap_sq = 20;
+        room.players.insert(id.clone(), player);
+    }
+    (id, source, rx)
+}
+
+fn command_transfer_packets(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+    let mut packets = Vec::new();
+    while let Ok(raw) = rx.try_recv() {
+        packets.push(serde_json::from_str(&raw).unwrap());
+    }
+    packets
+}
+
+#[tokio::test]
+async fn paid_warp_dispatch_tick_and_failed_transfer_preserve_progress_until_one_atomic_charge() {
+    let state = test_support::state();
+    let mut player = test_support::player(&state);
+    player.x = 31.5 * 32.0;
+    player.y = 12.5 * 32.0;
+    let (id, source, mut rx) = command_transfer_fixture(&state, "paid-warp-tick", player).await;
+    let before = source.read().await.players[&id].save.clone();
+    let request = json!({"rid":1,"cost":0,"map":"duoc_vien","_paidTransport":{"cost":0}});
+    let dispatched =
+        social_activities::handle_social_cmd(&state, &source, &id, "truyentong.di", &request)
+            .await
+            .unwrap();
+    assert_eq!(dispatched["ok"], true);
+    assert_eq!(dispatched["cost"], 10);
+    assert_eq!(source.read().await.players[&id].save, before);
+    assert_eq!(state.accounts.get(&id).unwrap().save["stones"], 100);
+    assert!(
+        rx.try_recv().is_err(),
+        "dispatch cannot announce a staged debit"
+    );
+
+    combat::tick_world(&state).await;
+    let progressed = source.read().await.players[&id].save.clone();
+    assert!(progressed["exp"].as_i64().unwrap() > 10);
+    assert_eq!(progressed["stones"], 100);
+    assert_eq!(
+        state.accounts.get(&id).unwrap().save["exp"],
+        progressed["exp"]
+    );
+    for packet in command_transfer_packets(&mut rx) {
+        assert_ne!(packet["op"], "map");
+        if packet["op"] == "state" {
+            assert_eq!(packet["save"]["stones"], 100);
+        }
+    }
+
+    let tx = source.read().await.players[&id].tx.clone();
+    test_support::fail_writes(&state, true);
+    assert!(transfer_after_command(
+        &state,
+        &source,
+        &id,
+        &id,
+        &dispatched["_serverWarp"],
+        tx.clone(),
+    )
+    .await
+    .is_err());
+    publish_failed_command_transfer(&source, &id, "truyentong.di").await;
+    assert_eq!(source.read().await.players[&id].save, progressed);
+    assert_eq!(state.accounts.get(&id).unwrap().save["stones"], 100);
+    assert_eq!(
+        state.accounts.get(&id).unwrap().save["exp"],
+        progressed["exp"]
+    );
+    for packet in command_transfer_packets(&mut rx) {
+        assert_ne!(packet["op"], "map");
+        if packet["op"] == "state" {
+            assert_eq!(packet["save"]["stones"], 100);
+            assert_eq!(packet["save"]["exp"], progressed["exp"]);
+        }
+    }
+
+    test_support::fail_writes(&state, false);
+    let retry = social_activities::handle_social_cmd(
+        &state,
+        &source,
+        &id,
+        "truyentong.di",
+        &json!({"rid":2}),
+    )
+    .await
+    .unwrap();
+    let destination =
+        transfer_after_command(&state, &source, &id, &id, &retry["_serverWarp"], tx.clone())
+            .await
+            .unwrap()
+            .unwrap()
+            .room;
+    assert_eq!(destination.read().await.players[&id].save["stones"], 90);
+    assert_eq!(
+        destination.read().await.players[&id].save["exp"],
+        progressed["exp"]
+    );
+    assert!(command_transfer_packets(&mut rx)
+        .iter()
+        .any(|packet| packet["op"] == "state"
+            && packet["reason"] == "init"
+            && packet["save"]["stones"] == 90));
+    assert!(
+        transfer_after_command(&state, &destination, &id, &id, &retry["_serverWarp"], tx,)
+            .await
+            .is_err(),
+        "a completed source admission cannot charge again at its destination"
+    );
+    let restarted = test_support::restart(&state);
+    let saved = restarted.accounts.get(&id).unwrap();
+    assert_eq!(saved.map_id, "bat_quai_thach_phan");
+    assert_eq!(saved.save["stones"], 90);
+    assert_eq!(saved.save["exp"], progressed["exp"]);
+}
+
+#[tokio::test]
+async fn paid_warp_transfer_rechecks_source_session_fee_destination_and_current_pad() {
+    let state = test_support::state();
+    let mut player = test_support::player(&state);
+    player.x = 31.5 * 32.0;
+    player.y = 12.5 * 32.0;
+    let (id, source, mut rx) =
+        command_transfer_fixture(&state, "paid-warp-admission", player).await;
+    let dispatched = social_activities::handle_social_cmd(
+        &state,
+        &source,
+        &id,
+        "truyentong.di",
+        &json!({"rid":1}),
+    )
+    .await
+    .unwrap();
+    let tx = source.read().await.players[&id].tx.clone();
+    let original = dispatched["_serverWarp"].clone();
+    let mut invalid = Vec::new();
+    for (key, value) in [
+        ("cost", json!(0)),
+        ("sourceMap", json!("duoc_vien")),
+        ("sourceKhu", json!(2)),
+        ("sourceEpoch", json!(999)),
+        ("session", json!("other-session")),
+    ] {
+        let mut warp = original.clone();
+        warp["_paidTransport"][key] = value;
+        invalid.push(warp);
+    }
+    let mut wrong_destination = original.clone();
+    wrong_destination["map"] = json!("duoc_vien");
+    invalid.push(wrong_destination);
+    for warp in invalid {
+        assert!(!matches!(
+            transfer_after_command(&state, &source, &id, &id, &warp, tx.clone()).await,
+            Ok(Some(_))
+        ));
+        assert_eq!(source.read().await.players[&id].save["stones"], 100);
+        assert_eq!(state.accounts.get(&id).unwrap().save["stones"], 100);
+    }
+    source.write().await.players.get_mut(&id).unwrap().x += 200.0;
+    assert!(
+        transfer_after_command(&state, &source, &id, &id, &original, tx)
+            .await
+            .is_err()
+    );
+    assert_eq!(state.accounts.get(&id).unwrap().map_id, "tan_vien");
+    assert_eq!(source.read().await.players[&id].save["stones"], 100);
+    assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn hac_thi_prison_transfer_failure_keeps_committed_reward_and_retries_with_a_new_rid() {
+    let state = test_support::state();
+    let mut player = test_support::player(&state);
+    player.map_id = "bat_quai_thach_phan".into();
+    let map = state.find_map_def(&player.map_id).unwrap();
+    let npc = map["props"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|npc| npc["id"] == "chap_phap_su")
+        .unwrap();
+    player.x = (npc["tx"].as_f64().unwrap() + 0.5) * 32.0;
+    player.y = (npc["ty"].as_f64().unwrap() + 1.0) * 32.0;
+    player.save["flags"]["nhan_so_sach"] = json!(true);
+    player.save["bag"]["so_sach_quy_nha"] = json!(1);
+    let (id, source, mut rx) = command_transfer_fixture(&state, "prison-warp-retry", player).await;
+    let request = json!({"rid":1,"requestId":"prison-book","nhanh":"B"});
+    let accepted =
+        social_activities::handle_social_cmd(&state, &source, &id, "hacthi.giaoSo", &request)
+            .await
+            .unwrap();
+    assert_eq!(accepted["ok"], true);
+    assert_eq!(accepted["_serverWarp"]["map"], "bat_quai_thach_phan");
+    assert_eq!(state.accounts.get(&id).unwrap().save["stones"], 1600);
+    assert!(
+        state.accounts.get(&id).unwrap().save["flags"]["activity_receipts"]["receipts"]["1"]
+            ["result"]
+            .get("_serverWarp")
+            .is_none()
+    );
+    command_transfer_packets(&mut rx);
+    combat::tick_world(&state).await;
+    let progressed = source.read().await.players[&id].save.clone();
+    assert!(progressed["exp"].as_i64().unwrap() > 10);
+    assert_eq!(progressed["stones"], 1600);
+    command_transfer_packets(&mut rx);
+
+    let tx = source.read().await.players[&id].tx.clone();
+    test_support::fail_writes(&state, true);
+    assert!(transfer_after_command(
+        &state,
+        &source,
+        &id,
+        &id,
+        &accepted["_serverWarp"],
+        tx.clone(),
+    )
+    .await
+    .is_err());
+    publish_failed_command_transfer(&source, &id, "hacthi.giaoSo").await;
+    assert_eq!(source.read().await.players[&id].save, progressed);
+    assert_eq!(state.accounts.get(&id).unwrap().save["stones"], 1600);
+    assert_eq!(
+        combat::bag_item_count(&state.accounts.get(&id).unwrap().save, "so_sach_quy_nha"),
+        0
+    );
+    for packet in command_transfer_packets(&mut rx) {
+        assert_ne!(packet["op"], "map");
+        if packet["op"] == "state" {
+            assert_eq!(packet["save"]["stones"], 1600);
+            assert_eq!(packet["save"]["exp"], progressed["exp"]);
+        }
+    }
+
+    test_support::fail_writes(&state, false);
+    let retry = social_activities::handle_social_cmd(
+        &state,
+        &source,
+        &id,
+        "hacthi.giaoSo",
+        &json!({"rid":2,"requestId":"prison-book","nhanh":"B"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(retry["ok"], true);
+    assert_eq!(retry["_serverWarp"], accepted["_serverWarp"]);
+    let destination = transfer_after_command(&state, &source, &id, &id, &retry["_serverWarp"], tx)
+        .await
+        .unwrap()
+        .unwrap()
+        .room;
+    let retry_after_arrival = social_activities::handle_social_cmd(
+        &state,
+        &destination,
+        &id,
+        "hacthi.giaoSo",
+        &json!({"rid":3,"requestId":"prison-book","nhanh":"B"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(retry_after_arrival["ok"], true);
+    assert!(retry_after_arrival.get("_serverWarp").is_none());
+    let restarted = test_support::restart(&state);
+    let saved = restarted.accounts.get(&id).unwrap();
+    assert_eq!((saved.x, saved.y), (51.5 * 32.0, 11.5 * 32.0));
+    assert_eq!(saved.save["stones"], 1600);
+    assert_eq!(saved.save["exp"], progressed["exp"]);
+    assert_eq!(combat::bag_item_count(&saved.save, "so_sach_quy_nha"), 0);
+    assert!(saved.save["hacThi"]["giamDen"].as_i64().unwrap() > AppState::now_ms());
 }
 
 #[tokio::test]

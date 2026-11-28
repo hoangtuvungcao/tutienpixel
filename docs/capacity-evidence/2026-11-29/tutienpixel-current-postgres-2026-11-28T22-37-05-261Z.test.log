@@ -1,0 +1,135 @@
+bash scripts/test-postgres.sh
+warning: function `upsert_account_to_postgres` is never used
+   --> src/database.rs:422:14
+    |
+422 | pub async fn upsert_account_to_postgres(pool: &PgPool, acc: &AccountRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `upsert_sect_to_postgres` is never used
+   --> src/database.rs:573:14
+    |
+573 | pub async fn upsert_sect_to_postgres(pool: &PgPool, sect: &SectRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `name` is never read
+   --> src/state.rs:784:9
+    |
+781 | pub struct EnemyInstance {
+    |            ------------- field in this struct
+...
+784 |     pub name: String,
+    |         ^^^^
+    |
+    = note: `EnemyInstance` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `save_sects` and `save_market` are never used
+    --> src/state.rs:1403:12
+     |
+ 984 | impl AppState {
+     | ------------- methods in this implementation
+...
+1403 |     pub fn save_sects(&self) {
+     |            ^^^^^^^^^^
+...
+1491 |     pub fn save_market(&self) {
+     |            ^^^^^^^^^^^
+
+warning: method `transact_sect_state` is never used
+   --> src/market_persistence.rs:491:19
+    |
+ 73 | impl AppState {
+    | ------------- method in this implementation
+...
+491 |     pub(crate) fn transact_sect_state(
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `damage_player` is never used
+   --> src/systems/combat/effects.rs:890:15
+    |
+890 | pub(crate) fn damage_player(
+    |               ^^^^^^^^^^^^^
+
+warning: `tutienpixel-server` (bin "tutienpixel-server" test) generated 6 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/main.rs (target/debug/deps/tutienpixel_server-d16cc5ee2470d471)
+
+running 1 test
+PostgreSQL startup: plain pool performs no bootstrap; duplicate refuses before migration; terminated bootstrap cannot outlive its writer; successor seeds on its own locked session
+PostgreSQL ordinary market: 68-character request ID, receipt replay and exactly-once cancellation passed
+PostgreSQL public auction: bid/outbid escrow, receipt replay, refund, expiry, bound winner award and two reloads passed
+PostgreSQL check-in: exact day-one reward, durable claim and duplicate rejection after reload passed
+PostgreSQL survey: normalized submission committed before reply, no reward, durable replay and duplicate protection after reload passed
+PostgreSQL combat: player/offline/guild/instance journal reject together, retry together, and publish only after SQL commit
+PostgreSQL delta: unchanged account/character/market/sect xmin survives rejecting rewrite triggers; rollback retries and targeted deletes passed
+PostgreSQL account patches: adjacent disjoint calls share one COMMIT; conflicts remain ordered; every caller receives group rollback; retry, mirror refresh, full-snapshot reversion and unrelated rows survive
+PostgreSQL AppState concurrency: two disjoint parties commit under paused SQL; legacy credential/full-snapshot writer waits through both acknowledgements AND both canonical publications; DB/cache/progression/token/password remain equal
+PostgreSQL authority: terminated idle writer stays fenced after takeover; stale snapshot, document and cached success are rejected
+test postgres_storage::tests::real_postgres_commits_escrow_receipts_deletion_and_rolls_back_sql_failure ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 843 filtered out; finished in 6.63s
+
+bash scripts/test-postgres.sh postgres_storage::tests::real_postgres_weekly_closed_standings_survive_deletion_restart_and_sql_rollbacks
+warning: function `upsert_account_to_postgres` is never used
+   --> src/database.rs:422:14
+    |
+422 | pub async fn upsert_account_to_postgres(pool: &PgPool, acc: &AccountRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `upsert_sect_to_postgres` is never used
+   --> src/database.rs:573:14
+    |
+573 | pub async fn upsert_sect_to_postgres(pool: &PgPool, sect: &SectRecord) -> Result<()> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `name` is never read
+   --> src/state.rs:784:9
+    |
+781 | pub struct EnemyInstance {
+    |            ------------- field in this struct
+...
+784 |     pub name: String,
+    |         ^^^^
+    |
+    = note: `EnemyInstance` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `save_sects` and `save_market` are never used
+    --> src/state.rs:1403:12
+     |
+ 984 | impl AppState {
+     | ------------- methods in this implementation
+...
+1403 |     pub fn save_sects(&self) {
+     |            ^^^^^^^^^^
+...
+1491 |     pub fn save_market(&self) {
+     |            ^^^^^^^^^^^
+
+warning: method `transact_sect_state` is never used
+   --> src/market_persistence.rs:491:19
+    |
+ 73 | impl AppState {
+    | ------------- method in this implementation
+...
+491 |     pub(crate) fn transact_sect_state(
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `damage_player` is never used
+   --> src/systems/combat/effects.rs:890:15
+    |
+890 | pub(crate) fn damage_player(
+    |               ^^^^^^^^^^^^^
+
+warning: `tutienpixel-server` (bin "tutienpixel-server" test) generated 6 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/main.rs (target/debug/deps/tutienpixel_server-d16cc5ee2470d471)
+
+running 1 test
+PostgreSQL weekly regression: SQL reward rejection rolls back delivery; immutable placements survive first-place deletion and database reload; deletion/document SQL rejection is atomic; retries and restarts never duplicate prizes
+test postgres_storage::tests::real_postgres_weekly_closed_standings_survive_deletion_restart_and_sql_rollbacks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 843 filtered out; finished in 3.19s
+

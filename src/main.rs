@@ -23,7 +23,7 @@ use account_features::{
 };
 use anyhow::Context;
 use axum::{
-    extract::{ws::WebSocketUpgrade, Query, State},
+    extract::{ws::WebSocketUpgrade, ConnectInfo, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
@@ -71,11 +71,9 @@ fn account_commit_error(error: AccountCommitError) -> Response {
             "credentials_changed",
             "Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.",
         ),
-        AccountCommitError::DeletionBlocked(message) => (
-            StatusCode::CONFLICT,
-            "account_deletion_blocked",
-            message,
-        ),
+        AccountCommitError::DeletionBlocked(message) => {
+            (StatusCode::CONFLICT, "account_deletion_blocked", message)
+        }
         AccountCommitError::AccountOnline => (
             StatusCode::CONFLICT,
             "account_online",
@@ -123,9 +121,10 @@ async fn root_or_ws_handler(
     ws: Option<WebSocketUpgrade>,
     State(state): State<Arc<AppState>>,
     admission: Option<Extension<ws_admission::Admission>>,
+    peer: Option<ConnectInfo<SocketAddr>>,
 ) -> Response {
     if let Some(ws_upgrade) = ws {
-        return websocket_upgrade_response(ws_upgrade, state, admission);
+        return websocket_upgrade_response(ws_upgrade, state, admission, peer.map(|peer| peer.0));
     }
     let index_path = state.web_dir.join("index.html");
     match tokio::fs::read(&index_path).await {
@@ -143,14 +142,16 @@ async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
     admission: Option<Extension<ws_admission::Admission>>,
+    peer: Option<ConnectInfo<SocketAddr>>,
 ) -> Response {
-    websocket_upgrade_response(ws, state, admission)
+    websocket_upgrade_response(ws, state, admission, peer.map(|peer| peer.0))
 }
 
 fn websocket_upgrade_response(
     ws_upgrade: WebSocketUpgrade,
     state: Arc<AppState>,
     admission: Option<Extension<ws_admission::Admission>>,
+    peer: Option<SocketAddr>,
 ) -> Response {
     if writer_authority_lost(&state) || *state.shutdown_receiver().borrow() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -171,7 +172,7 @@ fn websocket_upgrade_response(
         .max_frame_size(32_768)
         .on_upgrade(move |socket| async move {
             let _connection_permit = permit;
-            ws::handle_ws_socket(socket, state).await;
+            ws::handle_ws_socket(socket, state, peer.map(|peer| peer.ip())).await;
         })
         .into_response()
 }
@@ -471,7 +472,7 @@ async fn rest_get_characters(
                             "dir": acc.dir,
                             "realm_id": acc.save.get("realm").and_then(|v| v.as_str()).unwrap_or("pham_nhan"),
                             "exp": acc.save.get("exp").and_then(|v| v.as_i64()).unwrap_or(0),
-                            "save": acc.save
+                            "save": crate::systems::social_activities::save_for_client(&acc.save)
                         }
                     })),
                 )
@@ -775,9 +776,12 @@ async fn main() -> anyhow::Result<()> {
         port
     );
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    let served = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(state.clone()))
-        .await;
+    let served = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(state.clone()))
+    .await;
     state.begin_shutdown();
     // Join in-flight staged commits instead of aborting their publication.
     let world = world_task.await;

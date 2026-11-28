@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "kind": "final-current15-equivalence-and-evidence-audit",
+  "createdAt": "2026-11-28T22:50:36.454Z",
+  "scope": {
+    "equivalence": "Canonical source, frontend and tooling input manifests only.",
+    "evidence": "The seven listed new packages only; existing historical packages were preserved.",
+    "testsOrBuildsRerun": false,
+    "sourceRuntimeHarnessOrGitIndexMutations": false
+  },
+  "equivalence": {
+    "schemaVersion": 1,
+    "kind": "final-current15-equivalence",
+    "startedAt": "2026-11-28T22:48:21.872Z",
+    "finishedAt": "2026-11-28T22:48:22.145Z",
+    "results": [
+      {
+        "repo": "thiendaoh5",
+        "scope": "backend",
+        "baseline": "thiendaoh5/docs/capacity-evidence/2026-11-29/thiendaoh5-current11-final-2026-11-28T21-04-33-663Z.before.json",
+        "pathBase": "absolute crate path",
+        "expectedFiles": 168,
+        "currentFiles": 168,
+        "expectedSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+        "currentSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true
+      },
+      {
+        "repo": "tutienpixel",
+        "scope": "backend",
+        "baseline": "tutienpixel/docs/capacity-evidence/2026-11-29/tutienpixel-current15-final-2026-11-28T22-33-10-114Z.before.json",
+        "pathBase": "absolute crate path",
+        "expectedFiles": 112,
+        "currentFiles": 112,
+        "expectedSha256": "ee836a690b5db156d486a1d96fdf2cedce4ef0d3233ccc436a9727b2e74b6993",
+        "currentSha256": "ee836a690b5db156d486a1d96fdf2cedce4ef0d3233ccc436a9727b2e74b6993",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true
+      },
+      {
+        "repo": "thiendaoh5",
+        "scope": "frontend",
+        "baseline": "thiendaoh5/docs/capacity-evidence/2026-11-29/thiendaoh5-frontend-tests-current-2026-11-28T20-20-51.571Z.before.json",
+        "pathBase": "thiendaoh5/web",
+        "expectedFiles": 863,
+        "currentFiles": 863,
+        "expectedSha256": "280aba42997431e612ef26d2e97dbe26f4aa4c4b3a8dab7f66b5ca5d0e24ed8f",
+        "currentSha256": "280aba42997431e612ef26d2e97dbe26f4aa4c4b3a8dab7f66b5ca5d0e24ed8f",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true,
+        "canonicalEntryFields": [
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "canonicalAggregation": "Preserve baseline path/bytes/sha256 schema; every current file SHA256 matched its baseline."
+      },
+      {
+        "repo": "tutienpixel",
+        "scope": "frontend",
+        "baseline": "tutienpixel/docs/capacity-evidence/2026-11-29/tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.before.json",
+        "pathBase": "tutienpixel",
+        "expectedFiles": 97,
+        "currentFiles": 97,
+        "expectedSha256": "5d00aaa5361229756e2392e1270a423c9c581fe6778c85d392769bc3db5bef81",
+        "currentSha256": "5d00aaa5361229756e2392e1270a423c9c581fe6778c85d392769bc3db5bef81",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true
+      },
+      {
+        "repo": "thiendaoh5",
+        "scope": "tooling",
+        "baseline": "thiendaoh5/docs/capacity-evidence/2026-11-29/thiendaoh5-tooling-final-severity-2026-11-28T22-03-51-041Z.before.json",
+        "pathBase": "thiendaoh5",
+        "expectedFiles": 27,
+        "currentFiles": 27,
+        "expectedSha256": "047edba112c66ec73ad62131a3e9145c658cc712792efd8e6290fec40cfe1f53",
+        "currentSha256": "047edba112c66ec73ad62131a3e9145c658cc712792efd8e6290fec40cfe1f53",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true
+      },
+      {
+        "repo": "tutienpixel",
+        "scope": "tooling/mobile",
+        "baseline": "tutienpixel/docs/capacity-evidence/2026-11-29/tutienpixel-tooling-mobile-final-2026-11-28T21-40-00-269Z.before.json",
+        "pathBase": "tutienpixel",
+        "expectedFiles": 80,
+        "currentFiles": 80,
+        "expectedSha256": "403f0e520e670e99ef8917d1fbb151eb35e0682b026da236e2859b1747d89a1a",
+        "currentSha256": "403f0e520e670e99ef8917d1fbb151eb35e0682b026da236e2859b1747d89a1a",
+        "changed": [],
+        "missing": [],
+        "extra": [],
+        "pass": true
+      }
+    ],
+    "issues": [],
+    "pass": true
+  },
+  "evidenceAudit": {
+    "auditAt": "2026-11-29T05:49:27+07:00",
+    "scope": "new_packages_only",
+    "copiesChecked": 3,
+    "indexesPerCopy": 7,
+    "newIndexes": [
+      "SHA256SUMS.pixel-current15-tests",
+      "SHA256SUMS.pixel-current15-postgres",
+      "SHA256SUMS.pixel-current15-release",
+      "SHA256SUMS.pixel-current15-integration",
+      "SHA256SUMS.pixel-frontend-current14",
+      "SHA256SUMS.pixel-current14-unstable",
+      "SHA256SUMS.dual-capacity-current15-final"
+    ],
+    "referencedFilesPerCopy": 53,
+    "mirroredFilesIncludingIndexesPerCopy": 60,
+    "checksumIssues": [],
+    "mirrorIssues": [],
+    "changedDuringRead": [],
+    "capacityArchive": {
+      "recordsPerCopy": 27,
+      "gzipRecordsPerCopy": 6,
+      "decodedBytesPerCopy": 39436632,
+      "archivedBytesPerCopy": 8321276,
+      "originalAndArchivedHashesValid": true,
+      "sizesValid": true,
+      "indexCoverageComplete": true,
+      "decompressionErrors": []
+    },
+    "current15Results": {
+      "backendTests": {
+        "exitCode": 0,
+        "sourceStable": true
+      },
+      "postgres": {
+        "exitCode": 0,
+        "sourceStable": true
+      },
+      "release": {
+        "exitCode": 0,
+        "sourceStable": true
+      },
+      "integration": {
+        "pass": true,
+        "sourceStable": true,
+        "binaryStable": true
+      },
+      "frontendCurrent14": {
+        "exitCode": 0,
+        "sourceStable": true,
+        "stagingVerificationPass": true
+      },
+      "batchPass": true,
+      "smoke": {
+        "probe": true,
+        "provenance": true,
+        "provenanceEqual": true,
+        "durability": true,
+        "actualRewardProgress": true,
+        "cleanDisposal": true,
+        "allStepsExitZero": true
+      },
+      "load": {
+        "probe": true,
+        "provenance": true,
+        "provenanceEqual": true,
+        "durability": true,
+        "actualRewardProgress": true,
+        "cleanDisposal": true,
+        "allStepsExitZero": true
+      }
+    },
+    "historiesRetainedInBothRepos": {
+      "preflight": true,
+      "current9": true,
+      "current13": true,
+      "pixelCurrent14Unstable": true
+    },
+    "privacy": {
+      "decodedBytesScannedPerCopy": 39925031,
+      "actualSecretFindings": 0,
+      "privatePlayerDataFindings": 0,
+      "falsePositiveEmailMatchesPerCopy": 3,
+      "falsePositiveClassification": "npm package@version script banners",
+      "blockers": []
+    },
+    "ignoredReferencedLogsInNewScope": {
+      "thiendaoh5": 20,
+      "tutienpixel": 20
+    },
+    "mutationsPerformed": false
+  },
+  "pass": true
+}

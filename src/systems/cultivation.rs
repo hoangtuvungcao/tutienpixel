@@ -9,10 +9,10 @@ use rand::{seq::SliceRandom, Rng};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-#[path = "cultivation_hau_ky.rs"]
-pub(crate) mod hau_ky;
 #[path = "cultivation_bi_tich.rs"]
 pub(crate) mod bi_tich;
+#[path = "cultivation_hau_ky.rs"]
+pub(crate) mod hau_ky;
 
 /// Apply an already validated breakthrough inside the caller's transaction.
 pub(crate) fn advance_realm(

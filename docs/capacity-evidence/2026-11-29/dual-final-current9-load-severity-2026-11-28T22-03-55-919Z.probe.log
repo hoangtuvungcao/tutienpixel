@@ -1,0 +1,16 @@
+{
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "h5_ping_liveness",
+      "pixel_ping_liveness",
+      "pixel_snapshot_liveness"
+    ]
+  },
+  "h5": 5,
+  "pixel": 10,
+  "seconds": 180.000996373,
+  "fatalError": null,
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-load-severity-2026-11-28T22-03-55-919Z.report.json"
+}
+COMMON measurement: H5=5, Pixel=10, 180s, 2 CPU/1536 MiB total

@@ -1,0 +1,56 @@
+{
+  "startedAt": "2026-11-28T21:21:22.784Z",
+  "finishedAt": "2026-11-28T21:22:05.558Z",
+  "node": "v22.23.4",
+  "releaseFiles": {
+    "h5": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T21-05-58-086Z.result.json",
+    "pixel": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T21-16-59-580Z.result.json"
+  },
+  "experiments": [
+    {
+      "kind": "smoke",
+      "h5": 1,
+      "pixel": 1,
+      "duration": 30,
+      "warmup": 10,
+      "pass": false,
+      "reportPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.report.json"
+    }
+  ],
+  "steps": [
+    {
+      "label": "smoke-provenance-before",
+      "exitCode": 0,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.provenance-before.log"
+    },
+    {
+      "label": "smoke-start",
+      "exitCode": 0,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.startup.log"
+    },
+    {
+      "label": "smoke-probe",
+      "exitCode": 2,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.driver.log"
+    },
+    {
+      "label": "smoke-provenance-after",
+      "exitCode": 0,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.provenance-after.log"
+    },
+    {
+      "label": "smoke-status",
+      "exitCode": 0,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.status.log"
+    },
+    {
+      "label": "smoke-stop",
+      "exitCode": 0,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-21-22-784Z.smoke.disposal.log"
+    }
+  ],
+  "pass": false,
+  "failure": {
+    "message": "Measured workload failed; retain failed report.\n\n2 !== 0\n"
+  }
+}

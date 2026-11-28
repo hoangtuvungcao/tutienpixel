@@ -8,7 +8,8 @@
 **/*.log
 **/*.tmp
 dist
-data
+data/*
+!data/vetnut_public.json
 migrations
 frontend
 mobile

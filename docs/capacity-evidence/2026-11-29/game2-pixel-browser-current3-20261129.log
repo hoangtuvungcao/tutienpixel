@@ -1,0 +1,11 @@
+tutienpixel:
+  PASS production HTML + 31 local resources
+  PASS live NPC sale: 2 × 4 = 8 stones, client price ignored, zero-price item rejected
+  PASS live market post + same-request replay: one escrow, one inventory debit
+  PASS registration, login, token rotation, admin isolation, character creation and live WebSocket
+  PASS graceful shutdown + account/character restored after restart
+  PASS market escrow + receipt restored after restart; withdrawal replay returns one item once
+  PASS Chrome item details visibly show the original NPC resale price
+  PASS Chrome finished loading the game frontend (Tu Tiên Pixel Online | Game Tu Tiên Pixel Việt (Rust + React))
+  PASS SQL-only runtime: no JSON persistence files created
+All selected integration checks passed. Existing game accounts were not used.

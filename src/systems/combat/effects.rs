@@ -73,6 +73,9 @@ pub fn allied(a: &OnlinePlayer, b: &OnlinePlayer) -> bool {
     if a.id == b.id {
         return true;
     }
+    if let Some(allowed) = crate::systems::social_activities::activity_allied(a, b) {
+        return allowed;
+    }
     if crate::systems::tournament::active(a) || crate::systems::tournament::active(b) {
         return crate::systems::tournament::active(a)
             && crate::systems::tournament::active(b)
@@ -106,6 +109,9 @@ pub(crate) fn allied_in_room(
     b: &OnlinePlayer,
     now: i64,
 ) -> bool {
+    if let Some(allowed) = crate::systems::social_activities::activity_allied(a, b) {
+        return allowed;
+    }
     if crate::systems::tournament::active(a)
         || crate::systems::tournament::active(b)
         || crate::systems::social_competitions::ladder_active(a)
@@ -122,6 +128,11 @@ pub fn can_pvp(state: &AppState, room: &MapRoom, attacker: &str, target: &str, n
     // and carried PvP flags must not bypass that encounter's voting rules.
     if room.map_id == "tam_ma" {
         return false;
+    }
+    if let Some(allowed) =
+        crate::systems::social_activities::activity_pvp(room, attacker, target, now)
+    {
+        return allowed;
     }
     if let Some(allowed) =
         crate::systems::social_competitions::territory_pvp(state, room, attacker, target, now)
@@ -1005,6 +1016,24 @@ fn damage_player_inner(
     send_to_player(p, &status_packet(p, now));
     if p.hp <= 0.0 {
         knock_down_player(p, now);
+    }
+    let killed = p.downed;
+    if state.is_some() && killed {
+        // Keep the score in the same CombatDraft as the fatal HP debit. A
+        // rejected save rolls back both, and a repeated hit on a downed actor
+        // exits before it can award another kill.
+        if let Some(victim) = room.players.get(target).cloned() {
+            if let Some(killer) = room.players.get_mut(attacker) {
+                crate::systems::social_activities::record_ranking_activity_kill(
+                    killer, &victim, now,
+                );
+            }
+        }
+    }
+    if state.is_some() {
+        crate::systems::social_activities::record_activity_damage(
+            room, attacker, target, dealt, killed, now,
+        );
     }
     passives::fanout(room, observer_fx);
     crate::systems::tournament::record_damage(room, attacker, target, dealt, now);

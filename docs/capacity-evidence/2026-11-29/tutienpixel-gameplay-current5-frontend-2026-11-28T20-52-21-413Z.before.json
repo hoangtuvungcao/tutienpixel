@@ -1,0 +1,277 @@
+{
+  "sha256": "0f9d37b6146a7b073a33d1e4c373a659b1844a5b80dc9b479b1c086a4d27780c",
+  "entries": [
+    {
+      "path": "build/backendTarget.mjs",
+      "sha256": "67bd65c86ec0bc6ceb00bd3c6691a40e18e4ad72cb35414eba0a5066a99dae8f"
+    },
+    {
+      "path": "index.html",
+      "sha256": "367363515922f578c64e73f6bf36dff175997cd0ad604a0a0edb9fe665528a80"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "c6559f86243e2c4d9ab1d1dbcd5df34eb531da04d6f17622239f13c9486a8f46"
+    },
+    {
+      "path": "package.json",
+      "sha256": "237e47655978735217e7b6cbec36a6b78ecce71a9b16f974f5ffd749f7f47459"
+    },
+    {
+      "path": "src/App.tsx",
+      "sha256": "e6735a62a6cd66c89c2b4d0648fb2b6b978663a3dab333f81e85ab5f59e13c15"
+    },
+    {
+      "path": "src/admin/AdminApp.tsx",
+      "sha256": "4ab032d34ec7729a26db0cb3f2e50a17d217f50ab49f2e2fd6d36bb36acf178a"
+    },
+    {
+      "path": "src/admin/ReportsPanel.tsx",
+      "sha256": "f6f38a5f51f50123531254dfa66b1b9ede0103a7585d15177cbbfff02877d83b"
+    },
+    {
+      "path": "src/admin/StarterItemsEditor.tsx",
+      "sha256": "31b50f540aff35d3d77c8027fe4709fbdace4e2a66dfcb34e05f5ed142bda770"
+    },
+    {
+      "path": "src/admin/admin.css",
+      "sha256": "dfb0e46907adb839c7f3fc3bfb9e29778bdfc7928a22cb9e4216a0f4bf009743"
+    },
+    {
+      "path": "src/admin/adminApi.ts",
+      "sha256": "04377a8d8ff62d8325abe7ad604b700a5748ade0630d6b21fe76f661926f6e0d"
+    },
+    {
+      "path": "src/admin/gameTheme.css",
+      "sha256": "d64825db2fd826cb3731600071912a99cf92d0dd0fe4139d21f78fef8c259aa4"
+    },
+    {
+      "path": "src/admin/main.tsx",
+      "sha256": "72066e1bf4a7fa1ae7547073b6a0dab2256c4b433a6637fef7c535b43c11c4a0"
+    },
+    {
+      "path": "src/components/AuthGateOverlay.tsx",
+      "sha256": "aa55c2449b4f9b284d1f9627bd16b780b601da0b3de19a9b2d1dff1c4cf8848e"
+    },
+    {
+      "path": "src/components/BagAndCharacterModal.tsx",
+      "sha256": "a60f7d6d25db06c0c5985cfb71a327abcce6f8bc2624eb4a476c8ca67f814889"
+    },
+    {
+      "path": "src/components/CharacterCreatorOverlay.tsx",
+      "sha256": "b493f1ed5b536d3c229c6d7868d1ddf57f77875b4dace97a3d6c650184ec7c5d"
+    },
+    {
+      "path": "src/components/HudOverlay.tsx",
+      "sha256": "d0fe71163262f3feb7c13ccae9f05dc1ced58d0aca7a5488587988d81dc21ea8"
+    },
+    {
+      "path": "src/components/LoadingOverlay.tsx",
+      "sha256": "29a100be55bd4323e2c47c68396d43b173e875cd60b4d1a0ef455c6a07b395b2"
+    },
+    {
+      "path": "src/components/TouchControlsOverlay.tsx",
+      "sha256": "c3fb0e4119d6606a42a8bf19747111460fe34f54b67394cf829b3172f034aeb1"
+    },
+    {
+      "path": "src/components/WorldAndArenaOverlays.tsx",
+      "sha256": "b57588cf8d9e9ef318527bfa368484572b815e42b01a235212407f54485f3a46"
+    },
+    {
+      "path": "src/config/runtimeConfig.ts",
+      "sha256": "2ae4d9f4ce7cb23ba65df25d4422d9189a20310c5c80ce5a3553a8b15a4934cc"
+    },
+    {
+      "path": "src/engine/01_core_config_and_realms.js",
+      "sha256": "de36465d149a81a6f02248d07448d56185621e7d5a9d169cdb255bb4059a09df"
+    },
+    {
+      "path": "src/engine/02_items_skills_and_quests.js",
+      "sha256": "a2b23ed44e0b741e6e542838b614f8d0845c79d3f57f973c7fd99dd37efd2f9b"
+    },
+    {
+      "path": "src/engine/03_cultivation_and_game_systems.js",
+      "sha256": "fda5b0f3cc5f5063905f977a36ac0033471d0503089843d96ee21840eb050021"
+    },
+    {
+      "path": "src/engine/04_character_and_weapon_sprites.js",
+      "sha256": "bf156db73000760eba7d0b2d5fb4cfd50662c8767f2157aa21cf90dac03b6b29"
+    },
+    {
+      "path": "src/engine/05_world_maps_and_environment_art.js",
+      "sha256": "3962401f20fa004fe495987702246219ad3504994ff65345db43de4974bc7148"
+    },
+    {
+      "path": "src/engine/06_tilemap_audio_and_combat_vfx.js",
+      "sha256": "8c51f2790d8884d9a693b99e456ff73c76e3e2496ebff9049df4f42b7426b873"
+    },
+    {
+      "path": "src/engine/07_cutscenes_and_dao_animations.js",
+      "sha256": "d5f0668760584b0de9ac1fb0cfa3e28929edcc97a251abf5d0266147e8a83af1"
+    },
+    {
+      "path": "src/engine/08_entities_network_and_gateway.js",
+      "sha256": "cd4c2438d958c8fa0a55e6cebe125ff6d6aff0b26c511e504403d778942f9c76"
+    },
+    {
+      "path": "src/engine/09_hud_and_modal_controllers.js",
+      "sha256": "3b8492a96c414040c66c27f280422876c1763cb9b8fb630f529086abe1397521"
+    },
+    {
+      "path": "src/engine/10_scenes_and_game_bootstrap.js",
+      "sha256": "b2f9a88ce4d44ffce6c2632551b761ae5674603f809ef126cf492c1c4ffb78d9"
+    },
+    {
+      "path": "src/engine/11_local_activities.js",
+      "sha256": "f32f281b28b7483acad91635089ea7fce4251f05c211538cc6a81dd703e13f8f"
+    },
+    {
+      "path": "src/engine/bootGameEngine.ts",
+      "sha256": "8ee7c5d09f946128af79206816184361661f86ae06f03fceffd4dd149513ce03"
+    },
+    {
+      "path": "src/engine/engineModules.ts",
+      "sha256": "f6441362f1d6be7e423f079d0105f694bae83d84aebf99c0a4c3cb9ee61f0fdb"
+    },
+    {
+      "path": "src/main.tsx",
+      "sha256": "c135d2faa3424a4df443e79ad8655929ea6e64127aa2a7f845eb8faf9d99a3b5"
+    },
+    {
+      "path": "src/services/supabaseAuthClient.ts",
+      "sha256": "2307cee752a3607eaa1432f0e7a4ad14cbc77111b779f5b03ef200c94224eccb"
+    },
+    {
+      "path": "src/types/gameTypes.ts",
+      "sha256": "3691e2590c3bc891c93948f048aaacb7eef2ddc1fd07be87f7678dfbc9705b9d"
+    },
+    {
+      "path": "tests/account-deletion.test.cjs",
+      "sha256": "489f305a64cdd7f4eff2778c58e81ffd850f4ca89205af945555dfbc9650600b"
+    },
+    {
+      "path": "tests/admin.test.cjs",
+      "sha256": "40e76efc60eb00ce0dd73321e302162dd635aa8f2238d6ab8c6c8f22cffbae0c"
+    },
+    {
+      "path": "tests/asset-loading.test.cjs",
+      "sha256": "c66999ddcbc53ff0844f8cd064f191adc6c50ecd1c4eb5f806f22fdd2ef1a239"
+    },
+    {
+      "path": "tests/asset-transitions.test.cjs",
+      "sha256": "dbbf5fee71a2eb20e0e49b91822622fa74eceb0bf7894ece551558096797132e"
+    },
+    {
+      "path": "tests/auction-protocol.test.cjs",
+      "sha256": "6a58cd5aa57d7127712728cbb83688a6bbdbf7742281debcce42f392179076f0"
+    },
+    {
+      "path": "tests/backend-target.test.mjs",
+      "sha256": "d31f4cf49c782c646f884665e8e61dad5ba30e84f89da85d9c4efb6a5e519d4c"
+    },
+    {
+      "path": "tests/bootstrap.test.cjs",
+      "sha256": "1fa1c66081d23ee49c82ee33c9aa796be9e39715368fd91113d4e634c93f9ec3"
+    },
+    {
+      "path": "tests/dao-gia-exchange.test.cjs",
+      "sha256": "65265e70b55966682bdf6bb2a6bf76a3c1646c9ae207120090fcbdd982c802df"
+    },
+    {
+      "path": "tests/equipment-tutorial.test.cjs",
+      "sha256": "24c8df6302a9ab3ee37178ac92a1ce241ec0b7729f75714ada43cc1483d4bd23"
+    },
+    {
+      "path": "tests/formation-retry.test.cjs",
+      "sha256": "8a8d5d0dde833af81ceadb9bddf43e419ab8f1a53b2a4c33ad4072731d87dcd7"
+    },
+    {
+      "path": "tests/guest-entry.test.cjs",
+      "sha256": "3071308d5403c564d7b914cd8e5458f50bb59b45217f5a893a51a38702565de4"
+    },
+    {
+      "path": "tests/hu-thien-status.test.cjs",
+      "sha256": "4272b3871465a9517d68697a1212caa29f75c0494015ade0cb991fae2bcfe1d9"
+    },
+    {
+      "path": "tests/inventory-retry.test.cjs",
+      "sha256": "80f4b0443bc55b583f3fbd7fb0f1ee448886293e9643954f87c9ec6af9df687e"
+    },
+    {
+      "path": "tests/item-pricing.test.cjs",
+      "sha256": "2dd8990fd379164a57d9ec9849f4332a532d62ddd006fc4b1fb009cf9f30e933"
+    },
+    {
+      "path": "tests/lamlang-retry.test.cjs",
+      "sha256": "32e7505e9af069a1ecc7d8f21517891dd4055dff9a5f912859abadcf3111d10f"
+    },
+    {
+      "path": "tests/late-progression.test.cjs",
+      "sha256": "39a0dcc72268bfd353f768073382df98badd0af3776dac9b4176a48f54c28b5a"
+    },
+    {
+      "path": "tests/local-event-boards.test.cjs",
+      "sha256": "79f22a4eb2c035c74d37b2344105d0ced30b15108e81a2ebb6c683415e5725f8"
+    },
+    {
+      "path": "tests/local-human-activities.test.cjs",
+      "sha256": "c2a961c00c51560e2bf9ee15b93e695d4d662854f9eeaf1eebaec9136806dc3b"
+    },
+    {
+      "path": "tests/loot-updates.test.cjs",
+      "sha256": "f9b8b303c77ee9f7b41d68f96b75dbdeef39121028dce4c11821dde1916f1245"
+    },
+    {
+      "path": "tests/market-retry.test.cjs",
+      "sha256": "df5015a21bc9213d23f417837d14ef72e27e0855ad1d38721f7672d887654773"
+    },
+    {
+      "path": "tests/packaging.test.mjs",
+      "sha256": "793cb03a61ee8c03898104e9d39612b60d4c8e69dba110df342586a4d88c748f"
+    },
+    {
+      "path": "tests/png-crc-repair.test.mjs",
+      "sha256": "94176a119929b6865f30b4d95c3ec3fb0fa69005ac84aead4300a1140b35f68d"
+    },
+    {
+      "path": "tests/public-events.test.cjs",
+      "sha256": "a22b3fcfb547e37552bbcff5b994c16b1db821a7422bf1f3d2b0635f3f9bfff0"
+    },
+    {
+      "path": "tests/remote-crowd-performance.test.cjs",
+      "sha256": "0591cd8105ed57e6c7c7724aed87c9ebeb76115928d3099c91a236a2d956ea31"
+    },
+    {
+      "path": "tests/render-overlay.test.cjs",
+      "sha256": "ecbf7ae1677ba4a6d1a2e7e7276a83c8c3c62072461f19c15a0ba3d14bea3384"
+    },
+    {
+      "path": "tests/security.test.cjs",
+      "sha256": "8290ef2366d7e3eac9eedc7e6a31870da4a98216b0fbbf91cc45fe56dcfe0ea2"
+    },
+    {
+      "path": "tests/snapshot-remotes.test.cjs",
+      "sha256": "30d874e434ac849b60c5f17df9c3a4b1f80d647c92ec483c60b41a51c09e74f8"
+    },
+    {
+      "path": "tests/sql-seed.cjs",
+      "sha256": "821f6017d97ebc3b5a8a2f7eb36fc4508fc50094485ee5fb0e38061aa396a242"
+    },
+    {
+      "path": "tests/survey-contract.test.cjs",
+      "sha256": "eddb0b6422089e30abdcf6a30fab6068078d53fab7fc1ecf0a501c1124f40c4a"
+    },
+    {
+      "path": "tests/tam-ma-play.test.cjs",
+      "sha256": "4e874e723da691fda99e83e5305572706f4cd8dbdb27eed06e1c2258b156f205"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "0cadba63eb86822f27c9078a969f35617f28e8e3a1b712b9399cea574fd01556"
+    },
+    {
+      "path": "vite.config.ts",
+      "sha256": "5fb6408678a2c1f6468f968d0012404b1daa35c8ecc3415dcea90a8b7a03c399"
+    }
+  ]
+}

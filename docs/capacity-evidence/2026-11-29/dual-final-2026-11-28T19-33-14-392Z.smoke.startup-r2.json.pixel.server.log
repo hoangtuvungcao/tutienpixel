@@ -1,0 +1,1 @@
+Error: APP_ENV=production requires an explicit WS_MAX_CONNECTIONS admission ceiling measured for this deployment

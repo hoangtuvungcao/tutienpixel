@@ -7,6 +7,150 @@ use crate::systems::combat::{
 use serde_json::{json, Value};
 
 const SAVE: &str = "svActivity";
+#[path = "social_hu_thien_raid.rs"]
+mod hu_thien;
+#[path = "social_activity_pvp.rs"]
+mod pvp;
+#[path = "social_vet_nut_native.rs"]
+mod rift;
+#[path = "social_activity_tmc.rs"]
+mod tmc;
+
+fn human_managed(p: &OnlinePlayer) -> bool {
+    rift::managed(p) || pvp::managed(p) || tmc::managed(p) || hu_thien::managed(p)
+}
+
+fn project_human_save(save: &mut Value, id: &str, session: &Value) {
+    if session["nativeRift"] == true {
+        rift::project_save(save, id, session);
+        return;
+    }
+    match session["kind"].as_str() {
+        Some("tmc") => tmc::project_save(save, id, session),
+        Some("huthien") => hu_thien::project_save(save, id, session),
+        _ => pvp::project_save(save, id, session),
+    }
+}
+
+fn project_human(p: &mut OnlinePlayer, session: &Value) {
+    project_human_save(&mut p.save, &p.id, session);
+}
+
+pub(super) fn activity_allied(a: &OnlinePlayer, b: &OnlinePlayer) -> Option<bool> {
+    tmc::activity_allied(a, b)
+        .or_else(|| hu_thien::activity_allied(a, b))
+        .or_else(|| rift::activity_allied(a, b))
+        .or_else(|| pvp::activity_allied(a, b))
+}
+
+pub(super) fn activity_pvp(room: &MapRoom, attacker: &str, target: &str, now: i64) -> Option<bool> {
+    tmc::activity_pvp(room, attacker, target, now)
+        .or_else(|| hu_thien::activity_pvp(room, attacker, target, now))
+        .or_else(|| rift::activity_pvp(room, attacker, target, now))
+        .or_else(|| pvp::activity_pvp(room, attacker, target, now))
+}
+
+pub(super) fn record_activity_damage(
+    room: &mut MapRoom,
+    attacker: &str,
+    target: &str,
+    dealt: f64,
+    killed: bool,
+    now: i64,
+) {
+    if room.players.get(attacker).is_some_and(tmc::managed) {
+        tmc::record_activity_damage(room, attacker, target, dealt, killed, now);
+    } else if room.players.get(attacker).is_some_and(hu_thien::managed) {
+        hu_thien::record_activity_damage(room, attacker, target, dealt, killed, now);
+    } else if room.players.get(attacker).is_some_and(rift::managed) {
+        rift::record_activity_damage(room, attacker, target, dealt, killed, now);
+    } else {
+        pvp::record_activity_damage(room, attacker, target, dealt, killed, now);
+    }
+}
+
+pub(super) fn map_definition(map: &str) -> Option<Value> {
+    rift::map_definition(map)
+}
+
+pub(super) fn recover_save(state: &AppState, save: &mut Value, id: &str, now: i64) {
+    rift::recover_save(state, save, id, now);
+    hu_thien::recover_save(state, save, id, now);
+}
+
+pub(super) fn visible(
+    state: &AppState,
+    room: &MapRoom,
+    observer: &str,
+    target: &OnlinePlayer,
+    now: i64,
+) -> Option<bool> {
+    hu_thien::visible(state, room, observer, target, now)
+        .or_else(|| rift::visible(state, room, observer, target, now))
+}
+
+pub(super) fn enemy_visible(
+    state: &AppState,
+    room: &MapRoom,
+    observer: &str,
+    target: &EnemyInstance,
+    now: i64,
+) -> Option<bool> {
+    hu_thien::enemy_visible(state, room, observer, target, now)
+        .or_else(|| rift::enemy_visible(state, room, observer, target, now))
+}
+
+pub(super) fn terrain_overrides(
+    save: &Value,
+    map: &str,
+    now: i64,
+) -> Option<Vec<(usize, usize, bool)>> {
+    rift::terrain_overrides(save, map, now)
+}
+
+pub(super) fn movement_allowed(save: &Value, map: &str, x: f64, y: f64, now: i64) -> Option<bool> {
+    rift::movement_allowed(save, map, x, y, now)
+        .or_else(|| hu_thien::movement_allowed(save, map, x, y, now))
+}
+
+fn retain_before_replace(state: &AppState, room: &mut MapRoom, player: &str) -> Value {
+    if room.players.get(player).is_some_and(rift::managed) {
+        if room
+            .social_runtime
+            .contains_key(crate::systems::combat::COMBAT_STAGED)
+            || !crate::systems::combat::flush_pending_combat(state, room)
+        {
+            return fail("Đang đồng bộ phần thưởng Vết Nứt của trận trước.");
+        }
+        // The owner may be online in another map when the boss dies. Preserve
+        // its canonical inbox before a new activity replaces the event pointer.
+        let mut draft = crate::systems::combat::CombatDraft::new(room);
+        let p = draft.room.players.get_mut(player).unwrap();
+        rift::recover_save(state, &mut p.save, player, 0);
+        if p.save != room.players[player].save {
+            let session = &p.save[SAVE];
+            draft.room.social_runtime.insert(
+                "__combat_activity_revision_guard".into(),
+                json!({"id":session["id"],"revision":session["revision"]}),
+            );
+            if !draft.publish(state, room, "vetnut.retain_rewards") {
+                return fail("Chưa lưu được phần thưởng Vết Nứt của trận trước.");
+            }
+        }
+    }
+    let session = shared_from(state, &room.players[player]);
+    if !tmc::guild_credits_paid(state, &session) {
+        if !crate::systems::combat::flush_pending_combat(state, room) {
+            return fail("Đang đồng bộ phần thưởng tông môn của trận trước.");
+        }
+        let mut draft = crate::systems::combat::CombatDraft::new(room);
+        tmc::stage_guild_credits(&mut draft.room, &session);
+        if !draft.publish(state, room, "tmc.retain_rewards") {
+            return fail("Chưa lưu được phần thưởng tông môn của trận trước.");
+        }
+    }
+    pvp::retain_final_roster(state, room, player)
+}
 const SHARED: &[&str] = &[
     "id",
     "kind",
@@ -31,6 +175,7 @@ const SHARED: &[&str] = &[
     "defeated",
     "questBossKilled",
     "readyAt",
+    "rankingDamage",
 ];
 
 #[derive(Clone, Copy)]
@@ -387,12 +532,19 @@ fn create_stage(state: &AppState, session: &mut Value, stage: u64) {
 
 /// Players are clones from a locked source room. No packet or world object is
 /// published until the complete roster's admission has been committed.
-pub(super) fn start(state: &AppState, players: &mut [OnlinePlayer], kind: &str, now: i64) -> Value {
-    start_with_phu(state, players, kind, now, false)
+pub(super) fn start(
+    state: &AppState,
+    room: &mut MapRoom,
+    players: &mut [OnlinePlayer],
+    kind: &str,
+    now: i64,
+) -> Value {
+    start_with_phu(state, room, players, kind, now, false)
 }
 
 fn start_with_phu(
     state: &AppState,
+    room: &mut MapRoom,
     players: &mut [OnlinePlayer],
     kind: &str,
     now: i64,
@@ -424,6 +576,28 @@ fn start_with_phu(
                 .any(|p| sect_id(state, p).as_ref() != Some(&guild))
         {
             return fail("Cần ít nhất ba đồng môn đủ điều kiện trong cùng khu.");
+        }
+    }
+    // Preserve human-activity receipts before replacing their last pointer,
+    // including native phases such as KET and an expired stale projection.
+    // Refresh admission clones after the retention commit.
+    let completed: Vec<_> = players
+        .iter()
+        .filter(|p| human_managed(p))
+        .map(|p| p.id.clone())
+        .collect();
+    for id in completed {
+        if !room.players.contains_key(&id) {
+            return fail("Chưa xác nhận được phòng của người tham dự.");
+        }
+        let retained = retain_before_replace(state, room, &id);
+        for p in players.iter_mut() {
+            if let Some(current) = room.players.get(&p.id) {
+                *p = current.clone();
+            }
+        }
+        if retained["ok"] != true {
+            return retained;
         }
     }
     let id = uuid::Uuid::new_v4();
@@ -506,7 +680,9 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
             for key in SHARED {
                 p.save[SAVE][*key] = session[*key].clone();
             }
+            project_human(p, session);
             crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
+            super::rank::record_encounter_damage(&mut p.save, &p.id, session);
             if changed_map {
                 p.save[SAVE]["pendingWarp"] = warp(
                     state,
@@ -524,7 +700,9 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
             for key in SHARED {
                 p.save[SAVE][*key] = session[*key].clone();
             }
+            project_human(p, session);
             crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
+            super::rank::record_encounter_damage(&mut p.save, &p.id, session);
             if changed_map {
                 p.save[SAVE]["pendingWarp"] = warp(
                     state,
@@ -550,6 +728,15 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
     committed
 }
 fn complete_stage(state: &AppState, session: &mut Value, now: i64) {
+    if hu_thien::complete_stage(state, session, now) {
+        return;
+    }
+    if rift::complete_stage(state, session, now) {
+        return;
+    }
+    if pvp::complete_stage(state, session, now) {
+        return;
+    }
     let kind = session["kind"].as_str().unwrap_or("");
     let s = spec(kind).unwrap();
     let stage = session["stage"].as_u64().unwrap_or(1);
@@ -585,6 +772,12 @@ pub(super) fn hit(
     damage: f64,
     now: i64,
 ) -> bool {
+    if let Some(result) = hu_thien::hit(state, room, attacker, enemy, damage, now) {
+        return result;
+    }
+    if let Some(result) = rift::hit(state, room, attacker, enemy, damage, now) {
+        return result;
+    }
     if !enemy.starts_with("act:") {
         return false;
     }
@@ -624,9 +817,16 @@ pub(super) fn hit(
         return true;
     }
     let old_stage = session["stage"].clone();
-    let hp = (session["mobs"][index]["hp"].as_f64().unwrap_or(1.0) - damage.max(0.0)).max(0.0);
+    let hp_before = session["mobs"][index]["hp"].as_f64().unwrap_or(1.0);
+    let target_kind = session["mobs"][index]["kind"]
+        .as_str()
+        .unwrap_or("")
+        .to_owned();
+    let hp = (hp_before - damage.max(0.0)).max(0.0);
     session["mobs"][index]["hp"] = json!(hp);
     session["mobs"][index]["dead"] = json!(hp <= 0.0);
+    super::rank::record_encounter_hit(&mut session, attacker, &target_kind, hp_before - hp, now);
+    pvp::record_enemy_damage(&mut session, attacker, hp_before - hp);
     if hp <= 0.0 {
         let kind = session["mobs"][index]["kind"]
             .as_str()
@@ -736,6 +936,15 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
 }
 
 fn reward_rows(state: &AppState, session: &Value) -> Vec<Value> {
+    if let Some(rows) = tmc::reward_rows(state, session)
+        .or_else(|| hu_thien::reward_rows(state, session))
+        .or_else(|| rift::reward_rows(state, session))
+    {
+        return rows;
+    }
+    if let Some(rows) = pvp::reward_rows(state, session) {
+        return rows;
+    }
     let won = session["won"] == true;
     let kind = session["kind"].as_str().unwrap_or("");
     let mut rows = Vec::new();
@@ -915,6 +1124,9 @@ fn notify_advance(p: &mut OnlinePlayer, result: &Value) {
 }
 
 pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
+    if let Some(activity) = rift::current(state, p, now) {
+        return activity;
+    }
     let session = &p.save[SAVE];
     let s = spec(session["kind"].as_str().unwrap_or(""));
     let mut enemies = Vec::new();
@@ -922,11 +1134,11 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|m| m["dead"] != true)
+        .filter(|m| m["dead"] != true && hu_thien::status_enemy_visible(state, p, m, now))
     {
         enemies.push(json!({"id":m["id"],"name":if session["kind"]=="tamkiep" {json!("Bóng Tâm Ma")}else{state.world_data["ENEMY_DEFS"][m["kind"].as_str().unwrap_or("")]["name"].clone()},"x":m["x"],"y":m["y"],"hp":m["hp"],"max":m["max"]}));
     }
-    json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"training":true,"rewards":session["rewards"]})
+    json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"human":session["human"]==true,"training":session["human"]!=true,"guildTeams":session["guildTeams"],"teams":session["teams"],"results":session["results"],"scores":session["scores"],"spectator":session["spectator"],"phase":session["phase"],"kills":session["kills"],"damage":session["damage"],"rewards":session["rewards"],"queue":if session["human"]==true&&session["phase"]=="queue"{if session["kind"]=="tmc"{json!({"guilds":2,"minimum":6,"maximum":20,"minimumGuild":3,"maximumGuild":10,"gatherMs":5000})}else{json!({"minimum":2,"maximum":16,"gatherMs":5000})}}else{Value::Null}})
 }
 
 /// Build the response shape consumed by the public Sỹ Sách Điện window.
@@ -937,6 +1149,9 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
 /// local encounter schedule and does not manufacture a server roster or loot
 /// ledger.
 pub(super) fn legacy_status(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
+    if let Some(result) = hu_thien::legacy_status(state, p, now) {
+        return result;
+    }
     let rules = &state.world_data["HuThien"];
     let session = &p.save[SAVE];
     let active = session["active"] == true && session["kind"] == "huthien";
@@ -1093,7 +1308,16 @@ fn legacy_packet(state: &AppState, p: &OnlinePlayer, now: i64, act: &str) -> Val
 }
 
 pub(super) fn catalog(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
-    json!({"ok":true,"serverNow":now,"rules":"local-2026-11-27","activities":SPECS.iter().filter(|s|s.kind!="tamkiep").map(|s|json!({"id":s.kind,"name":s.name,"realm":s.realm,"minutes":s.minutes,"used":usage(p,s.kind,now),"daily":s.daily,"fee":s.fee,"group":s.group,"minimum":if s.group{3}else{1},"training":true})).collect::<Vec<_>>(),"activity":current(state,p,now)})
+    json!({"ok":true,"serverNow":now,"rules":"local-2026-11-29","activities":SPECS.iter().filter(|s|s.kind!="tamkiep").map(|s| {
+        if s.kind == "vetnut" {
+            if let Some(row) = rift::catalog(state,p,now) { return row; }
+        }
+        let solo_queue = matches!(s.kind, "chientruong" | "vetnut");
+        let guild_war = s.kind == "tmc";
+        let raid = s.kind == "huthien";
+        let human = solo_queue || guild_war || raid;
+        json!({"id":s.kind,"name":s.name,"realm":s.realm,"minutes":s.minutes,"used":usage(p,s.kind,now),"daily":s.daily,"fee":s.fee,"group":s.group || human,"minimum":if guild_war||raid{6}else if human{2}else if s.group{3}else{1},"maximum":if guild_war{json!(20)}else if solo_queue{json!(16)}else{Value::Null},"guildTeams":guild_war,"raid":raid,"minimumGuild":if guild_war||raid{json!(3)}else{Value::Null},"maximumGuild":if guild_war{json!(10)}else if raid{json!(20)}else{Value::Null},"training":!human,"human":human,"queue":if guild_war{json!({"guilds":2,"gatherMs":5000,"expiresMs":120000})}else if solo_queue{json!({"gatherMs":5000,"expiresMs":120000,"realmBrackets":["luyen_khi","truc_co"]})}else{Value::Null}})
+    }).collect::<Vec<_>>(),"activity":current(state,p,now)})
 }
 
 fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -> Value {
@@ -1185,11 +1409,19 @@ fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -
     json!({"ok":true,"activity":current(state,p,now)})
 }
 
+pub(super) fn tick_world_status(state: &AppState, room: &mut MapRoom, now: i64) {
+    rift::tick_status(state, room, now);
+}
+
 pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
+    tmc::tick(state, room, now);
+    hu_thien::tick(state, room, now);
+    rift::tick(state, room, now);
+    pvp::tick(state, room, now);
     let Some(id) = room
         .players
         .iter()
-        .find(|(_, p)| p.save[SAVE]["active"] == true)
+        .find(|(_, p)| p.save[SAVE]["active"] == true && !human_managed(p))
         .map(|(id, _)| id.clone())
     else {
         return;
@@ -1351,7 +1583,14 @@ pub(super) fn handle(
     let p = room.players.get(player)?;
     if cmd == "hacthi.tamKiep" {
         let mut roster = vec![p.clone()];
-        let result = start_with_phu(state, &mut roster, "tamkiep", now, payload["phu"] == true);
+        let result = start_with_phu(
+            state,
+            room,
+            &mut roster,
+            "tamkiep",
+            now,
+            payload["phu"] == true,
+        );
         if result["ok"] == true || result["applied"] == true {
             let mut p = roster.remove(0);
             push_player_state(&mut p, cmd, None);
@@ -1380,6 +1619,19 @@ pub(super) fn handle(
     let kind_owned = kind.to_owned();
     let kind = kind_owned.as_str();
     let s = spec(kind)?;
+    if let Some(result) = tmc::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = hu_thien::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = rift::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = pvp::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
+    let p = room.players.get(player)?;
     if matches!(
         action,
         "xem" | "bang" | "bxh" | "quay" | "xemDau" | "dsTran"
@@ -1424,7 +1676,7 @@ pub(super) fn handle(
             vec![player.to_string()]
         };
         let mut roster: Vec<_> = members.iter().map(|id| room.players[id].clone()).collect();
-        let result = start(state, &mut roster, kind, now);
+        let result = start(state, room, &mut roster, kind, now);
         if result["ok"] == true || result["applied"] == true {
             for mut p in roster {
                 push_player_state(&mut p, cmd, None);
@@ -1572,6 +1824,19 @@ mod tests {
         player
     }
 
+    async fn admission_room(state: &std::sync::Arc<AppState>, players: &[OnlinePlayer]) -> MapRoom {
+        let p = &players[0];
+        let mut room = state
+            .get_or_create_room(&p.map_id, p.khu)
+            .read()
+            .await
+            .clone();
+        for p in players {
+            room.players.insert(p.id.clone(), p.clone());
+        }
+        room
+    }
+
     #[tokio::test]
     async fn admission_commits_before_private_map_warp_is_allowed() {
         let state = test_support::state();
@@ -1583,7 +1848,8 @@ mod tests {
         );
 
         super::super::transactions::enroll(&state, player);
-        let result = start(&state, &mut roster, "huyetsac", now());
+        let mut source = admission_room(&state, &roster).await;
+        let result = start(&state, &mut source, &mut roster, "huyetsac", now());
         assert_eq!(result["ok"], true, "{result}");
         let player = &roster[0];
         let session = &player.save[SAVE];
@@ -1658,11 +1924,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn actual_apex_hp_loss_and_ranking_checkpoint_rollback_retry_and_restart_together() {
+        let state = test_support::state();
+        let mut p = eligible_player(&state);
+        let mut session = json!({"active":true,"id":"ranking-apex-transaction","kind":"huthien",
+            "khu":1000998,"start":now(),"end":now()+60000,"power":40,"vitality":200,
+            "members":[{"id":p.id}],"done":false,"won":false,"revision":1,"clock":now()});
+        create_stage(&state, &mut session, 3);
+        p.map_id = session["map"].as_str().unwrap().into();
+        p.khu = 1000998;
+        p.save[SAVE] = session.clone();
+        super::super::transactions::enroll(&state, &p);
+        let enemy = session["mobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["kind"] == "htd_hu_anh")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let arc = state.get_or_create_room(&p.map_id, p.khu);
+        let mut room = arc.write().await;
+        room.players.insert(p.id.clone(), p.clone());
+        load_stage(&state, &mut room, &session);
+        let hp = room.enemies[&enemy].hp;
+        let before = room.players[&p.id].save.clone();
+        test_support::fail_writes(&state, true);
+        assert!(hit(&state, &mut room, &p.id, &enemy, 1e9, now()));
+        assert_eq!(room.players[&p.id].save, before);
+        assert_eq!(room.enemies[&enemy].hp, hp);
+        test_support::fail_writes(&state, false);
+        assert!(hit(&state, &mut room, &p.id, &enemy, 1e9, now()));
+        let after = room.players[&p.id].save.clone();
+        assert_eq!(after["flags"]["svRankings"]["dinh"]["current"]["score"], hp);
+        assert!(hit(&state, &mut room, &p.id, &enemy, 1e9, now()));
+        assert_eq!(room.players[&p.id].save, after);
+        let restarted = test_support::restart(&state);
+        assert_eq!(
+            restarted.accounts.get(&p.user_id).unwrap().save["flags"]["svRankings"],
+            after["flags"]["svRankings"]
+        );
+    }
+
+    #[tokio::test]
     async fn encounter_kills_checkpoint_stage_transition_and_destination() {
         let state = test_support::state();
         let mut roster = vec![eligible_player(&state)];
         super::super::transactions::enroll(&state, &roster[0]);
-        let result = start(&state, &mut roster, "huyetsac", now());
+        let mut source = admission_room(&state, &roster).await;
+        let result = start(&state, &mut source, &mut roster, "huyetsac", now());
         assert_eq!(result["ok"], true, "{result}");
         let mut player = roster.remove(0);
         let warp = player.save[SAVE]["pendingWarp"].clone();
@@ -1705,7 +2016,8 @@ mod tests {
         let state = test_support::state();
         let mut roster = vec![eligible_player(&state)];
         super::super::transactions::enroll(&state, &roster[0]);
-        let result = start(&state, &mut roster, "huyetsac", now());
+        let mut source = admission_room(&state, &roster).await;
+        let result = start(&state, &mut source, &mut roster, "huyetsac", now());
         assert_eq!(result["ok"], true, "{result}");
         let mut player = roster.remove(0);
         player.save[SAVE]["done"] = json!(true);
@@ -1738,7 +2050,8 @@ mod tests {
         let state = test_support::state();
         let mut roster = vec![eligible_player(&state)];
         let before = roster[0].save.clone();
-        let result = start(&state, &mut roster, "huyetsac", now());
+        let mut source = admission_room(&state, &roster).await;
+        let result = start(&state, &mut source, &mut roster, "huyetsac", now());
         assert_eq!(result["ok"], false);
         assert_eq!(result["applied"], false);
         assert_eq!(roster[0].save, before);
@@ -1848,14 +2161,11 @@ mod tests {
     }
 
     #[test]
-    fn legacy_huthien_status_reports_actual_deaths_and_published_membership_age() {
+    fn legacy_huthien_status_does_not_invent_raid_deaths_and_reports_membership_age() {
         let state = test_support::state();
         let mut player = active_huthien_player(&state);
         player.save[SAVE]["lives"] = json!(1);
-        assert_eq!(
-            legacy_status(&state, &player, now())["st"]["toi"]["chet"],
-            2
-        );
+        assert_eq!(legacy_status(&state, &player, now())["toi"]["chet"], 0);
 
         player.save[SAVE]["active"] = json!(false);
         let old = now() - 10_800_000;
@@ -1976,7 +2286,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_huthien_commands_expose_status_and_share_local_engine() {
+    async fn legacy_huthien_commands_reject_training_loot_and_allow_safe_exit() {
         let state = test_support::state();
         let player = active_huthien_player(&state);
         let room = state.get_or_create_room("hu_thien_1", 1_000_001);
@@ -1993,8 +2303,8 @@ mod tests {
         .unwrap();
         assert_eq!(shown["ok"], true);
         assert_eq!(shown["ht"]["local"], true);
-        assert_eq!(shown["ht"]["daVao"], true);
-        assert_eq!(shown["ht"]["session"]["kind"], "huthien");
+        assert_eq!(shown["ht"]["daVao"], false);
+        assert!(shown["ht"]["session"].is_null());
 
         let pickup = crate::systems::social_activities::handle_social_cmd(
             &state,
@@ -2052,7 +2362,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_huthien_entry_admits_three_eligible_sect_members() {
+    async fn legacy_huthien_entry_does_not_create_a_private_same_sect_training_raid() {
         let state = test_support::state();
         let mut players = (0..3)
             .map(|_| eligible_player(&state))
@@ -2101,18 +2411,14 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(result["ok"], false, "{result}");
         assert_eq!(result["ht"]["local"], true);
-        assert_eq!(result["ht"]["daVao"], true);
-        assert_eq!(result["ht"]["doi"]["ten"], "Tông Kiểm Thử");
-        assert_eq!(result["ht"]["doi"]["soNguoi"], 3);
+        assert_eq!(result["ht"]["daVao"], false);
         let room = room.read().await;
         for id in ["sect-player-0", "sect-player-1", "sect-player-2"] {
             let player = &room.players[id];
-            assert_eq!(player.save[SAVE]["kind"], "huthien");
-            assert_eq!(player.save[SAVE]["active"], true);
-            assert_eq!(player.save[SAVE]["map"], "hu_thien_1");
-            assert_eq!(player.save[SAVE]["pendingWarp"]["mapId"], "hu_thien_1");
+            assert_ne!(player.save[SAVE]["active"], true);
+            assert!(player.save[SAVE]["pendingWarp"].is_null());
         }
     }
 }

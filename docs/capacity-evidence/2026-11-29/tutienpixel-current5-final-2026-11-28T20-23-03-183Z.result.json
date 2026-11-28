@@ -1,0 +1,22 @@
+{
+  "game": "tutienpixel",
+  "startedAt": "2026-11-28T20:23:03.183Z",
+  "finishedAt": "2026-11-28T20:23:06.155Z",
+  "exitCode": 101,
+  "signal": null,
+  "sourceStable": true,
+  "beforeSha256": "f93d69c7b79c765cca7b5bd89b25cf713cdf2ec12c577fd5951ec4defeed1592",
+  "afterSha256": "f93d69c7b79c765cca7b5bd89b25cf713cdf2ec12c577fd5951ec4defeed1592",
+  "inputFiles": 99,
+  "command": [
+    "cargo",
+    "test",
+    "--all-targets",
+    "--locked",
+    "--jobs",
+    "1",
+    "--",
+    "--test-threads=4"
+  ],
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-current5-final-2026-11-28T20-23-03-183Z.test.log"
+}

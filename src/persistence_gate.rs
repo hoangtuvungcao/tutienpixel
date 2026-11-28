@@ -66,8 +66,7 @@ impl PersistenceGate {
         let accounts = stripes
             .into_iter()
             .map(|index| {
-                blocking(|| self.accounts[index].lock())
-                    .unwrap_or_else(|error| error.into_inner())
+                blocking(|| self.accounts[index].lock()).unwrap_or_else(|error| error.into_inner())
             })
             .collect();
         AccountGuards {

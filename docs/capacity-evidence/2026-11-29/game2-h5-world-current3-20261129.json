@@ -1,0 +1,70 @@
+{
+  "game": "Thiên Kiếp Lục H5",
+  "scope": "Repository SQL defaults and shipped client; no database accessed or changed",
+  "maps": 69,
+  "publicMaps": 44,
+  "adventureMaps": 26,
+  "starterSectMaps": 16,
+  "enemyDefinitions": 1227,
+  "bossDefinitions": 59,
+  "staticSpawnGroups": 220,
+  "placedEnemiesPerOneRoomOfEachMap": 2556,
+  "staticBossGroups": 32,
+  "publicStaticBossGroups": 31,
+  "dungeons": 7,
+  "quests": 235,
+  "questObjectiveCounts": {
+    "talk": 38,
+    "kill": 118,
+    "equip": 1,
+    "skill": 1,
+    "tamPhap": 1,
+    "cast": 1,
+    "attr": 1,
+    "collect": 120,
+    "realm": 9,
+    "act": 11,
+    "reach": 18,
+    "killAny": 2,
+    "gv": 3,
+    "killBoss": 2,
+    "tower": 1,
+    "dv": 3,
+    "vault": 2,
+    "lk": 2,
+    "tt": 2,
+    "jadePlus": 10,
+    "killMap": 15,
+    "killElite": 1
+  },
+  "npcDefinitions": 119,
+  "placedNpcIds": 120,
+  "questPrerequisiteGraphAcyclic": true,
+  "questReferencesValid": true,
+  "clientMapParity": true,
+  "publicPortalConnectivity": true,
+  "hpPreviewDiscrepancies": 1162,
+  "hpPreviewExamples": [
+    {
+      "id": "cuuViHo",
+      "serverHp": 20317,
+      "clientHp": 20280
+    },
+    {
+      "id": "thachHau",
+      "serverHp": 8092,
+      "clientHp": 8063
+    },
+    {
+      "id": "nhamTinh",
+      "serverHp": 14840,
+      "clientHp": 14761
+    }
+  ],
+  "limitations": [
+    "Counts exclude dynamically spawned event/dungeon waves and do not represent simultaneously active rooms.",
+    "Portal connectivity permits eventual quest/level progression; it does not bypass gates or prove procedural tile walkability.",
+    "Server snapshot HP is authoritative; client-only HP previews differ for the reported definitions.",
+    "Quest/NPC reference validation does not prove gated progression, terrain walkability, reward rates or runtime transaction behavior."
+  ]
+}

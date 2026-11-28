@@ -1,0 +1,14 @@
+COMMON measurement: H5=1, Pixel=1, 30s, 2 CPU/1536 MiB total
+{
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "fatal_error"
+    ]
+  },
+  "h5": 1,
+  "pixel": 1,
+  "seconds": 30.000633351999998,
+  "fatalError": "Could not archive final server logs: stdout maxBuffer length exceeded",
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-23-43-227Z.smoke.report.json"
+}

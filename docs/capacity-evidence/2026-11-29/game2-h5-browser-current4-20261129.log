@@ -1,0 +1,8 @@
+thiendaoh5:
+  PASS production HTML + 42 local resources
+  PASS registration, login, token rotation, admin isolation, character creation and live WebSocket
+  PASS graceful shutdown + account/character restored after restart
+  PASS H5 React admin opens through F8 while native dialogs can hide its idle dock
+  PASS Chrome finished loading the game frontend (Thiên Kiếp Lục)
+  PASS SQL-only runtime: no JSON persistence files created
+All selected integration checks passed. Existing game accounts were not used.

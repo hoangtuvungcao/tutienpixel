@@ -62,6 +62,7 @@ pub(crate) mod test_support {
             rooms: DashMap::new(),
             online_users: DashMap::new(),
             active_sessions: DashMap::new(),
+            connection_metadata: DashMap::new(),
             admin: std::sync::Mutex::new(Default::default()),
             admin_warps: DashMap::new(),
             sects: DashMap::new(),
@@ -929,6 +930,13 @@ pub struct MarketListing {
     pub auction: Option<Value>,
 }
 
+#[derive(Clone)]
+pub(crate) struct ConnectionMetadata {
+    pub session_id: String,
+    pub peer_ip: std::net::IpAddr,
+    pub protocol: u32,
+}
+
 pub struct AppState {
     pub base_dir: PathBuf,
     pub web_dir: PathBuf,
@@ -943,6 +951,8 @@ pub struct AppState {
     pub online_users: DashMap<String, (String, u32)>, // player_id -> (map_id, khu)
     /// One authenticated socket may mutate an account at a time, including before character creation.
     pub active_sessions: DashMap<String, String>,
+    /// Transport metadata is never restored from character saves or client commands.
+    pub(crate) connection_metadata: DashMap<String, ConnectionMetadata>,
     pub admin: std::sync::Mutex<crate::admin::AdminStore>,
     /// Server-authored transfers consumed by the owning socket's transport tick.
     pub admin_warps: DashMap<String, Value>,
@@ -1085,6 +1095,7 @@ impl AppState {
             rooms: DashMap::new(),
             online_users: DashMap::new(),
             active_sessions: DashMap::new(),
+            connection_metadata: DashMap::new(),
             admin: std::sync::Mutex::new(admin),
             admin_warps: DashMap::new(),
             sects: DashMap::new(),
@@ -1493,6 +1504,13 @@ impl AppState {
         }
     }
 
+    pub fn vetnut_connection(&self, player_id: &str) -> Option<(String, u32)> {
+        let metadata = self.connection_metadata.get(player_id)?;
+        let session = self.active_sessions.get(player_id)?;
+        (session.value() == &metadata.session_id)
+            .then(|| (metadata.peer_ip.to_string(), metadata.protocol))
+    }
+
     fn base_map_def(&self, map_id: &str) -> Option<&Value> {
         let md = self.world_data.get("MapData")?.as_object()?;
         if let Some(v) = md.get(map_id) {
@@ -1509,7 +1527,14 @@ impl AppState {
     /// Movement only needs immutable geometry. Avoid cloning/materializing a
     /// complete daily map and spawn catalog for every movement intent.
     pub fn map_pixel_bounds(&self, map_id: &str) -> Option<(f64, f64)> {
-        self.base_map_def(map_id).map(|map| {
+        let dynamic_map;
+        let map = if let Some(map) = self.base_map_def(map_id) {
+            map
+        } else {
+            dynamic_map = crate::systems::social_activities::map_definition(map_id)?;
+            &dynamic_map
+        };
+        Some({
             (
                 map.get("width").and_then(Value::as_f64).unwrap_or(40.0) * 32.0,
                 map.get("height").and_then(Value::as_f64).unwrap_or(30.0) * 32.0,
@@ -1520,6 +1545,7 @@ impl AppState {
     pub fn find_map_def(&self, map_id: &str) -> Option<Value> {
         self.base_map_def(map_id)
             .map(|map| map_rules::daily_map(map.clone(), Self::now_ms()))
+            .or_else(|| crate::systems::social_activities::map_definition(map_id))
     }
 
     pub fn get_or_create_room(&self, map_id: &str, khu: u32) -> Arc<RwLock<MapRoom>> {
@@ -1723,6 +1749,44 @@ impl AppState {
 #[cfg(test)]
 mod persistence_tests {
     use super::*;
+
+    #[test]
+    fn rift_connection_metadata_requires_current_authenticated_socket() {
+        let state = test_support::state();
+        let id = "transport-identity";
+        assert_eq!(state.vetnut_connection(id), None);
+        state.connection_metadata.insert(
+            id.into(),
+            ConnectionMetadata {
+                session_id: "socket-a".into(),
+                peer_ip: "2001:db8::17".parse().unwrap(),
+                protocol: 28,
+            },
+        );
+        assert_eq!(state.vetnut_connection(id), None);
+        state.active_sessions.insert(id.into(), "socket-a".into());
+        assert_eq!(
+            state.vetnut_connection(id),
+            Some(("2001:db8::17".into(), 28))
+        );
+        state.active_sessions.insert(id.into(), "socket-b".into());
+        assert_eq!(state.vetnut_connection(id), None);
+        state.connection_metadata.insert(
+            id.into(),
+            ConnectionMetadata {
+                session_id: "socket-b".into(),
+                peer_ip: "192.0.2.24".parse().unwrap(),
+                protocol: 18,
+            },
+        );
+        // Delayed cleanup from socket A must not erase its successor.
+        state
+            .connection_metadata
+            .remove_if(id, |_, metadata| metadata.session_id == "socket-a");
+        assert_eq!(state.vetnut_connection(id), Some(("192.0.2.24".into(), 18)));
+        state.active_sessions.remove(id);
+        assert_eq!(state.vetnut_connection(id), None);
+    }
 
     #[test]
     fn persisted_save_comparison_matches_serialized_runtime_and_progress() {

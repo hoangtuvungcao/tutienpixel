@@ -1,0 +1,269 @@
+    Blocking waiting for file lock on artifact directory
+warning: unused import: `sync::Arc`
+ --> src/systems/combat_zones.rs:7:33
+  |
+7 | use std::{collections::HashSet, sync::Arc};
+  |                                 ^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `tokio::sync::RwLock`
+ --> src/systems/combat_zones.rs:8:5
+  |
+8 | use tokio::sync::RwLock;
+  |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `anyhow`
+ --> src/systems/ui_spar.rs:4:14
+  |
+4 | use anyhow::{anyhow, ensure, Context, Result};
+  |              ^^^^^^
+
+warning: fields `ability_name` and `target_session` are never read
+   --> src/state.rs:114:9
+    |
+112 | pub struct PendingMonsterTelegraph {
+    |            ----------------------- fields in this struct
+113 |     pub ability_id: String,
+114 |     pub ability_name: String,
+    |         ^^^^^^^^^^^^
+115 |     pub target_session: Option<String>,
+    |         ^^^^^^^^^^^^^^
+    |
+    = note: `PendingMonsterTelegraph` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `data_dir` is never read
+   --> src/state.rs:609:9
+    |
+606 | pub struct AppState {
+    |            -------- field in this struct
+...
+609 |     pub data_dir: PathBuf,
+    |         ^^^^^^^^
+
+warning: associated items `load`, `persist_server_config`, `save_db`, `commit_player_position`, and `persist_db_snapshot` are never used
+    --> src/state.rs:645:12
+     |
+ 644 | impl AppState {
+     | ------------- associated items in this implementation
+ 645 |     pub fn load(base_dir: PathBuf) -> Result<Arc<Self>> {
+     |            ^^^^
+...
+ 940 |     pub async fn persist_server_config(&self, config: &ServerConfig) -> Result<()> {
+     |                  ^^^^^^^^^^^^^^^^^^^^^
+...
+ 951 |     pub async fn save_db(&self) -> Result<()> {
+     |                  ^^^^^^^
+...
+ 974 |     pub async fn commit_player_position(&self, account_id: u64, x: f64, y: f64) -> Result<()> {
+     |                  ^^^^^^^^^^^^^^^^^^^^^^
+...
+1189 |     async fn persist_db_snapshot(&self, snapshot: &PersistentDb) -> Result<u64> {
+     |              ^^^^^^^^^^^^^^^^^^^
+
+warning: methods `store_server_config`, `store_sepay_config`, `save_catalog_row`, and `mutate` are never used
+   --> src/storage.rs:441:18
+    |
+ 53 | impl PgRepository {
+    | ----------------- methods in this implementation
+...
+441 |     pub async fn store_server_config(&self, config: &ServerConfig) -> Result<()> {
+    |                  ^^^^^^^^^^^^^^^^^^^
+...
+463 |     pub async fn store_sepay_config(&self, config: &SepayConfig) -> Result<()> {
+    |                  ^^^^^^^^^^^^^^^^^^
+...
+515 |     pub async fn save_catalog_row(&self, name: &str, key: &str, value: &Value) -> Result<bool> {
+    |                  ^^^^^^^^^^^^^^^^
+...
+588 |     pub(crate) async fn mutate<T, F>(
+    |                         ^^^^^^
+
+warning: field `killer_name` is never read
+  --> src/systems/combat.rs:70:9
+   |
+61 | pub struct DotKill {
+   |            ------- field in this struct
+...
+70 |     pub killer_name: String,
+   |         ^^^^^^^^^^^
+   |
+   = note: `DotKill` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `resolve_monster_damage` is never used
+   --> src/systems/combat.rs:127:15
+    |
+127 | pub(crate) fn resolve_monster_damage(
+    |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `grant_dot_kill` is never used
+   --> src/systems/combat.rs:209:14
+    |
+209 | pub async fn grant_dot_kill(state: &Arc<AppState>, kill: DotKill) -> Option<DotKillReward> {
+    |              ^^^^^^^^^^^^^^
+
+warning: function `grant_dot_kill_in_db` is never used
+   --> src/systems/combat.rs:232:15
+    |
+232 | pub(crate) fn grant_dot_kill_in_db(
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `grant_dot_kill_with_credits_in_db` is never used
+   --> src/systems/combat.rs:244:15
+    |
+244 | pub(crate) fn grant_dot_kill_with_credits_in_db(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `outgoing_damage` is never used
+   --> src/systems/combat_effects.rs:431:8
+    |
+431 | pub fn outgoing_damage(state: &AppState, effects: &Effects, damage: i64, now: i64) -> i64 {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `tick` is never used
+   --> src/systems/combat_effects.rs:480:8
+    |
+480 | pub fn tick(
+    |        ^^^^
+
+warning: function `tick_with_modifiers` is never used
+   --> src/systems/combat_effects.rs:490:8
+    |
+490 | pub fn tick_with_modifiers(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `IDS` is never used
+  --> src/systems/guild_contest.rs:15:7
+   |
+15 | const IDS: [&str; 2] = ["tienMinh", "thanTuong"];
+   |       ^^^
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/guild_contest.rs:701:15
+    |
+701 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `rewards` is never used
+    --> src/systems/hoang_lang_secret.rs:1104:4
+     |
+1104 | fn rewards(
+     |    ^^^^^^^
+
+warning: function `monster_damage` is never used
+    --> src/systems/hoang_lang_secret.rs:1283:15
+     |
+1283 | pub(crate) fn monster_damage(
+     |               ^^^^^^^^^^^^^^
+
+warning: function `handles` is never used
+  --> src/systems/inventory_salvage.rs:29:15
+   |
+29 | pub(super) fn handles(msg: &str) -> bool {
+   |               ^^^^^^^
+
+warning: function `execute_pvp_pulse` is never used
+   --> src/systems/pvp.rs:593:14
+    |
+593 | pub async fn execute_pvp_pulse(
+    |              ^^^^^^^^^^^^^^^^^
+
+warning: function `apply_pvp_hits` is never used
+   --> src/systems/pvp.rs:755:14
+    |
+755 | pub async fn apply_pvp_hits(
+    |              ^^^^^^^^^^^^^^
+
+warning: function `apply_pvp_hits_in_transaction` is never used
+   --> src/systems/pvp.rs:804:15
+    |
+804 | pub(crate) fn apply_pvp_hits_in_transaction(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `fingerprint` is never used
+  --> src/systems/quest_progress.rs:11:8
+   |
+11 | pub fn fingerprint(ch: &Value) -> u64 {
+   |        ^^^^^^^^^^^
+
+warning: function `accept_unlocked` is never used
+   --> src/systems/quest_progress.rs:226:8
+    |
+226 | pub fn accept_unlocked(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `tracks_movement` is never used
+   --> src/systems/quest_progress.rs:449:8
+    |
+449 | pub fn tracks_movement(state: &AppState, ch: &Value) -> bool {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `items` is never used
+  --> src/systems/activity_rewards.rs:37:15
+   |
+37 | pub(crate) fn items<F: FnMut() -> f64>(
+   |               ^^^^^
+
+warning: function `siege_drops` is never used
+   --> src/systems/guild_siege.rs:449:15
+    |
+449 | pub(crate) fn siege_drops<F: FnMut() -> f64>(level: i64, kills: i64, random: F) -> Vec<Value> {
+    |               ^^^^^^^^^^^
+
+warning: function `same_party` is never used
+   --> src/systems/social_relationships.rs:598:15
+    |
+598 | pub(crate) fn same_party(a: &Value, b: &Value) -> bool {
+    |               ^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+    --> src/systems/tong_van.rs:1050:15
+     |
+1050 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/war.rs:895:15
+    |
+895 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `settle` is never used
+   --> src/systems/world_boss.rs:643:4
+    |
+643 | fn settle(
+    |    ^^^^^^
+
+warning: function `monster_damage` is never used
+   --> src/systems/world_boss.rs:823:15
+    |
+823 | pub(crate) fn monster_damage(
+    |               ^^^^^^^^^^^^^^
+
+warning: function `gear_rolls` is never used
+   --> src/systems/world_boss_loot.rs:174:15
+    |
+174 | pub(super) fn gear_rolls(
+    |               ^^^^^^^^^^
+
+warning: function `limited_roll` is never used
+   --> src/systems/world_boss_loot.rs:295:15
+    |
+295 | pub(super) fn limited_roll(
+    |               ^^^^^^^^^^^^
+
+warning: function `auto_accept_unlocked_quests` is never used
+   --> src/ws.rs:707:8
+    |
+707 | pub fn auto_accept_unlocked_quests(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `quest_requirements_met` is never used
+   --> src/ws.rs:885:4
+    |
+885 | fn quest_requirements_met(ch: &Value, q: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `thiendaoh5-server` (bin "thiendaoh5-server") generated 37 warnings (run `cargo fix --bin "thiendaoh5-server" -p thiendaoh5-server` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 1m 36s

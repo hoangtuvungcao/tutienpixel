@@ -532,7 +532,11 @@ pub async fn delete(
     let Some(uid) = request_user(&headers, &state) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let Some(account) = state.accounts.get(&uid).map(|account| account.value().clone()) else {
+    let Some(account) = state
+        .accounts
+        .get(&uid)
+        .map(|account| account.value().clone())
+    else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let verified = if account.guest {

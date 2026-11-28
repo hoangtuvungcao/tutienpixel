@@ -498,6 +498,15 @@ fn placement_error(
     aim_x: f64,
     aim_y: f64,
 ) -> Option<&'static str> {
+    if matches!(
+        p.map_id.as_str(),
+        "hu_thien_1" | "hu_thien_2" | "hu_thien_3" | "hu_thien_4"
+    ) || (p.save["svActivity"]["kind"] == "tmc"
+        && p.save["svActivity"]["guildTeams"] == true
+        && p.save["svActivity"]["active"] == true)
+    {
+        return Some("cam_tran");
+    }
     let map = state.find_map_def(&p.map_id)?;
     if map.get("camTran").and_then(Value::as_bool).unwrap_or(false) {
         return Some("cam_tran");
@@ -1883,6 +1892,44 @@ mod tests {
         }
         state.try_save_accounts().unwrap();
         p
+    }
+
+    #[tokio::test]
+    async fn human_tmc_and_all_hu_thien_floors_reject_formation_begin_without_cost() {
+        for map in [
+            "tan_vien",
+            "hu_thien_1",
+            "hu_thien_2",
+            "hu_thien_3",
+            "hu_thien_4",
+        ] {
+            let state = test_support::state();
+            let mut p = eligible_player(&state);
+            p.map_id = map.into();
+            if map == "tan_vien" {
+                p.save["svActivity"] = json!({"kind":"tmc","guildTeams":true,"human":true,"active":true,"phase":"queue"});
+            }
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            p.tx = tx;
+            let id = p.id.clone();
+            let mut initial = make_room(p);
+            initial.map_id = map.into();
+            let room = Arc::new(RwLock::new(initial));
+            handle(&state, &room, &id, &request(1, "forbidden-human-activity")).await;
+            let guard = room.read().await;
+            assert!(guard.formations.is_empty(), "{map}");
+            assert_eq!(guard.players[&id].save["stones"], 100, "{map}");
+            assert_eq!(guard.players[&id].mp, 100.0, "{map}");
+            let mut denied = false;
+            while let Ok(raw) = rx.try_recv() {
+                let packet: Value = serde_json::from_str(&raw).unwrap();
+                denied |= packet["act"] == "deny" && packet["why"] == "cam_tran";
+            }
+            assert!(
+                denied,
+                "formation protocol must explain the server ban on {map}"
+            );
+        }
     }
 
     #[tokio::test]

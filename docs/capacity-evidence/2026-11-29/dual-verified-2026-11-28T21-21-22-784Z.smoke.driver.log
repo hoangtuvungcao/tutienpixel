@@ -1,0 +1,1 @@
+Usage: node --experimental-websocket scripts/probe-dual-final-capacity.mjs --h5 5 --pixel 10 --duration 180 --warmup 10 --out /absolute/report.json

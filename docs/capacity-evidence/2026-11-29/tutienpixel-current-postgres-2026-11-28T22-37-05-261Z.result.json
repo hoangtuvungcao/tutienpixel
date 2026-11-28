@@ -1,0 +1,15 @@
+{
+  "game": "tutienpixel",
+  "startedAt": "2026-11-28T22:37:05.261Z",
+  "finishedAt": "2026-11-28T22:37:18.204Z",
+  "command": [
+    "make",
+    "test-postgres"
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "ee836a690b5db156d486a1d96fdf2cedce4ef0d3233ccc436a9727b2e74b6993",
+  "afterSha256": "ee836a690b5db156d486a1d96fdf2cedce4ef0d3233ccc436a9727b2e74b6993",
+  "inputFiles": 112,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-current-postgres-2026-11-28T22-37-05-261Z.test.log"
+}

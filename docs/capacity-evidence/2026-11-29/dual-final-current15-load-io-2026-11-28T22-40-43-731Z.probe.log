@@ -1,0 +1,12 @@
+COMMON measurement: H5=5, Pixel=10, 180s, 2 CPU/1536 MiB total
+{
+  "verdict": {
+    "pass": true,
+    "reasons": []
+  },
+  "h5": 5,
+  "pixel": 10,
+  "seconds": 180.00055976500002,
+  "fatalError": null,
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current15-load-io-2026-11-28T22-40-43-731Z.report.json"
+}

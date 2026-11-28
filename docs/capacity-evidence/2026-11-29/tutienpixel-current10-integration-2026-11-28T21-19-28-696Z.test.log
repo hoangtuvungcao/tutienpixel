@@ -1,0 +1,30 @@
+
+COMMAND ["/home/vantrong/.nvm/versions/node/v20.20.0/bin/node","scripts/verify-projects.mjs","tutienpixel","--browser","--assets"]
+tutienpixel:
+  PASS production HTML + 31 local resources
+  PASS live NPC sale: 2 × 4 = 8 stones, client price ignored, zero-price item rejected
+  PASS live market post + same-request replay: one escrow, one inventory debit
+  PASS registration, login, token rotation, admin isolation, character creation and live WebSocket
+  PASS graceful shutdown + account/character restored after restart
+  PASS market escrow + receipt restored after restart; withdrawal replay returns one item once
+  PASS Chrome item details visibly show the original NPC resale price
+  PASS Chrome decoded 1618 runtime images (54 catalog selections), including responsive screen art or all active Pixel metadata
+  PASS Chrome finished loading the game frontend (Tu Tiên Pixel Online | Game Tu Tiên Pixel Việt (Rust + React))
+  PASS SQL-only runtime: no JSON persistence files created
+All selected integration checks passed. Existing game accounts were not used.
+
+COMMAND ["/home/vantrong/.nvm/versions/node/v20.20.0/bin/node","scripts/verify-basic-audit.mjs","tutienpixel"]
+tutienpixel isolated basic audit:
+  BINARY /tmp/game2-final-release-9oHwPt/tutienpixel-server sha256=bfaefaa517de3848d75b2cd77909f8bca6415aaec4cedb91ed202dd563a2ade6
+  PASS Pixel real feedback validation, receipt retry, cooldown, admin authorization and report resolution
+  PASS Pixel restart preserves character, feedback receipt, resolved status and duplicate protection
+All basic audit checks passed. No live accounts or saves were used.
+
+COMMAND ["/home/vantrong/.nvm/versions/node/v20.20.0/bin/node","scripts/verify-admin.mjs","tutienpixel","--browser"]
+tutienpixel admin:
+  PASS protected APIs, real online status, player search/details, offline/live currency grants and validation
+  PASS config save/rejection, giftcode create/delete, ban/unban and audit history
+  PASS graceful restart restores admin changes, giftcodes, configuration and audit trail
+  PASS Chrome real typing retains focus; player grant + confirmation, giftcode creation and config save
+  PASS Chrome login, 8 management sections, secret isolation and desktop/mobile layout
+All selected admin checks passed. Existing game saves were not used.

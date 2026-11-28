@@ -1,0 +1,1496 @@
+
+COMMAND npm run typecheck
+
+> tutienpixel-react-frontend@1.0.0 typecheck
+> tsc --noEmit
+
+
+COMMAND npm run test
+
+> tutienpixel-react-frontend@1.0.0 test
+> node --test tests/*.test.cjs tests/*.test.mjs
+
+TAP version 13
+# Subtest: account deletion closes the real socket, waits for server teardown and preserves the deletion token
+ok 1 - account deletion closes the real socket, waits for server teardown and preserves the deletion token
+  ---
+  duration_ms: 13.987878
+  type: 'test'
+  ...
+# Subtest: confirmation and guild/auction failures resume play without retry or local data loss
+ok 2 - confirmation and guild/auction failures resume play without retry or local data loss
+  ---
+  duration_ms: 5.523705
+  type: 'test'
+  ...
+# Subtest: pending server disconnect retries stop after five seconds and restore the session
+ok 3 - pending server disconnect retries stop after five seconds and restore the session
+  ---
+  duration_ms: 13.641209
+  type: 'test'
+  ...
+# Subtest: a stalled deletion request times out and late success cannot clear the resumed session
+ok 4 - a stalled deletion request times out and late success cannot clear the resumed session
+  ---
+  duration_ms: 6.181173
+  type: 'test'
+  ...
+# Subtest: switching accounts while loading the deletion session cannot delete either account
+ok 5 - switching accounts while loading the deletion session cannot delete either account
+  ---
+  duration_ms: 5.718869
+  type: 'test'
+  ...
+# Subtest: a successful old deletion preserves a switched same-account token
+ok 6 - a successful old deletion preserves a switched same-account token
+  ---
+  duration_ms: 4.571401
+  type: 'test'
+  ...
+# Subtest: a successful old deletion preserves a switched account
+ok 7 - a successful old deletion preserves a switched account
+  ---
+  duration_ms: 4.95821
+  type: 'test'
+  ...
+# Subtest: network failure releases the pause and permits another deletion attempt
+ok 8 - network failure releases the pause and permits another deletion attempt
+  ---
+  duration_ms: 4.962647
+  type: 'test'
+  ...
+# Subtest: a new login during local sign-out cannot be cleared by the deletion completion
+ok 9 - a new login during local sign-out cannot be cleared by the deletion completion
+  ---
+  duration_ms: 5.207572
+  type: 'test'
+  ...
+# Subtest: pausing clears queued reconnects and blocks an in-flight hello
+ok 10 - pausing clears queued reconnects and blocks an in-flight hello
+  ---
+  duration_ms: 5.590814
+  type: 'test'
+  ...
+# Subtest: admin API uses an isolated bearer credential and never a player cookie
+ok 11 - admin API uses an isolated bearer credential and never a player cookie
+  ---
+  duration_ms: 111.721588
+  type: 'test'
+  ...
+# Subtest: rejected admin token expires the current session
+ok 12 - rejected admin token expires the current session
+  ---
+  duration_ms: 30.098153
+  type: 'test'
+  ...
+# Subtest: an old request cannot revive a session after logout
+ok 13 - an old request cannot revive a session after logout
+  ---
+  duration_ms: 25.207461
+  type: 'test'
+  ...
+# Subtest: logout while decoding a response cannot restore an old session
+ok 14 - logout while decoding a response cannot restore an old session
+  ---
+  duration_ms: 22.479363
+  type: 'test'
+  ...
+# Subtest: admin requests reject external URLs and path traversal before any request
+ok 15 - admin requests reject external URLs and path traversal before any request
+  ---
+  duration_ms: 14.326005
+  type: 'test'
+  ...
+# Subtest: CSV export escapes quotes, formulas and spreadsheet injection through whitespace
+ok 16 - CSV export escapes quotes, formulas and spreadsheet injection through whitespace
+  ---
+  duration_ms: 22.483325
+  type: 'test'
+  ...
+# Subtest: critical core failures reach retry and recovering clears the negative cache
+ok 17 - critical core failures reach retry and recovering clears the negative cache
+  ---
+  duration_ms: 7.047463
+  type: 'test'
+  ...
+# Subtest: entering a map waits for its real assets and safely retries failed downloads
+ok 18 - entering a map waits for its real assets and safely retries failed downloads
+  ---
+  duration_ms: 5.27104
+  type: 'test'
+  ...
+# Subtest: concurrent critical loads share network requests while stale metadata stays unrequested
+ok 19 - concurrent critical loads share network requests while stale metadata stays unrequested
+  ---
+  duration_ms: 5.178757
+  type: 'test'
+  ...
+# Subtest: a decoded bitmap adopted by the asset cache stays open and is not decoded twice
+ok 20 - a decoded bitmap adopted by the asset cache stays open and is not decoded twice
+  ---
+  duration_ms: 11.426634
+  type: 'test'
+  ...
+# Subtest: a bitmap finishing after cache replacement is closed once without restoring stale content
+ok 21 - a bitmap finishing after cache replacement is closed once without restoring stale content
+  ---
+  duration_ms: 8.567594
+  type: 'test'
+  ...
+# Subtest: a bitmap finishing after cache eviction is closed once without restoring stale content
+ok 22 - a bitmap finishing after cache eviction is closed once without restoring stale content
+  ---
+  duration_ms: 10.232913
+  type: 'test'
+  ...
+# Subtest: concurrent predecode callers share one bitmap and one active-decode counter
+ok 23 - concurrent predecode callers share one bitmap and one active-decode counter
+  ---
+  duration_ms: 7.645502
+  type: 'test'
+  ...
+# Subtest: a failed bitmap decoder clears its pending state and allows another decode
+ok 24 - a failed bitmap decoder clears its pending state and allows another decode
+  ---
+  duration_ms: 4.01262
+  type: 'test'
+  ...
+# Subtest: an unavailable bitmap release cannot reject a completed predecode or leak its pending state
+ok 25 - an unavailable bitmap release cannot reject a completed predecode or leak its pending state
+  ---
+  duration_ms: 5.707749
+  type: 'test'
+  ...
+# Subtest: new character waits for assets and terrain, and an asset retry never creates twice
+ok 26 - new character waits for assets and terrain, and an asset retry never creates twice
+  ---
+  duration_ms: 22.297518
+  type: 'test'
+  ...
+# Subtest: creation still plays its prologue after loading and commits only when it completes
+ok 27 - creation still plays its prologue after loading and commits only when it completes
+  ---
+  duration_ms: 11.343819
+  type: 'test'
+  ...
+# Subtest: leaving character creation during assets cancels stale work and scene callbacks
+ok 28 - leaving character creation during assets cancels stale work and scene callbacks
+  ---
+  duration_ms: 12.063031
+  type: 'test'
+  ...
+# Subtest: leaving character creation during terrain cancels stale work and scene callbacks
+ok 29 - leaving character creation during terrain cancels stale work and scene callbacks
+  ---
+  duration_ms: 11.122597
+  type: 'test'
+  ...
+# Subtest: leaving character creation during server cancels stale work and scene callbacks
+ok 30 - leaving character creation during server cancels stale work and scene callbacks
+  ---
+  duration_ms: 12.417061
+  type: 'test'
+  ...
+# Subtest: a failed map transition keeps the old world and retries the same server destination
+ok 31 - a failed map transition keeps the old world and retries the same server destination
+  ---
+  duration_ms: 16.522073
+  type: 'test'
+  ...
+# Subtest: returning to the displayed server map cancels a failed destination and its retry
+ok 32 - returning to the displayed server map cancels a failed destination and its retry
+  ---
+  duration_ms: 10.449599
+  type: 'test'
+  ...
+# Subtest: an obsolete map failure cannot overwrite a newer destination or offer a stale retry
+ok 33 - an obsolete map failure cannot overwrite a newer destination or offer a stale retry
+  ---
+  duration_ms: 16.248207
+  type: 'test'
+  ...
+# Subtest: an immediate scene selection supersedes an outstanding fade and its late timer
+ok 34 - an immediate scene selection supersedes an outstanding fade and its late timer
+  ---
+  duration_ms: 3.65232
+  type: 'test'
+  ...
+# Subtest: an older animation frame cannot uncover a newer scene transition
+ok 35 - an older animation frame cannot uncover a newer scene transition
+  ---
+  duration_ms: 3.483805
+  type: 'test'
+  ...
+# Subtest: Hắc Thị NPC opens the shared Linh Thạch auction and rejected bids never show success
+ok 36 - Hắc Thị NPC opens the shared Linh Thạch auction and rejected bids never show success
+  ---
+  duration_ms: 38.662387
+  type: 'test'
+  ...
+# Subtest: Hắc Thị entry failures or mismatched currency cannot open or submit auction bids
+ok 37 - Hắc Thị entry failures or mismatched currency cannot open or submit auction bids
+  ---
+  duration_ms: 15.117627
+  type: 'test'
+  ...
+# Subtest: real auction UI renders the server lot, sends ma/gia/requestId, and applies the leading bid
+ok 38 - real auction UI renders the server lot, sends ma/gia/requestId, and applies the leading bid
+  ---
+  duration_ms: 8.294377
+  type: 'test'
+  ...
+# Subtest: real auction UI renders offline refunds and rewards, claims, then refreshes
+ok 39 - real auction UI renders offline refunds and rewards, claims, then refreshes
+  ---
+  duration_ms: 9.344639
+  type: 'test'
+  ...
+# Subtest: real auction UI respects upcoming, minimum steps, ceiling and large safe wallet balances
+ok 40 - real auction UI respects upcoming, minimum steps, ceiling and large safe wallet balances
+  ---
+  duration_ms: 7.479502
+  type: 'test'
+  ...
+# Subtest: explicit backend remains unchanged and skips discovery
+ok 41 - explicit backend remains unchanged and skips discovery
+  ---
+  duration_ms: 1.822151
+  type: 'test'
+  ...
+# Subtest: local discovery prefers the standard Pixel backend and falls back when neither runs
+ok 42 - local discovery prefers the standard Pixel backend and falls back when neither runs
+  ---
+  duration_ms: 1.033069
+  type: 'test'
+  ...
+# Subtest: Vite development sends HTTP and WebSocket traffic to the available Compose backend
+ok 43 - Vite development sends HTTP and WebSocket traffic to the available Compose backend
+  ---
+  duration_ms: 48.727006
+  type: 'test'
+  ...
+# Subtest: Vite preview sends HTTP and WebSocket traffic to the available Compose backend
+ok 44 - Vite preview sends HTTP and WebSocket traffic to the available Compose backend
+  ---
+  duration_ms: 24.503779
+  type: 'test'
+  ...
+# Subtest: production builds do not discover local backends
+ok 45 - production builds do not discover local backends
+  ---
+  duration_ms: 16.929032
+  type: 'test'
+  ...
+# Subtest: health discovery validates the Pixel service and times out stalled response bodies
+ok 46 - health discovery validates the Pixel service and times out stalled response bodies
+  ---
+  duration_ms: 144.960383
+  type: 'test'
+  ...
+# Subtest: real Vite preview serves the local page and upgrades the root game WebSocket
+ok 47 - real Vite preview serves the local page and upgrades the root game WebSocket
+  ---
+  duration_ms: 77.988624
+  type: 'test'
+  ...
+# Subtest: engine evaluation waits for config/auth and concurrent startup boots online once
+ok 48 - engine evaluation waits for config/auth and concurrent startup boots online once
+  ---
+  duration_ms: 166.595293
+  type: 'test'
+  ...
+# Subtest: the real entry rejects asset failure and retries without repeating setup
+ok 49 - the real entry rejects asset failure and retries without repeating setup
+  ---
+  duration_ms: 113.422868
+  type: 'test'
+  ...
+# Subtest: the real entry propagates auth failure and resumes safely on retry
+ok 50 - the real entry propagates auth failure and resumes safely on retry
+  ---
+  duration_ms: 59.114631
+  type: 'test'
+  ...
+# Subtest: the real entry propagates gateway failure and resumes safely on retry
+ok 51 - the real entry propagates gateway failure and resumes safely on retry
+  ---
+  duration_ms: 50.960655
+  type: 'test'
+  ...
+# Subtest: the real entry propagates gateway-empty failure and resumes safely on retry
+ok 52 - the real entry propagates gateway-empty failure and resumes safely on retry
+  ---
+  duration_ms: 61.061728
+  type: 'test'
+  ...
+# Subtest: the real entry propagates map failure and resumes safely on retry
+ok 53 - the real entry propagates map failure and resumes safely on retry
+  ---
+  duration_ms: 65.669763
+  type: 'test'
+  ...
+# Subtest: the real entry propagates terrain failure and resumes safely on retry
+ok 54 - the real entry propagates terrain failure and resumes safely on retry
+  ---
+  duration_ms: 54.587488
+  type: 'test'
+  ...
+# Subtest: the real entry remains pending until the initial map and terrain are ready
+ok 55 - the real entry remains pending until the initial map and terrain are ready
+  ---
+  duration_ms: 44.849593
+  type: 'test'
+  ...
+# Subtest: a server destination changed during startup is fully loaded before entering the world
+ok 56 - a server destination changed during startup is fully loaded before entering the world
+  ---
+  duration_ms: 34.647659
+  type: 'test'
+  ...
+# Subtest: cloud character failures reach retry before starting background saves
+ok 57 - cloud character failures reach retry before starting background saves
+  ---
+  duration_ms: 39.432189
+  type: 'test'
+  ...
+# Subtest: loading retry cancels a stale fade timer and clears the failed state
+ok 58 - loading retry cancels a stale fade timer and clears the failed state
+  ---
+  duration_ms: 63.465348
+  type: 'test'
+  ...
+# Subtest: a failed module load rejects and can be retried without marking the game booted
+ok 59 - a failed module load rejects and can be retried without marking the game booted
+  ---
+  duration_ms: 33.241464
+  type: 'test'
+  ...
+# Subtest: a missing boot entry point reaches the caller and does not prevent retry
+ok 60 - a missing boot entry point reaches the caller and does not prevent retry
+  ---
+  duration_ms: 31.62767
+  type: 'test'
+  ...
+# Subtest: actual public choice uses catalogue terms, sends only a receipt, and consumes a successful reply
+ok 61 - actual public choice uses catalogue terms, sends only a receipt, and consumes a successful reply
+  ---
+  duration_ms: 15.966534
+  type: 'test'
+  ...
+# Subtest: missing, retryable and applied-pending replies retain one ID and do not retry automatically
+ok 62 - missing, retryable and applied-pending replies retain one ID and do not retry automatically
+  ---
+  duration_ms: 13.42401
+  type: 'test'
+  ...
+# Subtest: terminal replies release the request and late replies cannot release a newer exchange
+ok 63 - terminal replies release the request and late replies cannot release a newer exchange
+  ---
+  duration_ms: 13.532812
+  type: 'test'
+  ...
+# Subtest: account and socket scopes suppress late UI callbacks while reconnect reuses the durable ID
+ok 64 - account and socket scopes suppress late UI callbacks while reconnect reuses the durable ID
+  ---
+  duration_ms: 10.780015
+  type: 'test'
+  ...
+# Subtest: authenticated disconnect never invokes the offline purchase and preserves a resumable ID
+ok 65 - authenticated disconnect never invokes the offline purchase and preserves a resumable ID
+  ---
+  duration_ms: 10.969233
+  type: 'test'
+  ...
+# Subtest: missing account and mismatched receipts do not send anonymously or confirm another request
+ok 66 - missing account and mismatched receipts do not send anonymously or confirm another request
+  ---
+  duration_ms: 10.443522
+  type: 'test'
+  ...
+# Subtest: actual public eligibility accepts every carried Chính token and rejects Ma or low realm
+ok 67 - actual public eligibility accepts every carried Chính token and rejects Ma or low realm
+  ---
+  duration_ms: 94.240517
+  type: 'test'
+  ...
+# Subtest: safe large wallets remain eligible without signed-32-bit wraparound
+ok 68 - safe large wallets remain eligible without signed-32-bit wraparound
+  ---
+  duration_ms: 10.019672
+  type: 'test'
+  ...
+# Subtest: public equipment lesson is realm-only and finishes on Phi Diep without a Truc Kiem gate
+ok 69 - public equipment lesson is realm-only and finishes on Phi Diep without a Truc Kiem gate
+  ---
+  duration_ms: 34.787681
+  type: 'test'
+  ...
+# Subtest: public equipment preparation supplies one replacement only before the leaf lesson completes
+ok 70 - public equipment preparation supplies one replacement only before the leaf lesson completes
+  ---
+  duration_ms: 57.962417
+  type: 'test'
+  ...
+# Subtest: formation timeouts and persistence-pending replies retain the original request for manual retry
+ok 71 - formation timeouts and persistence-pending replies retain the original request for manual retry
+  ---
+  duration_ms: 6.384995
+  type: 'test'
+  ...
+# Subtest: confirmed activation and definitive denial release only their own request
+ok 72 - confirmed activation and definitive denial release only their own request
+  ---
+  duration_ms: 4.435208
+  type: 'test'
+  ...
+# Subtest: intent identity uses normalized placement, budget and formation without changing caller input
+ok 73 - intent identity uses normalized placement, budget and formation without changing caller input
+  ---
+  duration_ms: 6.43231
+  type: 'test'
+  ...
+# Subtest: send failure retains an intent and never retries automatically
+ok 74 - send failure retains an intent and never retries automatically
+  ---
+  duration_ms: 4.475975
+  type: 'test'
+  ...
+# Subtest: stale responses cannot release a newer intent or another owner
+ok 75 - stale responses cannot release a newer intent or another owner
+  ---
+  duration_ms: 9.710417
+  type: 'test'
+  ...
+# Subtest: socket, account, map and epoch changes discard the previous transport scope
+ok 76 - socket, account, map and epoch changes discard the previous transport scope
+  ---
+  duration_ms: 7.744675
+  type: 'test'
+  ...
+# Subtest: invalid and unauthenticated formation attempts cannot send
+ok 77 - invalid and unauthenticated formation attempts cannot send
+  ---
+  duration_ms: 6.171025
+  type: 'test'
+  ...
+# Subtest: a replayed activation confirms its request after a snapshot without replaying entity or UI effects
+ok 78 - a replayed activation confirms its request after a snapshot without replaying entity or UI effects
+  ---
+  duration_ms: 8.660347
+  type: 'test'
+  ...
+# Subtest: a replayed activation may confirm against a newer canonical entity without changing it
+ok 79 - a replayed activation may confirm against a newer canonical entity without changing it
+  ---
+  duration_ms: 7.596937
+  type: 'test'
+  ...
+# Subtest: a rejected activation cannot confirm a request without a matching current authoritative field
+ok 80 - a rejected activation cannot confirm a request without a matching current authoritative field
+  ---
+  duration_ms: 91.0353
+  type: 'test'
+  ...
+# Subtest: a paused field returns after a newer authoritative activation and stale packets cannot restore it
+ok 81 - a paused field returns after a newer authoritative activation and stale packets cannot restore it
+  ---
+  duration_ms: 2.327236
+  type: 'test'
+  ...
+# Subtest: guest entry requires consent and explains why entry is blocked
+ok 82 - guest entry requires consent and explains why entry is blocked
+  ---
+  duration_ms: 3.416092
+  type: 'test'
+  ...
+# Subtest: guest entry shows progress, submits once and continues after a session is issued
+ok 83 - guest entry shows progress, submits once and continues after a session is issued
+  ---
+  duration_ms: 1.564909
+  type: 'test'
+  ...
+# Subtest: guest server failure stays visible and allows retry
+ok 84 - guest server failure stays visible and allows retry
+  ---
+  duration_ms: 7.473715
+  type: 'test'
+  ...
+# Subtest: guest network failure stays visible and allows retry
+ok 85 - guest network failure stays visible and allows retry
+  ---
+  duration_ms: 2.66774
+  type: 'test'
+  ...
+# Subtest: a configured server that is offline cannot enter a broken offline game
+ok 86 - a configured server that is offline cannot enter a broken offline game
+  ---
+  duration_ms: 0.938831
+  type: 'test'
+  ...
+# Subtest: the standalone offline mode still works when no game server is configured
+ok 87 - the standalone offline mode still works when no game server is configured
+  ---
+  duration_ms: 0.933166
+  type: 'test'
+  ...
+# Subtest: real HuThien NPC renders the server closure reason during the scheduled open period and keeps entry disabled
+ok 88 - real HuThien NPC renders the server closure reason during the scheduled open period and keeps entry disabled
+  ---
+  duration_ms: 26.012961
+  type: 'test'
+  ...
+# Subtest: real HuThien NPC displays a failed status response without creating a false activity dialog
+ok 89 - real HuThien NPC displays a failed status response without creating a false activity dialog
+  ---
+  duration_ms: 19.07808
+  type: 'test'
+  ...
+# Subtest: pending, retryable and missing inventory replies retain one transport receipt
+ok 90 - pending, retryable and missing inventory replies retain one transport receipt
+  ---
+  duration_ms: 2.924769
+  type: 'test'
+  ...
+# Subtest: a confirmed success or definitive failure gives the next click a new rid
+ok 91 - a confirmed success or definitive failure gives the next click a new rid
+  ---
+  duration_ms: 0.868961
+  type: 'test'
+  ...
+# Subtest: each item and command has a separate pending action
+ok 92 - each item and command has a separate pending action
+  ---
+  duration_ms: 0.867862
+  type: 'test'
+  ...
+# Subtest: scope changes discard old socket and account receipts and ignore their late callbacks
+ok 93 - scope changes discard old socket and account receipts and ignore their late callbacks
+  ---
+  duration_ms: 0.790189
+  type: 'test'
+  ...
+# Subtest: a delayed callback cannot release a newer confirmed action for the same item
+ok 94 - a delayed callback cannot release a newer confirmed action for the same item
+  ---
+  duration_ms: 0.78466
+  type: 'test'
+  ...
+# Subtest: same-socket send failures retain the rid without retrying automatically
+ok 95 - same-socket send failures retain the rid without retrying automatically
+  ---
+  duration_ms: 0.72581
+  type: 'test'
+  ...
+# Subtest: fire-and-forget cleansing still observes server ACKs before releasing its rid
+ok 96 - fire-and-forget cleansing still observes server ACKs before releasing its rid
+  ---
+  duration_ms: 0.649336
+  type: 'test'
+  ...
+# Subtest: missing authenticated socket refuses inventory sends while unrelated commands retain their behavior
+ok 97 - missing authenticated socket refuses inventory sends while unrelated commands retain their behavior
+  ---
+  duration_ms: 0.893918
+  type: 'test'
+  ...
+# Subtest: selecting a sellable bag item visibly renders its real NPC unit price and sell action
+ok 98 - selecting a sellable bag item visibly renders its real NPC unit price and sell action
+  ---
+  duration_ms: 85.607481
+  type: 'test'
+  ...
+# Subtest: equipped details retain the real price without offering to sell the equipped item
+ok 99 - equipped details retain the real price without offering to sell the equipped item
+  ---
+  duration_ms: 54.711071
+  type: 'test'
+  ...
+# Subtest: selected zero-price material visibly explains that NPC selling is unavailable
+ok 100 - selected zero-price material visibly explains that NPC selling is unavailable
+  ---
+  duration_ms: 48.135365
+  type: 'test'
+  ...
+# Subtest: selected protected skill book visibly explains that NPC selling is unavailable
+ok 101 - selected protected skill book visibly explains that NPC selling is unavailable
+  ---
+  duration_ms: 45.445795
+  type: 'test'
+  ...
+# Subtest: selected wardrobe outfit visibly explains that NPC selling is unavailable
+ok 102 - selected wardrobe outfit visibly explains that NPC selling is unavailable
+  ---
+  duration_ms: 43.150312
+  type: 'test'
+  ...
+# Subtest: an empty equipment slot does not render an item sale price
+ok 103 - an empty equipment slot does not render an item sale price
+  ---
+  duration_ms: 41.626404
+  type: 'test'
+  ...
+# Subtest: opening the encyclopedia visibly renders the shared NPC price for linh_ngu
+ok 104 - opening the encyclopedia visibly renders the shared NPC price for linh_ngu
+  ---
+  duration_ms: 44.195725
+  type: 'test'
+  ...
+# Subtest: opening the encyclopedia visibly renders the shared NPC price for ca_song
+ok 105 - opening the encyclopedia visibly renders the shared NPC price for ca_song
+  ---
+  duration_ms: 40.664614
+  type: 'test'
+  ...
+# Subtest: opening the encyclopedia visibly renders the shared NPC price for bi_tich_dan_linh
+ok 106 - opening the encyclopedia visibly renders the shared NPC price for bi_tich_dan_linh
+  ---
+  duration_ms: 46.064778
+  type: 'test'
+  ...
+# Subtest: opening the encyclopedia visibly renders the shared NPC price for bach_y
+ok 107 - opening the encyclopedia visibly renders the shared NPC price for bach_y
+  ---
+  duration_ms: 35.761108
+  type: 'test'
+  ...
+# Subtest: all 578 catalog prices match the real offline inventory resale rules
+ok 108 - all 578 catalog prices match the real offline inventory resale rules
+  ---
+  duration_ms: 15.465249
+  type: 'test'
+  ...
+# Subtest: pricing provenance identifies the complete sorted catalog price map
+ok 109 - pricing provenance identifies the complete sorted catalog price map
+  ---
+  duration_ms: 5.49315
+  type: 'test'
+  ...
+# Subtest: ambiguous replies keep the same request for a manually retried offer
+ok 110 - ambiguous replies keep the same request for a manually retried offer
+  ---
+  duration_ms: 3.30923
+  type: 'test'
+  ...
+# Subtest: success and definitive failure release an offer for the next purchase
+ok 111 - success and definitive failure release an offer for the next purchase
+  ---
+  duration_ms: 1.014256
+  type: 'test'
+  ...
+# Subtest: different offers retain separate pending requests after redraw and reopen
+ok 112 - different offers retain separate pending requests after redraw and reopen
+  ---
+  duration_ms: 1.981406
+  type: 'test'
+  ...
+# Subtest: a callback from the replaced shop cannot reopen or redraw the new view
+ok 113 - a callback from the replaced shop cannot reopen or redraw the new view
+  ---
+  duration_ms: 0.928048
+  type: 'test'
+  ...
+# Subtest: pending IDs and late replies stay with their authenticated account
+ok 114 - pending IDs and late replies stay with their authenticated account
+  ---
+  duration_ms: 1.084295
+  type: 'test'
+  ...
+# Subtest: a late success cannot release a newer exchange for the same offer
+ok 115 - a late success cannot release a newer exchange for the same offer
+  ---
+  duration_ms: 0.907623
+  type: 'test'
+  ...
+# Subtest: missing account never sends an exchange or shares an anonymous receipt
+ok 116 - missing account never sends an exchange or shares an anonymous receipt
+  ---
+  duration_ms: 0.966945
+  type: 'test'
+  ...
+# Subtest: offline exchange resumes with its original ID after connection returns
+ok 117 - offline exchange resumes with its original ID after connection returns
+  ---
+  duration_ms: 1.011388
+  type: 'test'
+  ...
+# Subtest: the wrapper supplies a missing shop ID and leaves other commands intact
+ok 118 - the wrapper supplies a missing shop ID and leaves other commands intact
+  ---
+  duration_ms: 1.348819
+  type: 'test'
+  ...
+# Subtest: public middle breakthrough fallback previews and pays higher grade cores one for one
+ok 119 - public middle breakthrough fallback previews and pays higher grade cores one for one
+  ---
+  duration_ms: 40.492996
+  type: 'test'
+  ...
+# Subtest: real local activity receiver preserves the failed breakthrough result after a won duel
+ok 120 - real local activity receiver preserves the failed breakthrough result after a won duel
+  ---
+  duration_ms: 1.67372
+  type: 'test'
+  ...
+# Subtest: local event table displays authoritative lifetime labels without obsolete seasonal dates or countdown
+ok 121 - local event table displays authoritative lifetime labels without obsolete seasonal dates or countdown
+  ---
+  duration_ms: 28.47197
+  type: 'test'
+  ...
+# Subtest: both local activity boards are selectable and expose their own rows and personal ranks
+ok 122 - both local activity boards are selectable and expose their own rows and personal ranks
+  ---
+  duration_ms: 10.377088
+  type: 'test'
+  ...
+# Subtest: local lifetime boards never advertise recovered public seasonal reward tables
+ok 123 - local lifetime boards never advertise recovered public seasonal reward tables
+  ---
+  duration_ms: 9.42521
+  type: 'test'
+  ...
+# Subtest: a closed or unavailable server board does not inherit public reward or progress promises
+ok 124 - a closed or unavailable server board does not inherit public reward or progress promises
+  ---
+  duration_ms: 9.059915
+  type: 'test'
+  ...
+# Subtest: native TMC uses the local server schedule and renders manual three-phase rules
+ok 125 - native TMC uses the local server schedule and renders manual three-phase rules
+  ---
+  duration_ms: 22.115677
+  type: 'test'
+  ...
+# Subtest: native TMC lets a queued ordinary member leave without advertising guild cancellation
+ok 126 - native TMC lets a queued ordinary member leave without advertising guild cancellation
+  ---
+  duration_ms: 15.867215
+  type: 'test'
+  ...
+# Subtest: local activity catalog distinguishes guild match and raid capacities without null ranges
+ok 127 - local activity catalog distinguishes guild match and raid capacities without null ranges
+  ---
+  duration_ms: 2.047342
+  type: 'test'
+  ...
+# Subtest: local TMC queue and match results show two real guilds and own withdrawal
+ok 128 - local TMC queue and match results show two real guilds and own withdrawal
+  ---
+  duration_ms: 1.50781
+  type: 'test'
+  ...
+# Subtest: same-ID partial quest loot updates quantity and allows another pickup attempt
+ok 129 - same-ID partial quest loot updates quantity and allows another pickup attempt
+  ---
+  duration_ms: 1.954353
+  type: 'test'
+  ...
+# Subtest: quantity-only updates accept qty and preserve position, item, animation and retry state
+ok 130 - quantity-only updates accept qty and preserve position, item, animation and retry state
+  ---
+  duration_ms: 0.826235
+  type: 'test'
+  ...
+# Subtest: explicit authoritative ownership and age update without restarting the drop animation
+ok 131 - explicit authoritative ownership and age update without restarting the drop animation
+  ---
+  duration_ms: 0.773215
+  type: 'test'
+  ...
+# Subtest: retryable and missing replies reuse a post request until its success is confirmed
+ok 132 - retryable and missing replies reuse a post request until its success is confirmed
+  ---
+  duration_ms: 2.973174
+  type: 'test'
+  ...
+# Subtest: different intents keep separate receipts while an ambiguous buy survives redraw
+ok 133 - different intents keep separate receipts while an ambiguous buy survives redraw
+  ---
+  duration_ms: 0.983833
+  type: 'test'
+  ...
+# Subtest: claim requests gain an idempotency key and read-only queries remain unchanged
+ok 134 - claim requests gain an idempotency key and read-only queries remain unchanged
+  ---
+  duration_ms: 0.924084
+  type: 'test'
+  ...
+# Subtest: unconfirmed transactions survive close/reopen and remain scoped to their account
+ok 135 - unconfirmed transactions survive close/reopen and remain scoped to their account
+  ---
+  duration_ms: 2.024483
+  type: 'test'
+  ...
+# Subtest: a late duplicate success cannot clear a newer transaction for the same intent
+ok 136 - a late duplicate success cannot clear a newer transaction for the same intent
+  ---
+  duration_ms: 0.871812
+  type: 'test'
+  ...
+# Subtest: web staging preserves icons, art, CSS, manifest and JS and removes stale files
+ok 137 - web staging preserves icons, art, CSS, manifest and JS and removes stale files
+  ---
+  duration_ms: 15.284805
+  type: 'test'
+  ...
+# Subtest: staging rejects an incomplete build before modifying an existing destination
+ok 138 - staging rejects an incomplete build before modifying an existing destination
+  ---
+  duration_ms: 3.725727
+  type: 'test'
+  ...
+# Subtest: staging refuses source overlap and resource traversal
+ok 139 - staging refuses source overlap and resource traversal
+  ---
+  duration_ms: 4.220298
+  type: 'test'
+  ...
+# Subtest: every frontend release script includes the TypeScript build gate
+ok 140 - every frontend release script includes the TypeScript build gate
+  ---
+  duration_ms: 0.602792
+  type: 'test'
+  ...
+# Subtest: admin page and its own resources must be present before packaging
+ok 141 - admin page and its own resources must be present before packaging
+  ---
+  duration_ms: 2.27089
+  type: 'test'
+  ...
+# Subtest: staging follows lazy chunks and their CSS and font dependencies before copying
+ok 142 - staging follows lazy chunks and their CSS and font dependencies before copying
+  ---
+  duration_ms: 3.635042
+  type: 'test'
+  ...
+# Subtest: staging follows compact same-line imports and reexports into runtime asset metadata
+ok 143 - staging follows compact same-line imports and reexports into runtime asset metadata
+  ---
+  duration_ms: 6.190252
+  type: 'test'
+  ...
+# Subtest: staging rejects missing manifest icons and dependencies outside staged directories
+ok 144 - staging rejects missing manifest icons and dependencies outside staged directories
+  ---
+  duration_ms: 6.968122
+  type: 'test'
+  ...
+# Subtest: the captured game fonts are local and include Vietnamese subsets
+ok 145 - the captured game fonts are local and include Vietnamese subsets
+  ---
+  duration_ms: 2.475162
+  type: 'test'
+  ...
+# Subtest: staging verifies runtime sprite sizes and hashes and detects a newly used retired family
+ok 146 - staging verifies runtime sprite sizes and hashes and detects a newly used retired family
+  ---
+  duration_ms: 7.883364
+  type: 'test'
+  ...
+# Subtest: staging accepts only the five reviewed PNG checksum repairs with their original pixel payload
+ok 147 - staging accepts only the five reviewed PNG checksum repairs with their original pixel payload
+  ---
+  duration_ms: 34.709301
+  type: 'test'
+  ...
+# Subtest: mobile packaging uses the native config and desktop includes its runtime icon
+ok 148 - mobile packaging uses the native config and desktop includes its runtime icon
+  ---
+  duration_ms: 0.352168
+  type: 'test'
+  ...
+# Subtest: mobile staging preserves the development config, manifest and web resources
+ok 149 - mobile staging preserves the development config, manifest and web resources
+  ---
+  duration_ms: 59.37689
+  type: 'test'
+  ...
+# Subtest: mobile staging applies the production HTTPS URL without changing native config
+ok 150 - mobile staging applies the production HTTPS URL without changing native config
+  ---
+  duration_ms: 65.185475
+  type: 'test'
+  ...
+# Subtest: mobile staging rejects invalid production URLs before modifying existing output
+ok 151 - mobile staging rejects invalid production URLs before modifying existing output
+  ---
+  duration_ms: 76.667361
+  type: 'test'
+  ...
+# Subtest: bundle builds invoke locked release Cargo and stage the release backend
+ok 152 - bundle builds invoke locked release Cargo and stage the release backend
+  ---
+  duration_ms: 25.556871
+  type: 'test'
+  ...
+# Subtest: server deployment embeds its own SQL source and builds from the independent repository
+not ok 153 - server deployment embeds its own SQL source and builds from the independent repository
+  ---
+  duration_ms: 21.763733
+  type: 'test'
+  location: '/home/vantrong/Downloads/game2/tutienpixel/frontend/tests/packaging.test.mjs:321:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /^COPY[^\n]*(?:data\/[^\n]*\.json|migrations)/m. Input:
+    
+    '# syntax=docker/dockerfile:1.7\n' +
+      '\n' +
+      'FROM rust:1.93-bookworm AS builder\n' +
+      'WORKDIR /src/tutienpixel\n' +
+      '\n' +
+      'COPY Cargo.toml Cargo.lock database.sql ./\n' +
+      'COPY src ./src\n' +
+      'COPY data/vetnut_public.json ./data/vetnut_public.json\n' +
+      '\n' +
+      'RUN --mount=type=cache,target=/usr/local/cargo/registry \\\n' +
+      '    --mount=type=cache,target=/usr/local/cargo/git \\\n' +
+      '    --mount=type=cache,target=/src/tutienpixel/target \\\n' +
+      '    touch src/main.rs && \\\n' +
+      '    cargo build --locked --release --bin tutienpixel-server && \\\n' +
+      '    install -D /src/tutienpixel/target/release/tutienpixel-server /out/tutienpixel-server\n' +
+      '\n' +
+      'FROM debian:bookworm-slim AS runtime\n' +
+      '\n' +
+      'ENV APP_ENV=production \\\n' +
+      '    BIND_ADDR=0.0.0.0 \\\n' +
+      '    PORT=3001 \\\n' +
+      '    GAME_BASE_DIR=/app \\\n' +
+      '    RUST_LOG=info\n' +
+      '\n' +
+      'RUN apt-get update \\\n' +
+      '    && apt-get install --no-install-recommends -y ca-certificates curl \\\n' +
+      '    && rm -rf /var/lib/apt/lists/* \\\n' +
+      '    && groupadd --system --gid 10001 game \\\n' +
+      '    && useradd --system --uid 10001 --gid game --home-dir /nonexistent --shell /usr/sbin/nologin game \\\n' +
+      '    && install -d -o 10001 -g 10001 /app/data /app/web\n' +
+      '\n' +
+      'COPY --from=builder --chown=10001:10001 /out/tutienpixel-server /usr/local/bin/tutienpixel-server\n' +
+      'COPY --chown=10001:10001 web/ /app/web/\n' +
+      'COPY --chown=10001:10001 deploy/entrypoint.sh /usr/local/bin/tutienpixel-entrypoint\n' +
+      '\n' +
+      'RUN chmod 0555 /usr/local/bin/tutienpixel-server /usr/local/bin/tutienpixel-entrypoint \\\n' +
+      '    && chmod -R a=rX /app/web \\\n' +
+      '    && chown -R 10001:10001 /app/data\n' +
+      '\n' +
+      'WORKDIR /app\n' +
+      'USER 10001:10001\n' +
+      '\n' +
+      'EXPOSE 3001\n' +
+      'VOLUME ["/app/data"]\n' +
+      '\n' +
+      'HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \\\n' +
+      '    CMD curl --fail --silent --show-error http://127.0.0.1:3001/ready >/dev/null || exit 1\n' +
+      '\n' +
+      'ENTRYPOINT ["/usr/local/bin/tutienpixel-entrypoint"]\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    # syntax=docker/dockerfile:1.7
+    
+    FROM rust:1.93-bookworm AS builder
+    WORKDIR /src/tutienpixel
+    
+    COPY Cargo.toml Cargo.lock database.sql ./
+    COPY src ./src
+    COPY data/vetnut_public.json ./data/vetnut_public.json
+    
+    RUN --mount=type=cache,target=/usr/local/cargo/registry \
+        --mount=type=cache,target=/usr/local/cargo/git \
+        --mount=type=cache,target=/src/tutienpixel/target \
+        touch src/main.rs && \
+        cargo build --locked --release --bin tutienpixel-server && \
+        install -D /src/tutienpixel/target/release/tutienpixel-server /out/tutienpixel-server
+    
+    FROM debian:bookworm-slim AS runtime
+    
+    ENV APP_ENV=production \
+        BIND_ADDR=0.0.0.0 \
+        PORT=3001 \
+        GAME_BASE_DIR=/app \
+        RUST_LOG=info
+    
+    RUN apt-get update \
+        && apt-get install --no-install-recommends -y ca-certificates curl \
+        && rm -rf /var/lib/apt/lists/* \
+        && groupadd --system --gid 10001 game \
+        && useradd --system --uid 10001 --gid game --home-dir /nonexistent --shell /usr/sbin/nologin game \
+        && install -d -o 10001 -g 10001 /app/data /app/web
+    
+    COPY --from=builder --chown=10001:10001 /out/tutienpixel-server /usr/local/bin/tutienpixel-server
+    COPY --chown=10001:10001 web/ /app/web/
+    COPY --chown=10001:10001 deploy/entrypoint.sh /usr/local/bin/tutienpixel-entrypoint
+    
+    RUN chmod 0555 /usr/local/bin/tutienpixel-server /usr/local/bin/tutienpixel-entrypoint \
+        && chmod -R a=rX /app/web \
+        && chown -R 10001:10001 /app/data
+    
+    WORKDIR /app
+    USER 10001:10001
+    
+    EXPOSE 3001
+    VOLUME ["/app/data"]
+    
+    HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+        CMD curl --fail --silent --show-error http://127.0.0.1:3001/ready >/dev/null || exit 1
+    
+    ENTRYPOINT ["/usr/local/bin/tutienpixel-entrypoint"]
+    
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///home/vantrong/Downloads/game2/tutienpixel/frontend/tests/packaging.test.mjs:337:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: repair restores PNG chunk CRCs without changing compressed image data
+ok 154 - repair restores PNG chunk CRCs without changing compressed image data
+  ---
+  duration_ms: 2.767266
+  type: 'test'
+  ...
+# Subtest: repair rejects unknown, truncated and trailing PNG data
+ok 155 - repair rejects unknown, truncated and trailing PNG data
+  ---
+  duration_ms: 1.06832
+  type: 'test'
+  ...
+# Subtest: event UI discovers a configured season outside the old calendar and renders actual reward quantities
+ok 156 - event UI discovers a configured season outside the old calendar and renders actual reward quantities
+  ---
+  duration_ms: 19.293767
+  type: 'test'
+  ...
+# Subtest: event UI can switch both actual cumulative boards and shows their direct reward rules
+ok 157 - event UI can switch both actual cumulative boards and shows their direct reward rules
+  ---
+  duration_ms: 3.15511
+  type: 'test'
+  ...
+# Subtest: season fetch failures show their reason and late replies cannot reopen a closed dialog
+ok 158 - season fetch failures show their reason and late replies cannot reopen a closed dialog
+  ---
+  duration_ms: 0.978992
+  type: 'test'
+  ...
+# Subtest: a disabled season removes the cached tab and custom realm names come from the server
+ok 159 - a disabled season removes the cached tab and custom realm names come from the server
+  ---
+  duration_ms: 1.768474
+  type: 'test'
+  ...
+# Subtest: login state discovers future server seasons once, after the original calendar has expired
+ok 160 - login state discovers future server seasons once, after the original calendar has expired
+  ---
+  duration_ms: 22.330933
+  type: 'test'
+  ...
+# Subtest: a thousand offscreen identities do not generate sprite sheets or ambient particles
+ok 161 - a thousand offscreen identities do not generate sprite sheets or ambient particles
+  ---
+  duration_ms: 39.721307
+  type: 'test'
+  ...
+# Subtest: the first visible draw requests the latest appearance once and keeps pending work asynchronous
+ok 162 - the first visible draw requests the latest appearance once and keeps pending work asynchronous
+  ---
+  duration_ms: 27.92785
+  type: 'test'
+  ...
+# Subtest: dot-only and hidden remotes keep their visual policy without generating full sheets
+ok 163 - dot-only and hidden remotes keep their visual policy without generating full sheets
+  ---
+  duration_ms: 25.755161
+  type: 'test'
+  ...
+# Subtest: offscreen culling preserves interpolation, action time, damage and flight state
+ok 164 - offscreen culling preserves interpolation, action time, damage and flight state
+  ---
+  duration_ms: 26.152519
+  type: 'test'
+  ...
+# Subtest: nearby particles and existing conservative cull margin stay visible
+ok 165 - nearby particles and existing conservative cull margin stay visible
+  ---
+  duration_ms: 22.649317
+  type: 'test'
+  ...
+# Subtest: visible overlay keeps exact order, alignment, alpha and bitmap coordinates at high DPR
+ok 166 - visible overlay keeps exact order, alignment, alpha and bitmap coordinates at high DPR
+  ---
+  duration_ms: 6.804276
+  type: 'test'
+  ...
+# Subtest: exact bitmap bounds retain partially visible text and title padding while clipping offscreen entries
+ok 167 - exact bitmap bounds retain partially visible text and title padding while clipping offscreen entries
+  ---
+  duration_ms: 5.58096
+  type: 'test'
+  ...
+# Subtest: consecutive entries coalesce state writes and restore the callers canvas state
+ok 168 - consecutive entries coalesce state writes and restore the callers canvas state
+  ---
+  duration_ms: 6.515562
+  type: 'test'
+  ...
+# Subtest: culled and transparent entries preserve Canvas invalid-alpha inheritance
+ok 169 - culled and transparent entries preserve Canvas invalid-alpha inheritance
+  ---
+  duration_ms: 2.20696
+  type: 'test'
+  ...
+# Subtest: outer shadows, filters and compositing modes keep the original draw path
+ok 170 - outer shadows, filters and compositing modes keep the original draw path
+  ---
+  duration_ms: 12.651657
+  type: 'test'
+  ...
+# Subtest: resize and DPR changes recreate text sprites and lost-display flushes discard stale queues
+ok 171 - resize and DPR changes recreate text sprites and lost-display flushes discard stale queues
+  ---
+  duration_ms: 3.265751
+  type: 'test'
+  ...
+# Subtest: getSession clears a server-rejected 401 session
+ok 172 - getSession clears a server-rejected 401 session
+  ---
+  duration_ms: 97.89116
+  type: 'test'
+  ...
+# Subtest: getSession clears a server-rejected 403 session
+ok 173 - getSession clears a server-rejected 403 session
+  ---
+  duration_ms: 39.629303
+  type: 'test'
+  ...
+# Subtest: refreshSession clears a server-rejected 401 session
+ok 174 - refreshSession clears a server-rejected 401 session
+  ---
+  duration_ms: 27.234018
+  type: 'test'
+  ...
+# Subtest: refreshSession clears a server-rejected 403 session
+ok 175 - refreshSession clears a server-rejected 403 session
+  ---
+  duration_ms: 23.421037
+  type: 'test'
+  ...
+# Subtest: valid server-issued player session remains available
+ok 176 - valid server-issued player session remains available
+  ---
+  duration_ms: 27.323268
+  type: 'test'
+  ...
+# Subtest: getSession cannot restore or emit stale auth events after sign-out (200)
+ok 177 - getSession cannot restore or emit stale auth events after sign-out (200)
+  ---
+  duration_ms: 15.075572
+  type: 'test'
+  ...
+# Subtest: getSession cannot restore or emit stale auth events after sign-out (401)
+ok 178 - getSession cannot restore or emit stale auth events after sign-out (401)
+  ---
+  duration_ms: 18.083911
+  type: 'test'
+  ...
+# Subtest: getSession cannot restore or emit stale auth events after sign-out (403)
+ok 179 - getSession cannot restore or emit stale auth events after sign-out (403)
+  ---
+  duration_ms: 20.683518
+  type: 'test'
+  ...
+# Subtest: getSession returns the signed-out state when an old validation fails on the network
+ok 180 - getSession returns the signed-out state when an old validation fails on the network
+  ---
+  duration_ms: 17.067052
+  type: 'test'
+  ...
+# Subtest: getSession cannot overwrite or clear an account switched during validation (200)
+ok 181 - getSession cannot overwrite or clear an account switched during validation (200)
+  ---
+  duration_ms: 25.736785
+  type: 'test'
+  ...
+# Subtest: getSession cannot overwrite or clear an account switched during validation (401)
+ok 182 - getSession cannot overwrite or clear an account switched during validation (401)
+  ---
+  duration_ms: 21.986339
+  type: 'test'
+  ...
+# Subtest: refreshSession cannot restore or emit stale auth events after sign-out (200)
+ok 183 - refreshSession cannot restore or emit stale auth events after sign-out (200)
+  ---
+  duration_ms: 19.504558
+  type: 'test'
+  ...
+# Subtest: refreshSession cannot restore or emit stale auth events after sign-out (401)
+ok 184 - refreshSession cannot restore or emit stale auth events after sign-out (401)
+  ---
+  duration_ms: 17.921379
+  type: 'test'
+  ...
+# Subtest: refreshSession cannot restore or emit stale auth events after sign-out (403)
+ok 185 - refreshSession cannot restore or emit stale auth events after sign-out (403)
+  ---
+  duration_ms: 19.26675
+  type: 'test'
+  ...
+# Subtest: refreshSession returns the signed-out state when an old validation fails on the network
+ok 186 - refreshSession returns the signed-out state when an old validation fails on the network
+  ---
+  duration_ms: 17.181381
+  type: 'test'
+  ...
+# Subtest: refreshSession cannot overwrite or clear an account switched during validation (200)
+ok 187 - refreshSession cannot overwrite or clear an account switched during validation (200)
+  ---
+  duration_ms: 13.492574
+  type: 'test'
+  ...
+# Subtest: refreshSession cannot overwrite or clear an account switched during validation (401)
+ok 188 - refreshSession cannot overwrite or clear an account switched during validation (401)
+  ---
+  duration_ms: 19.717387
+  type: 'test'
+  ...
+# Subtest: auth revisions reject stale validation even when a later sign-in reuses a token
+ok 189 - auth revisions reject stale validation even when a later sign-in reuses a token
+  ---
+  duration_ms: 10.479467
+  type: 'test'
+  ...
+# Subtest: getSession shares auth revisions with clients created after reinitialization
+ok 190 - getSession shares auth revisions with clients created after reinitialization
+  ---
+  duration_ms: 10.113087
+  type: 'test'
+  ...
+# Subtest: refreshSession shares auth revisions with clients created after reinitialization
+ok 191 - refreshSession shares auth revisions with clients created after reinitialization
+  ---
+  duration_ms: 14.243221
+  type: 'test'
+  ...
+# Subtest: reinitializing the auth client cannot let an earlier signInWithPassword undo sign-out
+ok 192 - reinitializing the auth client cannot let an earlier signInWithPassword undo sign-out
+  ---
+  duration_ms: 11.108764
+  type: 'test'
+  ...
+# Subtest: reinitializing the auth client cannot let an earlier signUp undo sign-out
+ok 193 - reinitializing the auth client cannot let an earlier signUp undo sign-out
+  ---
+  duration_ms: 11.964563
+  type: 'test'
+  ...
+# Subtest: an existing client can cancel sign-in from a client created after reinitialization
+ok 194 - an existing client can cancel sign-in from a client created after reinitialization
+  ---
+  duration_ms: 15.122013
+  type: 'test'
+  ...
+# Subtest: a pending signInWithPassword cannot sign the user back in after sign-out
+ok 195 - a pending signInWithPassword cannot sign the user back in after sign-out
+  ---
+  duration_ms: 10.991491
+  type: 'test'
+  ...
+# Subtest: a pending signUp cannot sign the user back in after sign-out
+ok 196 - a pending signUp cannot sign the user back in after sign-out
+  ---
+  duration_ms: 10.55097
+  type: 'test'
+  ...
+# Subtest: out-of-order sign-in responses preserve the latest requested account
+ok 197 - out-of-order sign-in responses preserve the latest requested account
+  ---
+  duration_ms: 20.562167
+  type: 'test'
+  ...
+# Subtest: desktop blocks origin spoofing, redirects, webviews and executable external protocols
+ok 198 - desktop blocks origin spoofing, redirects, webviews and executable external protocols
+  ---
+  duration_ms: 2.040073
+  type: 'test'
+  ...
+# Subtest: authoritative snapshot disguises refresh the real remote identity and discard obsolete pending sheets
+ok 199 - authoritative snapshot disguises refresh the real remote identity and discard obsolete pending sheets
+  ---
+  duration_ms: 15.237293
+  type: 'test'
+  ...
+# Subtest: legacy snapshots never materialize or interpolate the local player as a remote
+ok 200 - legacy snapshots never materialize or interpolate the local player as a remote
+  ---
+  duration_ms: 13.945543
+  type: 'test'
+  ...
+# Subtest: snap2 keeps self in its delta cache while applying only other players visually
+ok 201 - snap2 keeps self in its delta cache while applying only other players visually
+  ---
+  duration_ms: 7.671189
+  type: 'test'
+  ...
+# Subtest: stale map snapshots and AOI exits retain existing protocol behavior
+ok 202 - stale map snapshots and AOI exits retain existing protocol behavior
+  ---
+  duration_ms: 7.780422
+  type: 'test'
+  ...
+# Subtest: local health, down/revive and status routes remain independent of visual self suppression
+ok 203 - local health, down/revive and status routes remain independent of visual self suppression
+  ---
+  duration_ms: 10.485927
+  type: 'test'
+  ...
+# Subtest: a full resync after a missed removal removes server ghosts and preserves local story entities
+ok 204 - a full resync after a missed removal removes server ghosts and preserves local story entities
+  ---
+  duration_ms: 8.431964
+  type: 'test'
+  ...
+# Subtest: full removal inference is deduplicated, epoch guarded, and only applies after a valid codec update
+ok 205 - full removal inference is deduplicated, epoch guarded, and only applies after a valid codec update
+  ---
+  duration_ms: 8.461557
+  type: 'test'
+  ...
+# Subtest: a removed server mob reappears through the real snapshot path without stale interpolation
+ok 206 - a removed server mob reappears through the real snapshot path without stale interpolation
+  ---
+  duration_ms: 10.557965
+  type: 'test'
+  ...
+# Subtest: server mutation snapshots toggle real variants and never confuse burn DPS with mutation
+ok 207 - server mutation snapshots toggle real variants and never confuse burn DPS with mutation
+  ---
+  duration_ms: 9.984723
+  type: 'test'
+  ...
+# Subtest: a stationary settling snapshot stops extrapolation before quiet idle
+ok 208 - a stationary settling snapshot stops extrapolation before quiet idle
+  ---
+  duration_ms: 10.50199
+  type: 'test'
+  ...
+# Subtest: configured survey success keeps the public payload and promises only administrative review
+ok 209 - configured survey success keeps the public payload and promises only administrative review
+  ---
+  duration_ms: 7.657039
+  type: 'test'
+  ...
+# Subtest: survey approval status does not claim a reward was delivered
+ok 210 - survey approval status does not claim a reward was delivered
+  ---
+  duration_ms: 3.686232
+  type: 'test'
+  ...
+# Subtest: survey rejects oversized Unicode UTF-8 before Gateway and preserves editable draft
+ok 211 - survey rejects oversized Unicode UTF-8 before Gateway and preserves editable draft
+  ---
+  duration_ms: 5.896726
+  type: 'test'
+  ...
+# Subtest: survey rejects oversized nested JSON escaping with Unicode and control characters before Gateway and preserves editable draft
+ok 212 - survey rejects oversized nested JSON escaping with Unicode and control characters before Gateway and preserves editable draft
+  ---
+  duration_ms: 4.070502
+  type: 'test'
+  ...
+# Subtest: Tâm Ma discussion cannot cast a vote; voting and results follow the server phase
+ok 213 - Tâm Ma discussion cannot cast a vote; voting and results follow the server phase
+  ---
+  duration_ms: 98.111783
+  type: 'test'
+  ...
+# Subtest: Tâm Ma ghost only observes votes and accepted leave clears the activity UI
+ok 214 - Tâm Ma ghost only observes votes and accepted leave clears the activity UI
+  ---
+  duration_ms: 64.84431
+  type: 'test'
+  ...
+# Subtest: Tâm Ma basic lobby exposes supported settings and remains open every day
+ok 215 - Tâm Ma basic lobby exposes supported settings and remains open every day
+  ---
+  duration_ms: 71.411236
+  type: 'test'
+  ...
+# Subtest: Tâm Ma capability lobby exposes working secondary-role settings and labels unsupported options
+ok 216 - Tâm Ma capability lobby exposes working secondary-role settings and labels unsupported options
+  ---
+  duration_ms: 59.33891
+  type: 'test'
+  ...
+# Subtest: Tâm Ma advanced lobby toggle requires an explicit capability and reacts when capabilities change
+ok 217 - Tâm Ma advanced lobby toggle requires an explicit capability and reacts when capabilities change
+  ---
+  duration_ms: 52.552668
+  type: 'test'
+  ...
+# Subtest: Tâm Ma advanced toggle and Huyễn Hình use the accepted capability and observed-mask contract
+ok 218 - Tâm Ma advanced toggle and Huyễn Hình use the accepted capability and observed-mask contract
+  ---
+  duration_ms: 55.426235
+  type: 'test'
+  ...
+# Subtest: Tâm Ma advanced sabotage exposes supported repairs and omits an unavailable ferry
+ok 219 - Tâm Ma advanced sabotage exposes supported repairs and omits an unavailable ferry
+  ---
+  duration_ms: 58.444973
+  type: 'test'
+  ...
+# Subtest: Tâm Ma advanced ferry, hound food and optional proof settings send only their public commands
+ok 220 - Tâm Ma advanced ferry, hound food and optional proof settings send only their public commands
+  ---
+  duration_ms: 51.269932
+  type: 'test'
+  ...
+# Subtest: Tâm Ma mirror and ghost summon controls follow server support, proximity and one-use state
+ok 221 - Tâm Ma mirror and ghost summon controls follow server support, proximity and one-use state
+  ---
+  duration_ms: 51.958363
+  type: 'test'
+  ...
+# Subtest: Tâm Ma guardian and medium controls use the public role commands and stop after use or death
+ok 222 - Tâm Ma guardian and medium controls use the public role commands and stop after use or death
+  ---
+  duration_ms: 49.597595
+  type: 'test'
+  ...
+# Subtest: Tâm Ma Chưởng Đăng sees the lamp wall remotely and sealed role display follows the server
+ok 223 - Tâm Ma Chưởng Đăng sees the lamp wall remotely and sealed role display follows the server
+  ---
+  duration_ms: 54.667569
+  type: 'test'
+  ...
+# Subtest: Tâm Ma personal task completion offers the public talisman choices and tracks the server shield
+ok 224 - Tâm Ma personal task completion offers the public talisman choices and tracks the server shield
+  ---
+  duration_ms: 46.570179
+  type: 'test'
+  ...
+# Subtest: Tâm Ma Chiếu Ảnh targets a nearby player and shows only the accepted server result
+ok 225 - Tâm Ma Chiếu Ảnh targets a nearby player and shows only the accepted server result
+  ---
+  duration_ms: 43.399075
+  type: 'test'
+  ...
+# Subtest: Tâm Ma talisman choice is closed on death and never opens during meetings or results
+ok 226 - Tâm Ma talisman choice is closed on death and never opens during meetings or results
+  ---
+  duration_ms: 187.647097
+  type: 'test'
+  ...
+1..226
+# tests 226
+# suites 0
+# pass 225
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1405.166868

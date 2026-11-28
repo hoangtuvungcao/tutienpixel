@@ -1,0 +1,169 @@
+{
+  "startedAt": "2026-11-28T19:37:23.911Z",
+  "finishedAt": "2026-11-28T19:39:05.593Z",
+  "labName": "game2-final-capacity-20261129-smoke-r2",
+  "phase": "startup",
+  "pass": false,
+  "measurementStarted": false,
+  "error": "Both frozen games did not become ready.",
+  "states": [
+    {
+      "id": "c46537deb64fe14bbb6e2ef5d0d3f19bb930e2c26f02e292dfcf089654108b11",
+      "role": "h5-db",
+      "status": "running",
+      "running": true,
+      "exitCode": 0,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:24.19843394Z",
+      "finishedAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "id": "a81ed28cc8341d181291e59e8510ccadadb6890b1f6c9362f9af3c3a54e40987",
+      "role": "pixel-db",
+      "status": "running",
+      "running": true,
+      "exitCode": 0,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:27.556056057Z",
+      "finishedAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "id": "3e89ed5018ef9d293b63709a7fe07ca340673421ef17f41699ffe3f461be880b",
+      "role": "pixel",
+      "status": "exited",
+      "running": false,
+      "exitCode": 1,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:34.649854375Z",
+      "finishedAt": "2026-11-28T19:37:34.752715676Z"
+    },
+    {
+      "id": "59acbe4a0013d81c1d07cfc27c7d220782a2a1cac579779d5a3e75b1bfd57d23",
+      "role": "h5",
+      "status": "exited",
+      "running": false,
+      "exitCode": 1,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:34.384721843Z",
+      "finishedAt": "2026-11-28T19:37:34.488746511Z"
+    }
+  ],
+  "changes": [
+    {
+      "at": "2026-11-28T19:37:24.446Z",
+      "id": "c46537deb64fe14bbb6e2ef5d0d3f19bb930e2c26f02e292dfcf089654108b11",
+      "role": "h5-db",
+      "status": "running",
+      "running": true,
+      "exitCode": 0,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:24.19843394Z",
+      "finishedAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "at": "2026-11-28T19:37:27.677Z",
+      "id": "a81ed28cc8341d181291e59e8510ccadadb6890b1f6c9362f9af3c3a54e40987",
+      "role": "pixel-db",
+      "status": "running",
+      "running": true,
+      "exitCode": 0,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:27.556056057Z",
+      "finishedAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "at": "2026-11-28T19:37:34.920Z",
+      "id": "3e89ed5018ef9d293b63709a7fe07ca340673421ef17f41699ffe3f461be880b",
+      "role": "pixel",
+      "status": "exited",
+      "running": false,
+      "exitCode": 1,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:34.649854375Z",
+      "finishedAt": "2026-11-28T19:37:34.752715676Z"
+    },
+    {
+      "at": "2026-11-28T19:37:34.930Z",
+      "id": "59acbe4a0013d81c1d07cfc27c7d220782a2a1cac579779d5a3e75b1bfd57d23",
+      "role": "h5",
+      "status": "exited",
+      "running": false,
+      "exitCode": 1,
+      "oomKilled": false,
+      "error": "",
+      "startedAt": "2026-11-28T19:37:34.384721843Z",
+      "finishedAt": "2026-11-28T19:37:34.488746511Z"
+    }
+  ],
+  "observerErrors": [],
+  "logs": {
+    "h5": {
+      "path": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-2026-11-28T19-33-14-392Z.smoke.startup-r2.json.h5.server.log",
+      "bytes": 113,
+      "sha256": "f4ee55c38ab8de9e3d07c5f2bb8307b3d729e7907fb805fd5027fde00d6a8878",
+      "tail": [
+        "Error: APP_ENV=production requires an explicit WS_MAX_CONNECTIONS admission ceiling measured for this deployment"
+      ]
+    },
+    "pixel": {
+      "path": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-2026-11-28T19-33-14-392Z.smoke.startup-r2.json.pixel.server.log",
+      "bytes": 113,
+      "sha256": "f4ee55c38ab8de9e3d07c5f2bb8307b3d729e7907fb805fd5027fde00d6a8878",
+      "tail": [
+        "Error: APP_ENV=production requires an explicit WS_MAX_CONNECTIONS admission ceiling measured for this deployment"
+      ]
+    },
+    "h5-db": {
+      "path": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-2026-11-28T19-33-14-392Z.smoke.startup-r2.json.h5-db.server.log",
+      "bytes": 3204,
+      "sha256": "099c4afff905faaac04f9446408f2db1a794bebee72eef7a8392aa43c904cd8c",
+      "tail": [
+        "2026-11-28 19:37:26.712 UTC [67] LOG:  shutting down",
+        "2026-11-28 19:37:26.714 UTC [67] LOG:  checkpoint starting: shutdown immediate",
+        "2026-11-28 19:37:26.974 UTC [67] LOG:  checkpoint complete: wrote 931 buffers (11.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.045 s, sync=0.204 s, total=0.262 s; sync files=301, longest=0.177 s, average=0.001 s; distance=4328 kB, estimate=4328 kB; lsn=0/1936028, redo lsn=0/1936028",
+        "2026-11-28 19:37:26.978 UTC [66] LOG:  database system is shut down",
+        " done",
+        "server stopped",
+        "PostgreSQL init process complete; ready for start up.",
+        "initdb: warning: enabling \"trust\" authentication for local connections",
+        "initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.",
+        "2026-11-28 19:37:27.012 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+        "2026-11-28 19:37:27.012 UTC [1] LOG:  listening on IPv4 address \"0.0.0.0\", port 5432",
+        "2026-11-28 19:37:27.012 UTC [1] LOG:  listening on IPv6 address \"::\", port 5432",
+        "2026-11-28 19:37:27.024 UTC [1] LOG:  listening on Unix socket \"/var/run/postgresql/.s.PGSQL.5432\"",
+        "2026-11-28 19:37:27.026 UTC [88] LOG:  database system was shut down at 2026-11-28 19:37:26 UTC",
+        "2026-11-28 19:37:27.028 UTC [1] LOG:  database system is ready to accept connections"
+      ]
+    },
+    "pixel-db": {
+      "path": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-2026-11-28T19-33-14-392Z.smoke.startup-r2.json.pixel-db.server.log",
+      "bytes": 3282,
+      "sha256": "71d93a9112af1aba98bc29954b1e1eb75bafc685adbdd8c5d1afd52da9759b18",
+      "tail": [
+        "2026-11-28 19:37:32.163 UTC [85] LOG:  checkpoint starting: shutdown immediate",
+        "2026-11-28 19:37:32.421 UTC [85] LOG:  checkpoint complete: wrote 931 buffers (11.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.009 s, sync=0.237 s, total=0.259 s; sync files=301, longest=0.213 s, average=0.001 s; distance=4328 kB, estimate=4328 kB; lsn=0/1936038, redo lsn=0/1936038",
+        "2026-11-28 19:37:32.425 UTC [84] LOG:  database system is shut down",
+        " done",
+        "server stopped",
+        "PostgreSQL init process complete; ready for start up.",
+        "initdb: warning: enabling \"trust\" authentication for local connections",
+        "initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.",
+        "2026-11-28 19:37:32.507 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+        "2026-11-28 19:37:32.507 UTC [1] LOG:  listening on IPv4 address \"0.0.0.0\", port 5432",
+        "2026-11-28 19:37:32.507 UTC [1] LOG:  listening on IPv6 address \"::\", port 5432",
+        "2026-11-28 19:37:32.508 UTC [1] LOG:  listening on Unix socket \"/var/run/postgresql/.s.PGSQL.5432\"",
+        "2026-11-28 19:37:32.518 UTC [112] LOG:  database system was shut down at 2026-11-28 19:37:32 UTC",
+        "2026-11-28 19:37:32.521 UTC [113] FATAL:  the database system is starting up",
+        "2026-11-28 19:37:32.607 UTC [1] LOG:  database system is ready to accept connections"
+      ]
+    }
+  },
+  "automaticOwnedResourceRollback": true
+}

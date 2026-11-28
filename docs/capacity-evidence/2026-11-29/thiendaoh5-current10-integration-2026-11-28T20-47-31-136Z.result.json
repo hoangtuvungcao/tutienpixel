@@ -1,0 +1,37 @@
+{
+  "game": "thiendaoh5",
+  "startedAt": "2026-11-28T20:47:31.136Z",
+  "finishedAt": "2026-11-28T20:48:07.904Z",
+  "steps": [
+    {
+      "args": [
+        "scripts/verify-projects.mjs",
+        "thiendaoh5",
+        "--browser",
+        "--assets"
+      ],
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "scripts/verify-basic-audit.mjs",
+        "thiendaoh5"
+      ],
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "scripts/verify-admin.mjs",
+        "thiendaoh5",
+        "--browser"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "sourceStable": true,
+  "afterSha256": "44ac7e475d6a02dfa287c5581554a862a08eab8f2b4415d27cdf7daa4eec4cfc",
+  "binarySha256": "354af8bf0e5220bb9fe25f290683b7c11decd152322fb04325717b1179942fa5",
+  "binaryStable": true,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-current10-integration-2026-11-28T20-47-31-136Z.test.log",
+  "pass": true
+}

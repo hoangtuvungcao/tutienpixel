@@ -1,0 +1,33 @@
+[2m2026-11-28T22:05:30.376899Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.383331Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.389779Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.395961Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.402130Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.407990Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.413587Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.418720Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.425671Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:05:30.431172Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:16.878846Z[0m [33m WARN[0m [2msqlx::query[0m[2m:[0m slow statement: execution time exceeded alert threshold [3msummary[0m[2m=[0m"COMMIT" [3mdb.statement[0m[2m=[0m"" [3mrows_affected[0m[2m=[0m0 [3mrows_returned[0m[2m=[0m0 [3melapsed[0m[2m=[0m1.56745499s [3melapsed_secs[0m[2m=[0m1.5674549899999999 [3mslow_threshold[0m[2m=[0m1s
+[2m2026-11-28T22:08:18.751041Z[0m [33m WARN[0m [2msqlx::query[0m[2m:[0m slow statement: execution time exceeded alert threshold [3msummary[0m[2m=[0m"COMMIT" [3mdb.statement[0m[2m=[0m"" [3mrows_affected[0m[2m=[0m0 [3mrows_returned[0m[2m=[0m0 [3melapsed[0m[2m=[0m1.870168325s [3melapsed_secs[0m[2m=[0m1.8701683249999999 [3mslow_threshold[0m[2m=[0m1s
+[2m2026-11-28T22:08:20.921183Z[0m [33m WARN[0m [2msqlx::query[0m[2m:[0m slow statement: execution time exceeded alert threshold [3msummary[0m[2m=[0m"COMMIT" [3mdb.statement[0m[2m=[0m"" [3mrows_affected[0m[2m=[0m0 [3mrows_returned[0m[2m=[0m0 [3melapsed[0m[2m=[0m2.168505149s [3melapsed_secs[0m[2m=[0m2.168505149 [3mslow_threshold[0m[2m=[0m1s
+[2m2026-11-28T22:08:43.363686Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365010Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365015Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365020Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365024Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365026Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365025Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365028Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365030Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:43.365030Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.582171Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.607927Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.633725Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.672072Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.698094Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.724404Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.756960Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.778780Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.800519Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError
+[2m2026-11-28T22:08:45.821346Z[0m [33m WARN[0m [2mtutienpixel_server::ws[0m[2m:[0m WebSocket writer closed a failed or slow connection [3mreason[0m[2m=[0mSocketError

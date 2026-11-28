@@ -334,10 +334,15 @@ test('server deployment embeds its own SQL source and builds from the independen
   assert.doesNotMatch(dockerfile, /^COPY[^\n]*tutienpixel\//m);
   assert.match(dockerfile, /HEALTHCHECK[^\n]*\\\n\s+CMD curl[^\n]*\/ready/);
   assert.match(dockerfile, /USER 10001:10001/);
-  assert.doesNotMatch(dockerfile, /^COPY[^\n]*(?:data\/[^\n]*\.json|migrations)/m);
+  const staticCatalogCopy = 'COPY data/vetnut_public.json ./data/vetnut_public.json';
+  assert.equal(dockerfile.split('\n').filter(line => line === staticCatalogCopy).length, 1);
+  assert.doesNotMatch(dockerfile.replace(staticCatalogCopy, ''), /^COPY[^\n]*(?:data\/[^\n]*\.json|migrations)/m);
+  const riftCatalog = JSON.parse(fs.readFileSync(new URL('../../data/vetnut_public.json', import.meta.url), 'utf8'));
+  assert.equal(riftCatalog.maps.length, 5);
 
   const ignore = fs.readFileSync(new URL('../../Dockerfile.dockerignore', import.meta.url), 'utf8');
-  assert.match(ignore, /^data$/m);
+  assert.match(ignore, /^data\/\*$/m);
+  assert.deepEqual([...ignore.matchAll(/^!data\/([^\r\n]+)$/gm)].map(match => match[1]), ['vetnut_public.json']);
   assert.match(ignore, /\*\*\/\.secrets/);
   const entrypoint = fs.readFileSync(new URL('../../deploy/entrypoint.sh', import.meta.url), 'utf8');
   assert.doesNotMatch(entrypoint, /for name in|\.json|seed_dir/);

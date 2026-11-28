@@ -5,6 +5,7 @@ WORKDIR /src/tutienpixel
 
 COPY Cargo.toml Cargo.lock database.sql ./
 COPY src ./src
+COPY data/vetnut_public.json ./data/vetnut_public.json
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \

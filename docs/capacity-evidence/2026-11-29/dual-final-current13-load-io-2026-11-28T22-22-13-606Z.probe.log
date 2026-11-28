@@ -1,0 +1,12 @@
+{
+  "verdict": {
+    "pass": true,
+    "reasons": []
+  },
+  "h5": 5,
+  "pixel": 10,
+  "seconds": 180.000717431,
+  "fatalError": null,
+  "out": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current13-load-io-2026-11-28T22-22-13-606Z.report.json"
+}
+COMMON measurement: H5=5, Pixel=10, 180s, 2 CPU/1536 MiB total

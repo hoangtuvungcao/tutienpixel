@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-11-28T19:28:47.952Z",
+  "purpose": "Supplement original external current4 full-test provenance without rewriting its original manifests.",
+  "testGate": {
+    "command": "CARGO_BUILD_JOBS=1 cargo test --all-targets -- --test-threads=4",
+    "testCount": 927,
+    "failed": 0,
+    "testDurationSeconds": 47.35,
+    "originalManifestCoverage": "src/**/*.rs plus six explicitly listed dependency/web/script inputs; original source manifests omit the two JSON inputs listed below.",
+    "rustInputCount": 136,
+    "dependencyInputCount": 6,
+    "beforeAfterOriginalManifestsIdentical": true,
+    "currentRustAndDependencyInputsMatchOriginalAfterManifests": true,
+    "artifacts": {
+      "logPath": {
+        "path": "/tmp/game2-h5-gameplay-current4-20261129.log",
+        "sha256": "c86dd2bf2a3db8c8d9a11ad0fe2ad6e779c44663ee04f4e0cdc574ff7741f55d"
+      },
+      "sourceBefore": {
+        "path": "/tmp/game2-h5-gameplay-current4-src-before-20261129.sha256",
+        "sha256": "9c6d464c278e57e40b0518ed684662426258c3d9e3bd868d6c9cfcc26d704271"
+      },
+      "sourceAfter": {
+        "path": "/tmp/game2-h5-gameplay-current4-src-after-20261129.sha256",
+        "sha256": "9c6d464c278e57e40b0518ed684662426258c3d9e3bd868d6c9cfcc26d704271"
+      },
+      "dependenciesBefore": {
+        "path": "/tmp/game2-h5-gameplay-current4-deps-before-20261129.sha256",
+        "sha256": "e7493cfb7e869a79f333d3075417c7bf007919d1c2ee99c9b20ed9c287283ad6"
+      },
+      "dependenciesAfter": {
+        "path": "/tmp/game2-h5-gameplay-current4-deps-after-20261129.sha256",
+        "sha256": "e7493cfb7e869a79f333d3075417c7bf007919d1c2ee99c9b20ed9c287283ad6"
+      }
+    }
+  },
+  "historicalAllInputRelease": {
+    "beforeManifest": "../artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T18-02-33-095Z.before.json",
+    "afterManifest": "../artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T18-02-33-095Z.after.json",
+    "result": "../artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T18-02-33-095Z.result.json",
+    "startedAt": "2026-11-28T18:02:33.095Z",
+    "finishedAt": "2026-11-28T18:05:06.963Z",
+    "sourceStable": true,
+    "inputSha256": "f8496f1caca0b9358fbeee0088e63fe72af937887266b421ab2c73dc11c3681d"
+  },
+  "supplementalJsonInputs": [
+    {
+      "path": "src/systems/tong_van_routes.json",
+      "currentSha256": "0a8c16b28299c93e2ec88d1496d5325e211be22f96a8e4edf392ca95d37a3a64",
+      "historicalBeforeSha256": "0a8c16b28299c93e2ec88d1496d5325e211be22f96a8e4edf392ca95d37a3a64",
+      "historicalAfterSha256": "0a8c16b28299c93e2ec88d1496d5325e211be22f96a8e4edf392ca95d37a3a64",
+      "lastModifiedAt": "2026-11-28T15:47:46.380Z",
+      "matchesHistoricalBeforeAndAfter": true,
+      "lastModifiedBeforeHistoricalReleaseStarted": true
+    },
+    {
+      "path": "src/systems/tong_van_rewards.json",
+      "currentSha256": "d0cd1d730f6fddccd45488aa8cf8316024b9eb7a884e858fba9d6b735393ebe4",
+      "historicalBeforeSha256": "d0cd1d730f6fddccd45488aa8cf8316024b9eb7a884e858fba9d6b735393ebe4",
+      "historicalAfterSha256": "d0cd1d730f6fddccd45488aa8cf8316024b9eb7a884e858fba9d6b735393ebe4",
+      "lastModifiedAt": "2026-11-28T15:53:11.969Z",
+      "matchesHistoricalBeforeAndAfter": true,
+      "lastModifiedBeforeHistoricalReleaseStarted": true
+    }
+  ],
+  "coverageLimitation": "The two JSON inputs were not captured contemporaneously before and after current4. Their identical hashes in the prior source-stable all-input release and current files, plus modification times predating that historical release, are supplemental evidence. This sidecar does not relabel or modify the original current4 manifests.",
+  "decision": "Reuse current4 success with this explicit supplemental attestation; guard every source file, including both JSON inputs, again in the new release helper."
+}

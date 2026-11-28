@@ -26,18 +26,41 @@ fn next_sequence(player: &OnlinePlayer) -> u64 {
 
 fn sequence_valid(player: &OnlinePlayer) -> bool {
     let sequence = &player.save["flags"]["market_sequence"];
-    sequence.is_null() || sequence.as_u64().is_some_and(|sequence| sequence <= MAX_SEQUENCE)
+    sequence.is_null()
+        || sequence
+            .as_u64()
+            .is_some_and(|sequence| sequence <= MAX_SEQUENCE)
 }
 
 fn request_error(player: &OnlinePlayer, code: &str, why: &str) -> Value {
     json!({"ok":false,"code":code,"why":why,"nextRequestSeq":next_sequence(player)})
 }
 
+/// Validate the whole incoming bundle against the same slot/stack policy as
+/// ordinary inventory. Stage additions so two new item kinds cannot both
+/// consume the last free slot; escrow is untouched until the bundle fits.
+fn can_receive_items<'a>(
+    state: &AppState,
+    save: &Value,
+    items: impl IntoIterator<Item = (&'a str, u32)>,
+) -> bool {
+    let mut staged = json!({"bag":save["bag"],"bagSlots":save["bagSlots"]});
+    for (id, quantity) in items {
+        if !super::public_rules::can_add(state, &staged, id, quantity) {
+            return false;
+        }
+        add_bag_item(&mut staged, id, quantity);
+    }
+    true
+}
+
 /// Only consumed ordinary escrow is removable. The durable sequence watermark
 /// rejects old packets even after both their listing and response age out.
 /// Legacy requests without a sequence are rejected, including after migration.
 pub(super) fn prune_settled(state: &AppState) {
-    state.market.retain(|_, row| row.auction.is_some() || !row.claimed);
+    state
+        .market
+        .retain(|_, row| row.auction.is_some() || !row.claimed);
 }
 
 fn fail(why: &str) -> Value {
@@ -178,19 +201,32 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
         let mut reply = execute(state, p, cmd, payload, AppState::now_ms());
         reply["nextRequestSeq"] = if sequence_valid(p) && next_sequence(p) <= MAX_SEQUENCE {
             json!(next_sequence(p))
-        } else { Value::Null };
+        } else {
+            Value::Null
+        };
         return reply;
     }
     if !sequence_valid(p) {
         return json!({"ok":false,"code":"market_sequence_unavailable","nextRequestSeq":null,
             "why":"Mã giao dịch chợ cần được quản trị viên kiểm tra. Tiền và vật phẩm đang được giữ nguyên."});
     }
-    let Some(sequence) = payload.get("requestSeq").and_then(Value::as_u64)
-        .filter(|sequence| (1..=MAX_SEQUENCE).contains(sequence)) else {
-        return request_error(p, "market_sequence_required", "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.");
+    let Some(sequence) = payload
+        .get("requestSeq")
+        .and_then(Value::as_u64)
+        .filter(|sequence| (1..=MAX_SEQUENCE).contains(sequence))
+    else {
+        return request_error(
+            p,
+            "market_sequence_required",
+            "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.",
+        );
     };
     let Some(request) = request else {
-        return request_error(p, "market_sequence_required", "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.");
+        return request_error(
+            p,
+            "market_sequence_required",
+            "Hãy mở lại bảng chợ để đồng bộ mã giao dịch.",
+        );
     };
     let key = fingerprint(cmd, payload);
     let transaction = state.transact_market(p, |p| {
@@ -213,10 +249,24 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
             }
         }
         if sequence < next_sequence(p) {
-            return (request_error(p, "market_request_expired", "Giao dịch này đã được xử lý. Hãy kiểm tra túi và mở lại bảng chợ."), false);
+            return (
+                request_error(
+                    p,
+                    "market_request_expired",
+                    "Giao dịch này đã được xử lý. Hãy kiểm tra túi và mở lại bảng chợ.",
+                ),
+                false,
+            );
         }
         if sequence != next_sequence(p) {
-            return (request_error(p, "market_sequence_conflict", "Hãy đồng bộ bảng chợ trước khi thực hiện giao dịch tiếp theo."), false);
+            return (
+                request_error(
+                    p,
+                    "market_sequence_conflict",
+                    "Hãy đồng bộ bảng chợ trước khi thực hiện giao dịch tiếp theo.",
+                ),
+                false,
+            );
         }
         let mut result = execute(state, p, cmd, payload, AppState::now_ms());
         if result.get("ok").and_then(Value::as_bool) != Some(true) {
@@ -238,10 +288,16 @@ pub(super) fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload:
                 p.save["flags"]["market_requests"] = json!({});
             }
             let cache = p.save["flags"]["market_requests"].as_object_mut().unwrap();
-            cache.insert(id.into(), json!({"request":key,"result":result,"sequence":sequence}));
+            cache.insert(
+                id.into(),
+                json!({"request":key,"result":result,"sequence":sequence}),
+            );
             while cache.len() > MAX_REQUESTS {
-                if let Some(first) = cache.iter().min_by_key(|(_, row)| row["sequence"].as_u64().unwrap_or(0))
-                    .map(|(id, _)| id.clone()) {
+                if let Some(first) = cache
+                    .iter()
+                    .min_by_key(|(_, row)| row["sequence"].as_u64().unwrap_or(0))
+                    .map(|(id, _)| id.clone())
+                {
                     cache.remove(&first);
                 } else {
                     break;
@@ -274,10 +330,16 @@ mod tests {
     // Explicit protocol/replay tests below call super::handle with raw packets.
     fn handle(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value) -> Value {
         let mut payload = payload.clone();
-        if matches!(cmd, "market.dang" | "market.mua" | "market.rut" | "market.nhan") {
-            let id = payload["requestId"].as_str().map(str::to_owned)
+        if matches!(
+            cmd,
+            "market.dang" | "market.mua" | "market.rut" | "market.nhan"
+        ) {
+            let id = payload["requestId"]
+                .as_str()
+                .map(str::to_owned)
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
-            let sequence = p.save["flags"]["market_requests"][&id]["request"]["requestSeq"].as_u64()
+            let sequence = p.save["flags"]["market_requests"][&id]["request"]["requestSeq"]
+                .as_u64()
                 .unwrap_or_else(|| next_sequence(p));
             payload["requestId"] = json!(id);
             payload["requestSeq"] = json!(sequence);
@@ -379,7 +441,15 @@ mod tests {
         );
         state.market.get_mut(id).unwrap().created_at = AppState::now_ms() - TTL_MS - 1;
         let own = handle(&state, &mut p, "market.cuatoi", &json!({}));
-        assert_eq!(own["hang"], json!([]));
+        assert_eq!(own["hang"].as_array().unwrap().len(), 1);
+        assert_eq!(own["hang"][0]["id"], id);
+        assert_eq!(own["hang"][0]["mine"], true);
+        assert_eq!(own["dangTreo"], 0);
+        assert!(own["hang"][0]["expiresAt"].as_i64().unwrap() <= own["bayGio"].as_i64().unwrap());
+        assert_eq!(
+            handle(&state, &mut p, "market.xem", &json!({}))["hang"],
+            json!([])
+        );
         assert_eq!(own["cho"]["items"], json!([["linh_ngu", 2]]));
         assert_eq!(
             handle(&state, &mut p, "market.nhan", &json!({}))["ok"],
@@ -460,8 +530,16 @@ mod tests {
         assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
         assert_eq!(p.save["bound"]["linh_ngu"], 3);
         p.save["flags"]["market_requests"] = json!({});
-        assert_eq!(super::handle(&state, &mut p, "market.dang", &json!({"itemId":"linh_ngu", "qty":2,
-            "price":101,"requestId":"unbound","requestSeq":old_sequence}))["ok"], false);
+        assert_eq!(
+            super::handle(
+                &state,
+                &mut p,
+                "market.dang",
+                &json!({"itemId":"linh_ngu", "qty":2,
+            "price":101,"requestId":"unbound","requestSeq":old_sequence})
+            )["ok"],
+            false
+        );
         assert_eq!(bag_item_count(&p.save, "linh_ngu"), 5);
     }
 
@@ -546,7 +624,9 @@ mod tests {
         let first = json!({"itemId":"linh_ngu","qty":2,"price":100,
             "requestId":"first-post","requestSeq":1});
         for turn in 0..(MAX_REQUESTS + 2) {
-            let post = if turn == 0 { first.clone() } else {
+            let post = if turn == 0 {
+                first.clone()
+            } else {
                 json!({"itemId":"linh_ngu","qty":2,"price":100,
                     "requestId":format!("post-{turn}"),"requestSeq":next_sequence(&p)})
             };
@@ -556,15 +636,31 @@ mod tests {
                 "requestId":format!("withdraw-{turn}"),"requestSeq":next_sequence(&p)});
             let withdrawn = super::handle(&state, &mut p, "market.rut", &withdraw);
             assert_eq!(withdrawn["ok"], true, "{withdrawn}");
-            assert_eq!(super::handle(&state, &mut p, "market.rut", &withdraw), withdrawn);
+            assert_eq!(
+                super::handle(&state, &mut p, "market.rut", &withdraw),
+                withdrawn
+            );
             assert_eq!(bag_item_count(&p.save, "linh_ngu"), 2);
-            assert!(state.market.is_empty(), "consumed escrow must not accumulate tombstones");
+            assert!(
+                state.market.is_empty(),
+                "consumed escrow must not accumulate tombstones"
+            );
         }
-        assert_eq!(p.save["flags"]["market_requests"].as_object().unwrap().len(), MAX_REQUESTS);
-        assert!(p.save["flags"]["market_requests"].get("first-post").is_none());
+        assert_eq!(
+            p.save["flags"]["market_requests"]
+                .as_object()
+                .unwrap()
+                .len(),
+            MAX_REQUESTS
+        );
+        assert!(p.save["flags"]["market_requests"]
+            .get("first-post")
+            .is_none());
         let restored = test_support::state();
-        let account = crate::state::test_support::saved_accounts(&state).into_iter()
-            .find(|account| account.user_id == p.user_id).unwrap();
+        let account = crate::state::test_support::saved_accounts(&state)
+            .into_iter()
+            .find(|account| account.user_id == p.user_id)
+            .unwrap();
         p.save = account.save.clone();
         restored.accounts.insert(account.user_id.clone(), account);
         let before = p.save.clone();
@@ -580,25 +676,59 @@ mod tests {
         let mut p = player(&state);
         p.save["bag"] = json!({"linh_ngu":4});
         let before = p.save.clone();
-        for sequence in [Value::Null, json!(0), json!(-1), json!(1.5), json!(MAX_SEQUENCE + 1), json!(2)] {
-            let result = super::handle(&state, &mut p, "market.dang", &json!({
-                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid","requestSeq":sequence}));
+        for sequence in [
+            Value::Null,
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!(MAX_SEQUENCE + 1),
+            json!(2),
+        ] {
+            let result = super::handle(
+                &state,
+                &mut p,
+                "market.dang",
+                &json!({
+                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid","requestSeq":sequence}),
+            );
             assert_eq!(result["ok"], false, "{result}");
             assert_eq!(result["nextRequestSeq"], 1);
             assert_eq!(p.save, before);
             assert!(state.market.is_empty());
         }
-        let result = super::handle(&state, &mut p, "market.dang", &json!({
-            "itemId":"linh_ngu","qty":2,"price":100,"requestSeq":1}));
+        let result = super::handle(
+            &state,
+            &mut p,
+            "market.dang",
+            &json!({
+            "itemId":"linh_ngu","qty":2,"price":100,"requestSeq":1}),
+        );
         assert_eq!(result["code"], "market_sequence_required");
         assert_eq!(p.save, before);
-        assert_eq!(super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"], 1);
-        for watermark in [json!(MAX_SEQUENCE), json!(MAX_SEQUENCE + 1), json!(u64::MAX), json!(-1), json!("bad")] {
+        assert_eq!(
+            super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"],
+            1
+        );
+        for watermark in [
+            json!(MAX_SEQUENCE),
+            json!(MAX_SEQUENCE + 1),
+            json!(u64::MAX),
+            json!(-1),
+            json!("bad"),
+        ] {
             p.save["flags"]["market_sequence"] = watermark;
             let before = p.save.clone();
-            assert!(super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"].is_null());
-            let result = super::handle(&state, &mut p, "market.dang", &json!({
-                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid-state","requestSeq":1}));
+            assert!(
+                super::handle(&state, &mut p, "market.cuatoi", &json!({}))["nextRequestSeq"]
+                    .is_null()
+            );
+            let result = super::handle(
+                &state,
+                &mut p,
+                "market.dang",
+                &json!({
+                "itemId":"linh_ngu","qty":2,"price":100,"requestId":"invalid-state","requestSeq":1}),
+            );
             assert_eq!(result["ok"], false);
             assert_eq!(p.save, before);
             assert!(state.market.is_empty());
@@ -611,31 +741,553 @@ mod tests {
         let mut p = player(&state);
         p.save["bag"] = json!({"linh_ngu":4});
         for index in 0..MAX_PENDING_LISTINGS {
-            state.market.insert(format!("pending-{index}"), MarketListing {
-                id: format!("pending-{index}"), seller_id: p.id.clone(),
-                seller_name: p.name.clone(), item_id: "linh_ngu".into(),
-                qty: 1, price: 100, created_at: 0, sold: index % 2 == 0,
-                claimed: false, auction: None,
-            });
+            state.market.insert(
+                format!("pending-{index}"),
+                MarketListing {
+                    id: format!("pending-{index}"),
+                    seller_id: p.id.clone(),
+                    seller_name: p.name.clone(),
+                    item_id: "linh_ngu".into(),
+                    qty: 1,
+                    price: 100,
+                    created_at: 0,
+                    sold: index % 2 == 0,
+                    claimed: false,
+                    auction: None,
+                },
+            );
         }
         assert_eq!(post(&state, &mut p, "pending-limit")["ok"], false);
         assert_eq!(state.market.len(), MAX_PENDING_LISTINGS);
         let claim = handle(&state, &mut p, "market.nhan", &json!({}));
         assert_eq!(claim["ok"], true, "{claim}");
         assert_eq!(claim["stones"], (MAX_PENDING_LISTINGS / 2) as i64 * 90);
-        assert_eq!(bag_item_count(&p.save, "linh_ngu"), 4 + MAX_PENDING_LISTINGS as u32 / 2);
+        assert_eq!(
+            bag_item_count(&p.save, "linh_ngu"),
+            4 + MAX_PENDING_LISTINGS as u32 / 2
+        );
         assert!(state.market.is_empty());
         for index in 0..MAX_MARKET_ROWS {
-            state.market.insert(format!("global-{index}"), MarketListing {
-                id: format!("global-{index}"), seller_id: "other".into(),
-                seller_name: "Other".into(), item_id: "linh_ngu".into(),
-                qty: 1, price: 100, created_at: 0, sold: false, claimed: false, auction: None,
-            });
+            state.market.insert(
+                format!("global-{index}"),
+                MarketListing {
+                    id: format!("global-{index}"),
+                    seller_id: "other".into(),
+                    seller_name: "Other".into(),
+                    item_id: "linh_ngu".into(),
+                    qty: 1,
+                    price: 100,
+                    created_at: 0,
+                    sold: false,
+                    claimed: false,
+                    auction: None,
+                },
+            );
         }
         let before = p.save.clone();
         assert_eq!(post(&state, &mut p, "global-limit")["ok"], false);
         assert_eq!(p.save, before);
         assert_eq!(state.market.len(), MAX_MARKET_ROWS);
+    }
+
+    fn inventory_with_slots(state: &AppState, slots: usize, excluded: &[&str]) -> Value {
+        let bag: serde_json::Map<String, Value> = state.game_data["ITEMS"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|id| !excluded.contains(&id.as_str()))
+            .take(slots)
+            .map(|id| (id.clone(), json!(1)))
+            .collect();
+        assert_eq!(
+            bag.len(),
+            slots,
+            "use real catalog entries for every occupied slot"
+        );
+        Value::Object(bag)
+    }
+
+    fn escrow_snapshot(state: &AppState) -> BTreeMap<String, Value> {
+        state
+            .market
+            .iter()
+            .map(|row| (row.id.clone(), serde_json::to_value(row.value()).unwrap()))
+            .collect()
+    }
+
+    fn persist_fixture(state: &AppState, player: &mut OnlinePlayer) {
+        state
+            .transact_market(player, |_| (json!({"ok":true}), true))
+            .unwrap();
+    }
+
+    #[test]
+    fn own_market_shows_expired_ordinary_escrow_without_using_active_listing_slots() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        let now = AppState::now_ms();
+        for (id, owner, sold, claimed, auction, created_at) in [
+            ("active", true, false, false, false, now),
+            ("expired-a", true, false, false, false, 0),
+            ("expired-b", true, false, false, false, 0),
+            ("sold", true, true, false, false, 0),
+            ("claimed", true, false, true, false, 0),
+            ("auction", true, false, false, true, now),
+            ("other-owner", false, false, false, false, now),
+        ] {
+            state.market.insert(
+                id.into(),
+                MarketListing {
+                    id: id.into(),
+                    seller_id: if owner {
+                        seller.id.clone()
+                    } else {
+                        "other".into()
+                    },
+                    seller_name: seller.name.clone(),
+                    item_id: "linh_ngu".into(),
+                    qty: 1,
+                    price: 101,
+                    created_at,
+                    sold,
+                    claimed,
+                    auction: auction.then(|| json!({"version":1})),
+                },
+            );
+        }
+        let own = super::handle(&state, &mut seller, "market.cuatoi", &json!({}));
+        let ids: Vec<_> = own["hang"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["active", "expired-a", "expired-b"]);
+        assert!(own["hang"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["mine"] == true));
+        assert_eq!(own["dangTreo"], 1);
+        assert_eq!(own["tong"], 3);
+        let public = super::handle(&state, &mut seller, "market.xem", &json!({}));
+        assert_eq!(public["hang"].as_array().unwrap().len(), 2);
+        assert!(public["hang"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| { row["id"] == "active" || row["id"] == "other-owner" }));
+        assert_eq!(public["dangTreo"], 1);
+    }
+
+    #[test]
+    fn expired_same_item_stacks_remain_individually_withdrawable_across_failures_and_restart() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({});
+        seller.save["bagSlots"] = json!(90);
+        seller.save["stones"] = json!(777);
+        for id in ["expired-a", "expired-b"] {
+            state.market.insert(
+                id.into(),
+                MarketListing {
+                    id: id.into(),
+                    seller_id: seller.id.clone(),
+                    seller_name: seller.name.clone(),
+                    item_id: "linh_ngu".into(),
+                    qty: 6000,
+                    price: 101,
+                    created_at: 0,
+                    sold: false,
+                    claimed: false,
+                    auction: None,
+                },
+            );
+        }
+        persist_fixture(&state, &mut seller);
+        let own = super::handle(&state, &mut seller, "market.cuatoi", &json!({}));
+        assert_eq!(own["hang"].as_array().unwrap().len(), 2);
+        assert_eq!(own["dangTreo"], 0);
+        assert_eq!(own["cho"]["items"], json!([["linh_ngu", 12000]]));
+        let escrow = escrow_snapshot(&state);
+        let before = seller.save.clone();
+        let aggregate = json!({"requestId":"aggregate-overflow","requestSeq":1});
+        assert_eq!(
+            super::handle(&state, &mut seller, "market.nhan", &aggregate)["ok"],
+            false
+        );
+        assert_eq!(
+            seller.save, before,
+            "an empty bag still cannot hold a 12000 stack"
+        );
+        assert_eq!(escrow_snapshot(&state), escrow);
+
+        seller.save["bag"] = inventory_with_slots(&state, 90, &["linh_ngu"]);
+        persist_fixture(&state, &mut seller);
+        let first =
+            json!({"listingId":"expired-a","requestId":"withdraw-expired-a","requestSeq":1});
+        let before = seller.save.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        seller.tx = tx;
+        assert_eq!(
+            super::handle(&state, &mut seller, "market.rut", &first)["ok"],
+            false
+        );
+        assert_eq!(seller.save, before);
+        assert_eq!(escrow_snapshot(&state), escrow);
+        assert!(
+            rx.try_recv().is_err(),
+            "full bag cannot publish a withdrawal"
+        );
+
+        let occupied = seller.save["bag"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        seller.save["bag"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&occupied);
+        persist_fixture(&state, &mut seller);
+        let before = seller.save.clone();
+        test_support::fail_writes(&state, true);
+        let failed = super::handle(&state, &mut seller, "market.rut", &first);
+        assert_eq!(failed["ok"], false, "{failed}");
+        assert_eq!(failed["retryable"], true);
+        assert_eq!(seller.save, before);
+        assert_eq!(escrow_snapshot(&state), escrow);
+        assert!(
+            rx.try_recv().is_err(),
+            "failed save cannot publish a withdrawal"
+        );
+        test_support::fail_writes(&state, false);
+
+        let restarted = test_support::restart(&state);
+        seller.save = restarted
+            .accounts
+            .get(&seller.user_id)
+            .unwrap()
+            .save
+            .clone();
+        let returned = super::handle(&restarted, &mut seller, "market.rut", &first);
+        assert_eq!(returned["ok"], true, "{returned}");
+        assert_eq!(seller.save["bag"]["linh_ngu"], 6000);
+        assert_eq!(seller.save["stones"], 777);
+        assert_eq!(
+            super::handle(&restarted, &mut seller, "market.rut", &first),
+            returned
+        );
+        assert_eq!(seller.save["bag"]["linh_ngu"], 6000);
+        let own = super::handle(&restarted, &mut seller, "market.cuatoi", &json!({}));
+        assert_eq!(own["hang"].as_array().unwrap().len(), 1);
+        assert_eq!(own["hang"][0]["id"], "expired-b");
+        assert_eq!(own["cho"]["items"], json!([["linh_ngu", 6000]]));
+        assert_eq!(own["dangTreo"], 0);
+
+        let second =
+            json!({"listingId":"expired-b","requestId":"withdraw-expired-b","requestSeq":2});
+        let before = seller.save.clone();
+        let remaining = escrow_snapshot(&restarted);
+        assert_eq!(
+            super::handle(&restarted, &mut seller, "market.rut", &second)["ok"],
+            false
+        );
+        assert_eq!(
+            seller.save, before,
+            "the second row cannot overflow the existing stack"
+        );
+        assert_eq!(escrow_snapshot(&restarted), remaining);
+        assert!(remove_bag_item(&mut seller.save, "linh_ngu", 6000));
+        persist_fixture(&restarted, &mut seller);
+        let restarted = test_support::restart(&restarted);
+        seller.save = restarted
+            .accounts
+            .get(&seller.user_id)
+            .unwrap()
+            .save
+            .clone();
+        assert_eq!(
+            super::handle(&restarted, &mut seller, "market.rut", &first),
+            returned
+        );
+        assert_eq!(
+            bag_item_count(&seller.save, "linh_ngu"),
+            0,
+            "old receipt cannot restore spent items"
+        );
+        let returned = super::handle(&restarted, &mut seller, "market.rut", &second);
+        assert_eq!(returned["ok"], true, "{returned}");
+        assert_eq!(seller.save["bag"]["linh_ngu"], 6000);
+        assert_eq!(seller.save["stones"], 777);
+        assert!(restarted.market.is_empty());
+        let restarted = test_support::restart(&restarted);
+        seller.save = restarted
+            .accounts
+            .get(&seller.user_id)
+            .unwrap()
+            .save
+            .clone();
+        assert_eq!(
+            super::handle(&restarted, &mut seller, "market.rut", &second),
+            returned
+        );
+        assert_eq!(seller.save["bag"]["linh_ngu"], 6000);
+        let own = super::handle(&restarted, &mut seller, "market.cuatoi", &json!({}));
+        assert_eq!(own["hang"], json!([]));
+        assert!(own["cho"].is_null());
+        assert_eq!(own["dangTreo"], 0);
+    }
+
+    #[test]
+    fn market_full_bag_buy_preserves_money_and_escrow_then_retries_after_restart() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bag"] = json!({"linh_ngu":2});
+        let posted = post(&state, &mut seller, "capacity-buy");
+        assert_eq!(posted["ok"], true);
+        let mut buyer = player(&state);
+        buyer.save["bagSlots"] = json!(90);
+        buyer.save["bag"] = inventory_with_slots(&state, 90, &["linh_ngu"]);
+        buyer.save["stones"] = json!(1000);
+        persist_fixture(&state, &mut buyer);
+        let before = buyer.save.clone();
+        let before_account = state.accounts.get(&buyer.user_id).unwrap().save.clone();
+        let before_escrow = escrow_snapshot(&state);
+        let payload =
+            json!({"listingId":posted["listingId"],"requestId":"buy-capacity","requestSeq":1});
+        let failed = super::handle(&state, &mut buyer, "market.mua", &payload);
+        assert_eq!(failed["ok"], false, "{failed}");
+        assert_eq!(buyer.save, before);
+        assert_eq!(
+            state.accounts.get(&buyer.user_id).unwrap().save,
+            before_account
+        );
+        assert_eq!(escrow_snapshot(&state), before_escrow);
+
+        let first = buyer.save["bag"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        buyer.save["bag"].as_object_mut().unwrap().remove(&first);
+        persist_fixture(&state, &mut buyer);
+        let restarted = test_support::restart(&state);
+        buyer.save = restarted.accounts.get(&buyer.user_id).unwrap().save.clone();
+        let bought = super::handle(&restarted, &mut buyer, "market.mua", &payload);
+        assert_eq!(bought["ok"], true, "{bought}");
+        assert_eq!(buyer.save["stones"], 899);
+        assert_eq!(buyer.save["bag"]["linh_ngu"], 2);
+        assert_eq!(buyer.save["bag"].as_object().unwrap().len(), 90);
+        assert_eq!(
+            super::handle(&restarted, &mut buyer, "market.mua", &payload),
+            bought
+        );
+        assert_eq!(buyer.save["stones"], 899);
+        assert_eq!(buyer.save["bag"]["linh_ngu"], 2);
+        assert!(
+            restarted
+                .market
+                .get(posted["listingId"].as_str().unwrap())
+                .unwrap()
+                .sold
+        );
+    }
+
+    #[test]
+    fn market_full_bag_withdraw_and_expired_claim_keep_items_until_space_is_freed() {
+        for command in ["market.rut", "market.nhan"] {
+            let state = test_support::state();
+            let mut seller = player(&state);
+            seller.save["bag"] = json!({"linh_ngu":2});
+            let posted = post(&state, &mut seller, "capacity-return");
+            assert_eq!(posted["ok"], true);
+            if command == "market.nhan" {
+                state
+                    .market
+                    .get_mut(posted["listingId"].as_str().unwrap())
+                    .unwrap()
+                    .created_at = 0;
+            }
+            seller.save["bagSlots"] = json!(90);
+            seller.save["bag"] = inventory_with_slots(&state, 90, &["linh_ngu"]);
+            seller.save["stones"] = json!(0);
+            persist_fixture(&state, &mut seller);
+            let before = seller.save.clone();
+            let escrow = escrow_snapshot(&state);
+            let payload = json!({"listingId":posted["listingId"],"requestId":"return-capacity","requestSeq":2});
+            let failed = super::handle(&state, &mut seller, command, &payload);
+            assert_eq!(failed["ok"], false, "{command}: {failed}");
+            assert_eq!(seller.save, before);
+            assert_eq!(escrow_snapshot(&state), escrow);
+
+            let first = seller.save["bag"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .next()
+                .unwrap()
+                .clone();
+            seller.save["bag"].as_object_mut().unwrap().remove(&first);
+            persist_fixture(&state, &mut seller);
+            let restarted = test_support::restart(&state);
+            seller.save = restarted
+                .accounts
+                .get(&seller.user_id)
+                .unwrap()
+                .save
+                .clone();
+            let returned = super::handle(&restarted, &mut seller, command, &payload);
+            assert_eq!(returned["ok"], true, "{command}: {returned}");
+            assert_eq!(seller.save["bag"]["linh_ngu"], 2);
+            assert_eq!(seller.save["stones"], 0);
+            assert!(restarted.market.is_empty());
+            assert_eq!(
+                super::handle(&restarted, &mut seller, command, &payload),
+                returned
+            );
+            assert_eq!(seller.save["bag"]["linh_ngu"], 2);
+        }
+    }
+
+    #[test]
+    fn market_incoming_stacks_cap_at_9999_but_can_fill_an_existing_full_bag_slot() {
+        for command in ["market.mua", "market.rut", "market.nhan"] {
+            let state = test_support::state();
+            let mut seller = player(&state);
+            seller.save["bag"] = json!({"linh_ngu":2});
+            let posted = post(&state, &mut seller, "stack-limit");
+            assert_eq!(posted["ok"], true);
+            if command == "market.nhan" {
+                state
+                    .market
+                    .get_mut(posted["listingId"].as_str().unwrap())
+                    .unwrap()
+                    .created_at = 0;
+            }
+            let mut recipient = if command == "market.mua" {
+                player(&state)
+            } else {
+                seller
+            };
+            recipient.save["bagSlots"] = json!(90);
+            recipient.save["bag"] = inventory_with_slots(&state, 89, &["linh_ngu"]);
+            recipient.save["bag"]["linh_ngu"] = json!(9998);
+            recipient.save["bound"] = json!({"linh_ngu":10});
+            recipient.save["stones"] = json!(1000);
+            persist_fixture(&state, &mut recipient);
+            let before = recipient.save.clone();
+            let escrow = escrow_snapshot(&state);
+            let sequence = next_sequence(&recipient);
+            let payload = json!({"listingId":posted["listingId"],"requestId":"stack-capacity","requestSeq":sequence});
+            let failed = super::handle(&state, &mut recipient, command, &payload);
+            assert_eq!(failed["ok"], false, "{command}: {failed}");
+            assert_eq!(recipient.save, before);
+            assert_eq!(escrow_snapshot(&state), escrow);
+
+            recipient.save["bag"]["linh_ngu"] = json!(9997);
+            persist_fixture(&state, &mut recipient);
+            let accepted = super::handle(&state, &mut recipient, command, &payload);
+            assert_eq!(accepted["ok"], true, "{command}: {accepted}");
+            assert_eq!(recipient.save["bag"]["linh_ngu"], 9999);
+            assert_eq!(recipient.save["bag"].as_object().unwrap().len(), 90);
+            assert_eq!(recipient.save["bound"]["linh_ngu"], 10);
+            assert_eq!(
+                super::handle(&state, &mut recipient, command, &payload),
+                accepted
+            );
+            assert_eq!(recipient.save["bag"]["linh_ngu"], 9999);
+        }
+    }
+
+    #[test]
+    fn market_batch_claim_preflights_all_slots_and_keeps_money_and_escrow_on_write_failure() {
+        let state = test_support::state();
+        let mut seller = player(&state);
+        seller.save["bagSlots"] = json!(90);
+        seller.save["bag"] = inventory_with_slots(&state, 89, &["linh_ngu", "huyen_thiet_khoang"]);
+        seller.save["stones"] = json!(777);
+        for (id, item, sold) in [
+            ("expired-fish", "linh_ngu", false),
+            ("expired-ore", "huyen_thiet_khoang", false),
+            ("sold-fish", "linh_ngu", true),
+        ] {
+            state.market.insert(
+                id.into(),
+                MarketListing {
+                    id: id.into(),
+                    seller_id: seller.id.clone(),
+                    seller_name: seller.name.clone(),
+                    item_id: item.into(),
+                    qty: 2,
+                    price: 101,
+                    created_at: 0,
+                    sold,
+                    claimed: false,
+                    auction: None,
+                },
+            );
+        }
+        persist_fixture(&state, &mut seller);
+        let payload = json!({"requestId":"batch-capacity","requestSeq":1});
+        let before = seller.save.clone();
+        let escrow = escrow_snapshot(&state);
+        let failed = super::handle(&state, &mut seller, "market.nhan", &payload);
+        assert_eq!(
+            failed["ok"], false,
+            "two new kinds need two free slots: {failed}"
+        );
+        assert_eq!(seller.save, before);
+        assert_eq!(escrow_snapshot(&state), escrow);
+
+        let first = seller.save["bag"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        seller.save["bag"].as_object_mut().unwrap().remove(&first);
+        persist_fixture(&state, &mut seller);
+        let before = seller.save.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        seller.tx = tx;
+        test_support::fail_writes(&state, true);
+        let failed = super::handle(&state, &mut seller, "market.nhan", &payload);
+        assert_eq!(failed["ok"], false, "{failed}");
+        assert_eq!(seller.save, before);
+        assert_eq!(escrow_snapshot(&state), escrow);
+        assert!(
+            rx.try_recv().is_err(),
+            "failed claim cannot publish rewards"
+        );
+
+        test_support::fail_writes(&state, false);
+        let restarted = test_support::restart(&state);
+        seller.save = restarted
+            .accounts
+            .get(&seller.user_id)
+            .unwrap()
+            .save
+            .clone();
+        let claimed = super::handle(&restarted, &mut seller, "market.nhan", &payload);
+        assert_eq!(claimed["ok"], true, "{claimed}");
+        assert_eq!(seller.save["stones"], 868);
+        assert_eq!(seller.save["bag"]["linh_ngu"], 2);
+        assert_eq!(seller.save["bag"]["huyen_thiet_khoang"], 2);
+        assert_eq!(seller.save["bag"].as_object().unwrap().len(), 90);
+        assert!(restarted.market.is_empty());
+        assert_eq!(
+            super::handle(&restarted, &mut seller, "market.nhan", &payload),
+            claimed
+        );
+        assert_eq!(seller.save["stones"], 868);
+        assert_eq!(seller.save["bag"]["linh_ngu"], 2);
+        assert_eq!(seller.save["bag"]["huyen_thiet_khoang"], 2);
     }
 }
 
@@ -665,13 +1317,15 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
             let mut own_count = 0;
             for entry in state.market.iter() {
                 let m = entry.value();
-                if !available(m, now) {
-                    continue;
-                }
-                if m.seller_id == p.id {
+                let active = available(m, now);
+                if active && m.seller_id == p.id {
                     own_count += 1;
                 }
-                if mine && m.seller_id != p.id {
+                // Owners must be able to reclaim each expired escrow row when
+                // the aggregate claim cannot fit in the inventory stack limit.
+                if (mine && (m.auction.is_some() || m.sold || m.claimed || m.seller_id != p.id))
+                    || (!mine && !active)
+                {
                     continue;
                 }
                 let Some(def) = state.game_data.get("ITEMS").and_then(|i| i.get(&m.item_id)) else {
@@ -759,11 +1413,24 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
             {
                 return fail("Mỗi người chỉ treo tối đa 10 món.");
             }
-            if state.market.iter().filter(|listing| listing.auction.is_none()
-                && listing.seller_id == p.id && !listing.claimed).count() >= MAX_PENDING_LISTINGS {
+            if state
+                .market
+                .iter()
+                .filter(|listing| {
+                    listing.auction.is_none() && listing.seller_id == p.id && !listing.claimed
+                })
+                .count()
+                >= MAX_PENDING_LISTINGS
+            {
                 return fail("Hãy nhận tiền và vật phẩm chờ nhận trước khi đăng thêm hàng.");
             }
-            if state.market.iter().filter(|listing| !listing.claimed || listing.auction.is_some()).count() >= MAX_MARKET_ROWS {
+            if state
+                .market
+                .iter()
+                .filter(|listing| !listing.claimed || listing.auction.is_some())
+                .count()
+                >= MAX_MARKET_ROWS
+            {
                 return fail("Chợ đang đầy. Hãy nhận hàng chờ hoặc thử lại sau.");
             }
             let bound = p
@@ -834,10 +1501,7 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
                 if m.seller_id != p.id {
                     return fail("Đây không phải hàng của ngươi.");
                 }
-                if bag_item_count(&p.save, &m.item_id)
-                    .checked_add(m.qty)
-                    .is_none()
-                {
+                if !can_receive_items(state, &p.save, [(m.item_id.as_str(), m.qty)]) {
                     return fail("Túi đã đầy.");
                 }
                 add_bag_item(&mut p.save, &m.item_id, m.qty);
@@ -852,10 +1516,7 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
                 if p.save.get("stones").and_then(Value::as_i64).unwrap_or(0) < m.price {
                     return fail("Không đủ Linh Thạch.");
                 }
-                if bag_item_count(&p.save, &m.item_id)
-                    .checked_add(m.qty)
-                    .is_none()
-                {
+                if !can_receive_items(state, &p.save, [(m.item_id.as_str(), m.qty)]) {
                     return fail("Túi đã đầy.");
                 }
                 add_stones(&mut p.save, -m.price);
@@ -904,10 +1565,12 @@ fn execute(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, n
             {
                 return fail("Số Linh Thạch vượt giới hạn.");
             }
-            for (id, n) in &items {
-                if bag_item_count(&p.save, id).checked_add(*n).is_none() {
-                    return fail("Túi đã đầy.");
-                }
+            if !can_receive_items(
+                state,
+                &p.save,
+                items.iter().map(|(id, n)| (id.as_str(), *n)),
+            ) {
+                return fail("Túi đã đầy.");
             }
             for m in &claims {
                 if let Some(mut listing) = state.market.get_mut(&m.id) {

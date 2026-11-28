@@ -1,0 +1,22 @@
+{
+  "game": "thiendaoh5",
+  "startedAt": "2026-11-28T20:12:48.230Z",
+  "finishedAt": "2026-11-28T20:14:53.809Z",
+  "exitCode": 101,
+  "signal": null,
+  "sourceStable": false,
+  "beforeSha256": "cf477ab81aa401d20f045cebacdc542530d759dbf83c60d0e6424b3a156e498a",
+  "afterSha256": "0691d1e8360d969e74c33f73017abe5067a0c550b17ae63ad157d73481e02b1e",
+  "inputFiles": 162,
+  "command": [
+    "cargo",
+    "test",
+    "--all-targets",
+    "--locked",
+    "--jobs",
+    "1",
+    "--",
+    "--test-threads=4"
+  ],
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-current7-final-2026-11-28T20-12-48-230Z.test.log"
+}

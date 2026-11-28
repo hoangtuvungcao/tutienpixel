@@ -1,0 +1,74 @@
+{
+  "game": "tutienpixel",
+  "gate": "frontend-current14",
+  "startedAt": "2026-11-28T22:32:20.173Z",
+  "finishedAt": "2026-11-28T22:33:07.001Z",
+  "node": "v22.23.4",
+  "nodeExecutable": "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+  "outcomes": [
+    {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "cwd": "/home/vantrong/Downloads/game2/tutienpixel/frontend",
+      "startedAt": "2026-11-28T22:32:20.218Z",
+      "finishedAt": "2026-11-28T22:32:21.897Z",
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "cwd": "/home/vantrong/Downloads/game2/tutienpixel/frontend",
+      "startedAt": "2026-11-28T22:32:21.897Z",
+      "finishedAt": "2026-11-28T22:32:58.226Z",
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "command": [
+        "node",
+        "scripts/package-web.mjs"
+      ],
+      "cwd": "/home/vantrong/Downloads/game2/tutienpixel",
+      "startedAt": "2026-11-28T22:32:58.226Z",
+      "finishedAt": "2026-11-28T22:33:02.571Z",
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "command": [
+        "node",
+        "scripts/package-mobile.mjs"
+      ],
+      "cwd": "/home/vantrong/Downloads/game2/tutienpixel",
+      "startedAt": "2026-11-28T22:33:02.571Z",
+      "finishedAt": "2026-11-28T22:33:06.938Z",
+      "exitCode": 0,
+      "signal": null
+    }
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "beforeSha256": "5d00aaa5361229756e2392e1270a423c9c581fe6778c85d392769bc3db5bef81",
+  "afterSha256": "5d00aaa5361229756e2392e1270a423c9c581fe6778c85d392769bc3db5bef81",
+  "inputFiles": 97,
+  "beforeInputs": 97,
+  "afterInputs": 97,
+  "changedPaths": [],
+  "scope": "Same97 watched frontend/config/deployment/script inputs as prior stable226-test frontend-final gate; npm build includes TypeScript and Vite; web/mobile staging uses existing scripts, no native/tooling test gates.",
+  "summary": [
+    "# tests 229",
+    "# pass 229",
+    "# fail 0",
+    "# cancelled 0",
+    "# skipped 0",
+    "# todo 0",
+    "# duration_ms 1541.765248"
+  ],
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-frontend-current14-2026-11-28T22-32-20-173Z.test-build.log"
+}

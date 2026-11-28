@@ -19,5 +19,6 @@ node_modules
 *.log
 *.tmp
 
-# Data is embedded from this repository's database.sql.
+# Exclude mutable runtime files; this public catalog is a compile-time input.
 data/*
+!data/vetnut_public.json

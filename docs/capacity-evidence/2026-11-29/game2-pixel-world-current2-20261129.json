@@ -1,0 +1,132 @@
+{
+  "game": "Tu Tiên Pixel",
+  "scope": "Repository SQL defaults and the actual Rust expansion declarations; no database accessed or changed",
+  "maps": 39,
+  "catalogEntriesIncludingAliases": 53,
+  "enemyDefinitions": 106,
+  "before": {
+    "spawns": 189,
+    "bosses": 8
+  },
+  "after": {
+    "spawns": 250,
+    "bosses": 13
+  },
+  "previousExpansion": {
+    "spawns": 232,
+    "bosses": 11
+  },
+  "secondWave": {
+    "regularSpawns": 16,
+    "bossSpawns": 2,
+    "maps": [
+      {
+        "map": "mo_linh_thach",
+        "before": 14,
+        "after": 19
+      },
+      {
+        "map": "thach_phong_thung_lung",
+        "before": 8,
+        "after": 12
+      },
+      {
+        "map": "hac_phong_linh",
+        "before": 15,
+        "after": 19
+      },
+      {
+        "map": "van_can",
+        "before": 21,
+        "after": 26
+      }
+    ]
+  },
+  "addedRegularSpawns": 56,
+  "addedBossSpawns": 5,
+  "expandedMaps": [
+    {
+      "map": "thanh_truc_lam",
+      "name": "Rừng Trúc",
+      "before": 26,
+      "after": 32,
+      "addedBosses": 0
+    },
+    {
+      "map": "duoc_vien",
+      "name": "Thảo Dược Cốc",
+      "before": 14,
+      "after": 21,
+      "addedBosses": 1
+    },
+    {
+      "map": "hang_dong_co",
+      "name": "Hang Động",
+      "before": 16,
+      "after": 21,
+      "addedBosses": 1
+    },
+    {
+      "map": "mieu_hoang",
+      "name": "Miếu Hoang",
+      "before": 4,
+      "after": 7,
+      "addedBosses": 0
+    },
+    {
+      "map": "dong_mach_ngam",
+      "name": "Miếu Ông Trường Con",
+      "before": 15,
+      "after": 19,
+      "addedBosses": 0
+    },
+    {
+      "map": "bai_da_hang_gio",
+      "name": "Bãi Đá",
+      "before": 18,
+      "after": 22,
+      "addedBosses": 0
+    },
+    {
+      "map": "mo_linh_thach",
+      "name": "Mỏ Linh Thạch",
+      "before": 11,
+      "after": 19,
+      "addedBosses": 1
+    },
+    {
+      "map": "thach_phong_thung_lung",
+      "name": "Thung Lũng",
+      "before": 4,
+      "after": 12,
+      "addedBosses": 0
+    },
+    {
+      "map": "long_uyen",
+      "name": "Long Uyên Cốc",
+      "before": 8,
+      "after": 12,
+      "addedBosses": 1
+    },
+    {
+      "map": "hac_phong_linh",
+      "name": "Hắc Phong Lĩnh",
+      "before": 12,
+      "after": 19,
+      "addedBosses": 0
+    },
+    {
+      "map": "van_can",
+      "name": "Hồ Tây",
+      "before": 21,
+      "after": 26,
+      "addedBosses": 1
+    }
+  ],
+  "allAddedPositionsWalkableAndReachable": true,
+  "limitations": [
+    "Static spawn counts exclude event-created enemies and do not represent simultaneously active rooms.",
+    "Progression gates remain authoritative; tile reachability does not bypass quest or realm requirements.",
+    "This audit validates declared stock expansion data. Use --runtime-tests to also run real Rust loader/room/idempotency/customization tests."
+  ]
+}

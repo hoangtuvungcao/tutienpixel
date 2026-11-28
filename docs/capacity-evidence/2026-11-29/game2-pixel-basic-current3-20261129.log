@@ -1,0 +1,5 @@
+tutienpixel isolated basic audit:
+  BINARY /home/vantrong/Downloads/game2/tutienpixel/target/debug/tutienpixel-server sha256=36fb2b130a7d1c4b262135c8a1e760ed7b10b2184446a8c26b66435ac547d175
+  PASS Pixel real feedback validation, receipt retry, cooldown, admin authorization and report resolution
+  PASS Pixel restart preserves character, feedback receipt, resolved status and duplicate protection
+All basic audit checks passed. No live accounts or saves were used.

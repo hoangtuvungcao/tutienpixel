@@ -1,0 +1,325 @@
+{
+  "entries": [
+    {
+      "path": "mobile/android/.gitignore",
+      "sha256": "065e4a92a240fe11a0ea230491ad9dabef143f5fd5a3e6884ad6f0395666a971"
+    },
+    {
+      "path": "mobile/android/app/.gitignore",
+      "sha256": "99c54e51ee601a60fbde8016b2cbf717483bc2e92773be86c9247d02a7fa6ea4"
+    },
+    {
+      "path": "mobile/android/app/build.gradle",
+      "sha256": "227e327e429ed418d1bd3c03549aa5e55cb81cdea30e8c902b46ed96758ede55"
+    },
+    {
+      "path": "mobile/android/app/capacitor.build.gradle",
+      "sha256": "7051cadfdbc532197d2cfd4f8a11684d81367f23cf7952e5a208f7b6aa0833e0"
+    },
+    {
+      "path": "mobile/android/app/proguard-rules.pro",
+      "sha256": "1cf8c57e8f79c250b0af9c1a5a4edad71a5c348a79ab70243b6bae086c150ad2"
+    },
+    {
+      "path": "mobile/android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java",
+      "sha256": "ff50b4c110a7434312f9af54171f9e8523b015836f707c9b387b76d4c38a97f8"
+    },
+    {
+      "path": "mobile/android/app/src/main/AndroidManifest.xml",
+      "sha256": "e9a0bc02030c40cbb687c32995ce4a22111cc6bf7d9ebf7352196bc4a7bb01aa"
+    },
+    {
+      "path": "mobile/android/app/src/main/java/vn/tutienpixel/online/MainActivity.java",
+      "sha256": "644cd267dba66d701d7c33715cfa155d81e58d337331cfcb458d5c27401e94a6"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-land-hdpi/splash.png",
+      "sha256": "08cc34ad7713fe7ed58bceaa37b2387b670c53cd60264b4bd6442db3098e75dc"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-land-mdpi/splash.png",
+      "sha256": "5cf98b4451bd99b20df26f9e608a46946118be6b0ae90762f9ca1786a30c76ff"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-land-xhdpi/splash.png",
+      "sha256": "22f87e1e3bc89aa01a7dbc39c9a4db058cd0bf4ad3fe9f55712bf69eb997f4bf"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-land-xxhdpi/splash.png",
+      "sha256": "42aa26392546fcdee1b8d3ac6d4b41bfcceb41dc6a4f3a3c30c24a8a8f4db862"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-land-xxxhdpi/splash.png",
+      "sha256": "60393ce8636fd263e4e1fea3fd4ab2de948c6295e898fda9b50ac4e5283be809"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-port-hdpi/splash.png",
+      "sha256": "c5015f4ba3628392b538386c5e210f0b94f352a3160adab934fd0311972137ca"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-port-mdpi/splash.png",
+      "sha256": "07fa579e1c83e04ba7f9cbcbfcf41b68e15fe3638f2c44a04e58b809103e6b69"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-port-xhdpi/splash.png",
+      "sha256": "b73049cb37fe76d6c11b87a796766bf6af0c85483b31eb6a921657b0d764a4b9"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-port-xxhdpi/splash.png",
+      "sha256": "0c7f1212f25b7b90e9a6e1d320013e4ff3d3e03e634cbb07b7b7981cac51627f"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-port-xxxhdpi/splash.png",
+      "sha256": "3db071a03b2f8ffe0dfd4170fc59842d53cd15bba5e88af59401d58efabf7827"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+      "sha256": "a8514094f754b099d3e55ce1d6e0b2de79db418b2eeacb0fc2a6bb0bfadef221"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable/ic_launcher_background.xml",
+      "sha256": "718ba51adf166bb55c3e9936bb8199a0148457f7f0191aaa2f37a94f3159d6ec"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/drawable/splash.png",
+      "sha256": "5cf98b4451bd99b20df26f9e608a46946118be6b0ae90762f9ca1786a30c76ff"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/layout/activity_main.xml",
+      "sha256": "5d770feb791313b947020cbfc57e5c733c556dac5e9e49261a1190e527073253"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha256": "9c3a7e0a6515c6e1a7ae834a9ae430311ebc3241f7b2e5e7f0460aa690709a7c"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "sha256": "9c3a7e0a6515c6e1a7ae834a9ae430311ebc3241f7b2e5e7f0460aa690709a7c"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "sha256": "72b71c3581ca3b5a23b1c168d69b9d855b3f184fa079902a01f088eb4f0607d5"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
+      "sha256": "32baa10d2632a4417454a579f992bd640e0a3cec79321423559b2c9940de58a9"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "sha256": "bfcc1b0fa931b14bb241372c76ab4f04374b67d02363c98d9cb12edfdacdf5f3"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "sha256": "27ed3603010ebc278f64f8645741ab132ff517abb5308eb9df6c8e42a48956b2"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
+      "sha256": "58e78a618778926b1f6d9472a6468de878de8530970934e94aab5ba4ba08cc00"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "sha256": "0166fc333074c373fbd0ce6b5defd71552166165ac778121ca9c9dff6b83f0fc"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "sha256": "d35dbfff175b83c13ef59cf924abfc810f7b6a158595d7417c5498ea8c7c7ed1"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
+      "sha256": "6f88083b8166cc559102f7044688de7525287632ebe09ac45d001ac8bf4b3eae"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "sha256": "40911a00922868686854a4804b93fd6e56b503664696de03f450bff690affb6d"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "sha256": "ed346eb1e3f0280f15709393705899b3ff55c20b88f4e0308006b3c33cf5fe14"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "sha256": "4a82bc1e9923576275869998925ce0ae021a79aa18b24a0dd87ad6b61ca85053"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "sha256": "1ee4cd9ff371dcb2e3938097e434f6fb8731688ed7165e61fc63693ad5b2f455"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "sha256": "87cb2f2ffe992652bb4fa768c73719a37b5852ab17fbf8e170e888f7a42b0761"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "sha256": "bd24fd383253bf8d43f0a81f11c071d76d1d555114376dd647cd9fb38fa0a9da"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "sha256": "ab93096331e7cd8ec379f73f1e9adcaaa9ee1115c9f4ff10411a811fb9700174"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/values/ic_launcher_background.xml",
+      "sha256": "cd40bafe618ff506f4088778b135cb4faa15f25e0c9b475e22d730c74b7be115"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/values/strings.xml",
+      "sha256": "567722d282e6edc1fd8d9dd0740c25c62e52bce1e957e9a4b429bab89c66943d"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/values/styles.xml",
+      "sha256": "18ebba36575e9461347ee67361b23caf095f158ee85dbefe1b83a4669ba5bd6c"
+    },
+    {
+      "path": "mobile/android/app/src/main/res/xml/file_paths.xml",
+      "sha256": "a46ed43ef65c90cb6778f4581decf3556e3f0055aad8f36d69dae16f9a0e99aa"
+    },
+    {
+      "path": "mobile/android/app/src/test/java/com/getcapacitor/myapp/ExampleUnitTest.java",
+      "sha256": "d4045ae8fac1f0807e6b24eb34e68409a9a235df9d1a3f896fb8c9a49424363d"
+    },
+    {
+      "path": "mobile/android/build.gradle",
+      "sha256": "9c4d6e6418d24f903a6d8710a3d829acbf4dbd14959a6617643f5e03f5bd53ae"
+    },
+    {
+      "path": "mobile/android/capacitor.settings.gradle",
+      "sha256": "b488e162f552d6efb8286793c7871bbc1061c9bf5ca3a6a495fdeb8988a541c7"
+    },
+    {
+      "path": "mobile/android/gradle.properties",
+      "sha256": "3bab15c5b8bc4c2f4b6cf525497d15ad4abca53a460e6dd2eb0f0135817d31e6"
+    },
+    {
+      "path": "mobile/android/gradle/wrapper/gradle-wrapper.jar",
+      "sha256": "a8451eeda314d0568b5340498b36edf147a8f0d692c5ff58082d477abe9146e4"
+    },
+    {
+      "path": "mobile/android/gradle/wrapper/gradle-wrapper.properties",
+      "sha256": "d7010368a34c1c06df2bae1a85d8b24c39b2499c74ac892fc7e66d005dbd7b8a"
+    },
+    {
+      "path": "mobile/android/gradlew",
+      "sha256": "e0108761fee312b7b373ee96c0870cab5c167e664ac507776814b1d59e9b3bad"
+    },
+    {
+      "path": "mobile/android/gradlew.bat",
+      "sha256": "8e327fcb99d29ce0fe3ee2fec6e6a25de815a2df83a6a44a553dea89ffc92955"
+    },
+    {
+      "path": "mobile/android/settings.gradle",
+      "sha256": "6ce098d15ebd69b44c4ecd786bca1bdc366340d2459b2af4d7bb0ab317aa9669"
+    },
+    {
+      "path": "mobile/android/variables.gradle",
+      "sha256": "687a4a52818d8f94e268273242571a795be789b2aa37301ddb8573c6d9fc2c8a"
+    },
+    {
+      "path": "mobile/capacitor.config.json",
+      "sha256": "afd7faf5f4e98e1f7664d7ad4f3a8d85e8343ef9b5f33bf4088272518b045c72"
+    },
+    {
+      "path": "mobile/capacitor.config.ts",
+      "sha256": "5300f8a59a37d4fbac2eead297b9baad4d6508c872b6d41efbf4bbd3f3fc6d7c"
+    },
+    {
+      "path": "mobile/mobile-server-config.cjs",
+      "sha256": "f8ad8ab734b5d2c4424776104be8567264a86f017d93d1223547e2ab5dec91e5"
+    },
+    {
+      "path": "mobile/package-lock.json",
+      "sha256": "76c94b48ee4446e68c364720e39626092758ba1094eb185120598c5f66d13cd1"
+    },
+    {
+      "path": "mobile/package.json",
+      "sha256": "c1efe7fb400845ec83759c03764b5df4feb4effd0eea8955c76883bc1477ddd1"
+    },
+    {
+      "path": "mobile/prepare-www.mjs",
+      "sha256": "8df3cc08a0e1f76399f302932911b44b926f80b5a92d06b85873fb39cad8e31c"
+    },
+    {
+      "path": "mobile/tests/mobile-server-config.test.cjs",
+      "sha256": "35ad0cb062f2895765985e00dad3c3eab610744ebf0fa0629852dd7f7581ad54"
+    },
+    {
+      "path": "scripts/audit-world-content.mjs",
+      "sha256": "d2fe74cc81fa226c019f2369fadd90572415c414dd796b762b72b2429f6e8477"
+    },
+    {
+      "path": "scripts/build-all.sh",
+      "sha256": "0c9e9274a7e49e84a61c8773288fb4bc66dfefe8d11442342277d4308a3e431a"
+    },
+    {
+      "path": "scripts/capacity-lab.sh",
+      "sha256": "e34a1b1cd9d42fc1a669ddff4b8c4898c2a35dec4bd59067a6618ffcc7da74e4"
+    },
+    {
+      "path": "scripts/capacity-scale2-lab.sh",
+      "sha256": "183e483d9da5fd698bd3986f36bfb3429697e5cf1a64d9bf1373e5ef7f34805c"
+    },
+    {
+      "path": "scripts/load-test-lib.mjs",
+      "sha256": "1f2f2374ba1c72c73c0d46ec4fac224ed10889c6cf958e5c71159c25fb461d16"
+    },
+    {
+      "path": "scripts/load-test.md",
+      "sha256": "0c5231b6cdf161b47d85e1c4ed1dfd862a2209208791b709ef6d823549aa5ec4"
+    },
+    {
+      "path": "scripts/load-test.mjs",
+      "sha256": "e7394d240abb002a2fac0e28c5ab0b70440ed8f76bbc330ec9b7b049b74de2d5"
+    },
+    {
+      "path": "scripts/load-test.test.mjs",
+      "sha256": "09058ddf6c555328db3bd7cddb5d22f4081b3d8c1913c88b6a0783ca2e0bafc1"
+    },
+    {
+      "path": "scripts/package-mobile.mjs",
+      "sha256": "959dea7d06ad4cf4c054fa46a16f14d5d753098063ead245a93ce29daeed287a"
+    },
+    {
+      "path": "scripts/package-pc.mjs",
+      "sha256": "8fd60382d20357ee0975f795b80bea40a7b2127d3dc8d04da34c662efd3a5bbf"
+    },
+    {
+      "path": "scripts/package-web.mjs",
+      "sha256": "531ea16daf73bb246da977a956618fd730a210b11ce5cd7bb62501870e3b6dc1"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2-lib.mjs",
+      "sha256": "0d89df15ac7f24880b88510ee557e2a83a76bbf862d778368ae7749b6700b807"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2-safe-route-lib.mjs",
+      "sha256": "de4c4b419a8fabb1e4abe008a000b1a96584447254126411b9de095d2bb1467c"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2-safe-route.mjs",
+      "sha256": "d31d228bf38b4aea54dbe5d3cbf093d98e337864a67a6d468d30f54f7d89ba58"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2-safe-route.test.mjs",
+      "sha256": "ca37fa86072025cb19d9d56c36e6267a0a7875ad5c8d526ca42491550378b72a"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2.mjs",
+      "sha256": "96162e8be3237c4952ffbe32b3dde1ce9f4cc7efc307a8fd263da81452c5db18"
+    },
+    {
+      "path": "scripts/probe-pixel-scale2.test.mjs",
+      "sha256": "2434f9e1a36e3fdc2e0bc82acd77456dacf09fe4fdce2614f560b495b0d789b7"
+    },
+    {
+      "path": "scripts/repair-captured-png-crc.mjs",
+      "sha256": "63d9f753e0a370c233021769188fc99b7a31914599fec7c8570181d7f52326ee"
+    },
+    {
+      "path": "scripts/sync-item-pricing.mjs",
+      "sha256": "c256999776bdaf729b535b8258a17baf3ed14c540216540d6bbb33d02c76d83b"
+    },
+    {
+      "path": "scripts/test-postgres.sh",
+      "sha256": "b8e9989d366f8a070c3333dfe8d6b8100a70e567fdb6e85c5c0074f9d234c9ec"
+    }
+  ],
+  "sha256": "403f0e520e670e99ef8917d1fbb151eb35e0682b026da236e2859b1747d89a1a"
+}

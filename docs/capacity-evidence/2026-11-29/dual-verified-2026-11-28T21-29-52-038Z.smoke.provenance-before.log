@@ -1,0 +1,4 @@
+{"mode":"capture","pass":false,"payloadSha256":"9ac7e1cdf263d5c4bbfb03c92c3722d5506fe7194b402420310622eb7f8c8d0a","errors":["CURRENT_SOURCE_DOES_NOT_MATCH_RELEASE"]}
+
+Command failed: /home/vantrong/.nvm/versions/node/v22.23.4/bin/node scripts/fingerprint-final-capacity.mjs capture /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-verified-2026-11-28T21-29-52-038Z.smoke.provenance-before.json /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T21-05-58-086Z.result.json /home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T21-16-59-580Z.result.json
+

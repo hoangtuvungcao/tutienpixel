@@ -1,0 +1,25 @@
+{
+  "game": "tutienpixel",
+  "startedAt": "2026-11-28T21:17:03.505Z",
+  "finishedAt": "2026-11-28T21:18:45.533Z",
+  "command": [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--bin",
+    "tutienpixel-server",
+    "--jobs",
+    "1"
+  ],
+  "targetDirectory": "/home/vantrong/Downloads/game2/tutienpixel/target",
+  "exitCode": 0,
+  "signal": null,
+  "sourceStable": true,
+  "beforeSha256": "1432614034a592e755634e591377b6d2a848b66e19cd2c69cc2b9283b3d10499",
+  "afterSha256": "1432614034a592e755634e591377b6d2a848b66e19cd2c69cc2b9283b3d10499",
+  "inputFiles": 112,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T21-17-03-505Z.build.log",
+  "binaryPath": "/tmp/game2-final-release-RtrcT6/tutienpixel-server",
+  "binarySha256": "bfaefaa517de3848d75b2cd77909f8bca6415aaec4cedb91ed202dd563a2ade6"
+}

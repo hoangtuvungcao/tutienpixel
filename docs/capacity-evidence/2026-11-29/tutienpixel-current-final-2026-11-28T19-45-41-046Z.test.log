@@ -1,0 +1,45 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+error[E0631]: type mismatch in function arguments
+   --> src/systems/social_rank_settlement.rs:259:104
+    |
+259 |         match serde_json::to_value(&book).and_then(|v|state.save_runtime_document(DOCUMENT,&v).map_err(serde_json::Error::io)) {
+    |                                                                                                ------- ^^^^^^^^^^^^^^^^^^^^^
+    |                                                                                                |       |
+    |                                                                                                |       expected due to this
+    |                                                                                                |       found signature defined here
+    |                                                                                                required by a bound introduced by this call
+    |
+    = note: expected function signature `fn(anyhow::Error) -> _`
+               found function signature `fn(std::io::Error) -> _`
+note: required by a bound in `Result::<T, E>::map_err`
+   --> /home/vantrong/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:964:12
+    |
+962 |     pub const fn map_err<F, O>(self, op: O) -> Result<T, F>
+    |                  ------- required by a bound in this associated function
+963 |     where
+964 |         O: [const] FnOnce(E) -> F + [const] Destruct,
+    |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Result::<T, E>::map_err`
+help: consider wrapping the function in a closure
+    |
+259 |         match serde_json::to_value(&book).and_then(|v|state.save_runtime_document(DOCUMENT,&v).map_err(|arg0: anyhow::Error| serde_json::Error::io(/* std::io::Error */))) {
+    |                                                                                                        +++++++++++++++++++++                      ++++++++++++++++++++++
+
+error[E0308]: mismatched types
+   --> src/systems/social_rank_tests.rs:8:43
+    |
+  8 |     let mut player = test_support::player(state);
+    |                      -------------------- ^^^^^ expected `&Arc<AppState>`, found `&AppState`
+    |                      |
+    |                      arguments to this function are incorrect
+    |
+    = note: expected reference `&std::sync::Arc<state::AppState>`
+               found reference `&state::AppState`
+note: function defined here
+   --> src/state.rs:164:12
+    |
+164 |     pub fn player(_state: &Arc<AppState>) -> OnlinePlayer {
+    |            ^^^^^^ ----------------------
+
+Some errors have detailed explanations: E0308, E0631.
+For more information about an error, try `rustc --explain E0308`.
+error: could not compile `tutienpixel-server` (bin "tutienpixel-server" test) due to 2 previous errors

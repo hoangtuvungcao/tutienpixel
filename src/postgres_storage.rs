@@ -2425,6 +2425,80 @@ mod tests {
             assert_eq!(durable["flags"]["sqlPartyMixed"], true);
             assert_eq!(state.accounts.get(user_id).unwrap().save, durable);
         }
+        // A battle result must not split its character rewards, offline claims,
+        // guild treasury, and shared-instance receipt across SQL commits.
+        {
+            let mut room = survey_room.write().await;
+            let player = room.players.get_mut(&account.user_id).unwrap();
+            let before = player.persisted_save();
+            let offline_before = state.accounts.get(&protected_id).unwrap().save.clone();
+            let treasury_before = state.sects.get("sql-delta-untouched-sect").unwrap().quy;
+            let document = json!({"id":"sql-combat-match","revision":1});
+            sqlx::query("ALTER TABLE sects ADD CONSTRAINT game2_combat_rollback CHECK(id <> 'sql-delta-untouched-sect' OR treasury_stones <> 991337)")
+                .execute(&pool).await.unwrap();
+            for should_fail in [true, false] {
+                let outcome = state.transact_combat_accounts_state(
+                    std::slice::from_mut(player),
+                    |players, saves, sects| {
+                        players[0].save["flags"]["sqlCombatAtomic"] = json!(true);
+                        saves.get_mut(&protected_id).unwrap()["flags"]["sqlCombatAtomic"] =
+                            json!(true);
+                        sects
+                            .iter_mut()
+                            .find(|s| s.id == "sql-delta-untouched-sect")
+                            .unwrap()
+                            .quy = 991337;
+                        Ok(vec![("sql_combat_atomic".into(), document.clone())])
+                    },
+                );
+                assert_eq!(outcome.is_err(), should_fail);
+                if should_fail {
+                    assert_eq!(player.persisted_save(), before);
+                    assert_eq!(
+                        state.accounts.get(&protected_id).unwrap().save,
+                        offline_before
+                    );
+                    assert_eq!(
+                        state.sects.get("sql-delta-untouched-sect").unwrap().quy,
+                        treasury_before
+                    );
+                    assert!(state.runtime_document("sql_combat_atomic").is_none());
+                    assert!(
+                        crate::database::load_runtime_document(&pool, "sql_combat_atomic")
+                            .await
+                            .unwrap()
+                            .is_none()
+                    );
+                    sqlx::query("ALTER TABLE sects DROP CONSTRAINT game2_combat_rollback")
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                }
+            }
+            for user in [&account.user_id, &protected_id] {
+                let saved: serde_json::Value =
+                    sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+                        .bind(user)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                assert_eq!(saved["flags"]["sqlCombatAtomic"], true);
+            }
+            let treasury: i64 = sqlx::query_scalar(
+                "SELECT treasury_stones FROM sects WHERE id='sql-delta-untouched-sect'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(treasury, 991337);
+            assert_eq!(
+                crate::database::load_runtime_document(&pool, "sql_combat_atomic")
+                    .await
+                    .unwrap(),
+                Some(document)
+            );
+            eprintln!("PostgreSQL combat: player/offline/guild/instance journal reject together, retry together, and publish only after SQL commit");
+        }
         state.market.remove("sql-delta-untouched-market");
         state.sects.remove("sql-delta-untouched-sect");
         state.try_save_accounts().unwrap();

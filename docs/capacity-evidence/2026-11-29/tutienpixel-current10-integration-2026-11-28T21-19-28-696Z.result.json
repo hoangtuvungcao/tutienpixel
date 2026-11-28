@@ -1,0 +1,41 @@
+{
+  "startedAt": "2026-11-28T21:19:28.696Z",
+  "finishedAt": "2026-11-28T21:20:18.616Z",
+  "steps": [
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v20.20.0/bin/node",
+        "scripts/verify-projects.mjs",
+        "tutienpixel",
+        "--browser",
+        "--assets"
+      ],
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v20.20.0/bin/node",
+        "scripts/verify-basic-audit.mjs",
+        "tutienpixel"
+      ],
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v20.20.0/bin/node",
+        "scripts/verify-admin.mjs",
+        "tutienpixel",
+        "--browser"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "sourceStable": true,
+  "beforeSha256": "1432614034a592e755634e591377b6d2a848b66e19cd2c69cc2b9283b3d10499",
+  "afterSha256": "1432614034a592e755634e591377b6d2a848b66e19cd2c69cc2b9283b3d10499",
+  "binaryPath": "/tmp/game2-final-release-9oHwPt/tutienpixel-server",
+  "binarySha256": "bfaefaa517de3848d75b2cd77909f8bca6415aaec4cedb91ed202dd563a2ade6",
+  "binaryStable": true,
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-current10-integration-2026-11-28T21-19-28-696Z.test.log",
+  "pass": true
+}

@@ -1,0 +1,12 @@
+{
+  "recordedAt": "2026-11-28T19:37:23.907Z",
+  "labName": "game2-final-capacity-20261129-smoke-r1",
+  "phase": "startup",
+  "pass": false,
+  "measurementStarted": false,
+  "error": "Both frozen games did not become ready.",
+  "toolSession": 44277,
+  "exitCode": 1,
+  "automaticOwnedResourceRollback": true,
+  "startupLogs": "Not captured before automatic rollback; next fresh attempt uses external sanitized observer."
+}

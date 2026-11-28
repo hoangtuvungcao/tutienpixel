@@ -1,0 +1,15 @@
+   Compiling tutienpixel-server v1.0.0 (/home/vantrong/Downloads/game2/tutienpixel)
+error[E0425]: cannot find function `project_human` in module `super`
+   --> src/systems/social_activity_pvp.rs:252:24
+    |
+252 |                 super::project_human(p, &session);
+    |                        ^^^^^^^^^^^^^ not found in `super`
+
+error[E0425]: cannot find function `project_human_save` in module `super`
+   --> src/systems/social_activity_pvp.rs:270:24
+    |
+270 |                 super::project_human_save(save, member_id, &session);
+    |                        ^^^^^^^^^^^^^^^^^^ not found in `super`
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `tutienpixel-server` (bin "tutienpixel-server" test) due to 2 previous errors

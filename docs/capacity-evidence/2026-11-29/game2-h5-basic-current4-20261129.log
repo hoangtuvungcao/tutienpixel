@@ -1,0 +1,7 @@
+thiendaoh5 isolated basic audit:
+  BINARY /home/vantrong/Downloads/game2/tutienpixel/target/debug/thiendaoh5-server sha256=2ee989eb867caabd9ece8ae1c8cd90f5ccca87f2e49ed3ce004946bbec7cf4d4
+  PASS H5 real three-account standing invitations create one party
+  PASS H5 stale invitation cannot revive after leadership transfers away and back
+  PASS H5 recruiter board clears changed leaders and rejects nonleader posts
+  PASS H5 graceful restart restores party and valid standing invitation without reviving stale recruitment
+All basic audit checks passed. No live accounts or saves were used.

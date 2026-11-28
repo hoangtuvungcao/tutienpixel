@@ -1,0 +1,257 @@
+{
+  "startedAt": "2026-11-28T21:58:57.878Z",
+  "prefix": "dual-final-current9-smoke-2026-11-28T21-58-57-877Z",
+  "lab": "game2-final-capacity-c9-smoke-mx0ycxud",
+  "ports": {
+    "h5": 3490,
+    "pixel": 3491
+  },
+  "releaseResults": {
+    "h5": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-release-2026-11-28T21-05-58-086Z.result.json",
+    "pixel": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-release-2026-11-28T21-53-53-313Z.result.json"
+  },
+  "integrationPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/tutienpixel-gameplay-current9-integration-2026-11-28T21-56-39-058Z.result.json",
+  "before": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.provenance-before.json",
+  "after": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.provenance-after.json",
+  "reportPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.report.json",
+  "steps": [
+    {
+      "stage": "capture",
+      "startedAt": "2026-11-28T21:58:57.878Z",
+      "finishedAt": "2026-11-28T21:59:08.890Z",
+      "exitCode": 0,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.capture.log"
+    },
+    {
+      "stage": "start",
+      "startedAt": "2026-11-28T21:59:08.905Z",
+      "finishedAt": "2026-11-28T21:59:19.031Z",
+      "exitCode": 0,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.start.log"
+    },
+    {
+      "stage": "probe",
+      "startedAt": "2026-11-28T21:59:19.031Z",
+      "finishedAt": "2026-11-28T22:00:04.674Z",
+      "exitCode": 1,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.probe.log"
+    },
+    {
+      "stage": "verify",
+      "startedAt": "2026-11-28T22:00:04.674Z",
+      "finishedAt": "2026-11-28T22:00:13.022Z",
+      "exitCode": 0,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.verify.log"
+    },
+    {
+      "stage": "status",
+      "startedAt": "2026-11-28T22:00:13.022Z",
+      "finishedAt": "2026-11-28T22:00:13.461Z",
+      "exitCode": 0,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.status.log"
+    },
+    {
+      "stage": "stop",
+      "startedAt": "2026-11-28T22:00:13.480Z",
+      "finishedAt": "2026-11-28T22:00:14.312Z",
+      "exitCode": 0,
+      "signal": null,
+      "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/dual-final-current9-smoke-2026-11-28T21-58-57-877Z.stop.log"
+    }
+  ],
+  "pass": false,
+  "cleanDisposal": true,
+  "probeExitCode": 1,
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "server_error_logs"
+    ]
+  },
+  "resources": {
+    "samples": 31,
+    "seconds": 30.002,
+    "maxSampleGapMs": 1008,
+    "meanCpuCores": 0.0719,
+    "peakCombinedSampledMemoryMiB": 616.95,
+    "containers": {
+      "h5-db": {
+        "cpu": 0.25,
+        "memoryMiB": 256,
+        "pids": 128,
+        "meanCpuCores": 0.015,
+        "throttledPeriods": 0,
+        "periods": 296,
+        "throttledSeconds": 0,
+        "peakSampledMemoryMiB": 99.58,
+        "lifetimePeakMemoryMiB": 135.81,
+        "memoryEventsTotal": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        },
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        }
+      },
+      "pixel-db": {
+        "cpu": 0.25,
+        "memoryMiB": 256,
+        "pids": 128,
+        "meanCpuCores": 0.0032,
+        "throttledPeriods": 0,
+        "periods": 116,
+        "throttledSeconds": 0,
+        "peakSampledMemoryMiB": 98.45,
+        "lifetimePeakMemoryMiB": 147.32,
+        "memoryEventsTotal": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        },
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        }
+      },
+      "h5": {
+        "cpu": 0.75,
+        "memoryMiB": 512,
+        "pids": 256,
+        "meanCpuCores": 0.0197,
+        "throttledPeriods": 0,
+        "periods": 300,
+        "throttledSeconds": 0,
+        "peakSampledMemoryMiB": 260.49,
+        "lifetimePeakMemoryMiB": 275.11,
+        "memoryEventsTotal": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        },
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        }
+      },
+      "pixel": {
+        "cpu": 0.75,
+        "memoryMiB": 512,
+        "pids": 256,
+        "meanCpuCores": 0.034,
+        "throttledPeriods": 0,
+        "periods": 300,
+        "throttledSeconds": 0,
+        "peakSampledMemoryMiB": 159.64,
+        "lifetimePeakMemoryMiB": 167.34,
+        "memoryEventsTotal": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        },
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        }
+      }
+    }
+  },
+  "durability": {
+    "pass": true,
+    "actualRewardProgress": true,
+    "rewards": {
+      "h5": {
+        "initial": {
+          "tuVi": 3756,
+          "linhThach": 5014
+        },
+        "saved": {
+          "tuVi": 2684,
+          "linhThach": 5072
+        },
+        "delta": {
+          "tuVi": -1072,
+          "linhThach": 58
+        }
+      },
+      "pixel": {
+        "initial": {
+          "exp": 3,
+          "stones": 502,
+          "kills": 0
+        },
+        "saved": {
+          "exp": 9,
+          "stones": 506,
+          "kills": 0
+        },
+        "delta": {
+          "exp": 6,
+          "stones": 4,
+          "kills": 0
+        }
+      }
+    },
+    "allAccountsAuthenticatedAfterRestart": {
+      "h5": 1,
+      "pixel": 1
+    },
+    "nativeCharactersVerifiedAfterRestart": {
+      "h5": 1,
+      "pixel": 1
+    },
+    "characterRows": {
+      "h5": 1,
+      "pixel": 1
+    },
+    "canonicalCharacterSha256": {
+      "h5": "add4bd958696d9493ae723a7fd8b762c883117fa13a1ce94a6185fba352297a7",
+      "pixel": "34c50bcb38d39f8f3371a99bf290daff86188d58c7c828b00ea5412480312cf1"
+    },
+    "comparison": "Both games persist reward gains after the post-warmup measurement baseline. Character identity, progression, currency, kills (Pixel), inventory and equipment match both SQL and native character reload after graceful process restart; every account logs in again through the real password API."
+  },
+  "provenancePass": true,
+  "finishedAt": "2026-11-28T22:00:14.313Z"
+}

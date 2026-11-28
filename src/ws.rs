@@ -73,7 +73,11 @@ fn apply_move_animation(player: &mut OnlinePlayer, packet: &Value, moved: bool) 
     };
 }
 
-pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
+pub async fn handle_ws_socket(
+    socket: WebSocket,
+    state: Arc<AppState>,
+    peer_ip: Option<std::net::IpAddr>,
+) {
     let (ws_tx, mut ws_rx) = socket.split();
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
@@ -328,19 +332,32 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                 if tokio::time::Instant::now() >= hello_deadline {
                     break;
                 }
-                let Some(current) = authenticated_account(&state, token) else {
+                let Some(current) =
+                    state.claim_authenticated_session_snapshot(&acc.user_id, token, &session_id)
+                else {
+                    let _ = tx.send(json!({"op":"err","code":"session","msg":"Tài khoản đang kết nối ở nơi khác."}).to_string());
                     continue;
                 };
                 acc = current;
-                if !state.claim_authenticated_session(&acc.user_id, token, &session_id) {
-                    let _ = tx.send(json!({"op":"err","code":"session","msg":"Tài khoản đang kết nối ở nơi khác."}).to_string());
-                    continue;
-                }
                 authenticated_token = token.to_string();
 
                 let pid = acc.user_id.clone();
                 current_player_id = Some(pid.clone());
                 current_user_id = Some(acc.user_id.clone());
+                if let Some(peer_ip) = peer_ip {
+                    let protocol = parsed["proto"]
+                        .as_u64()
+                        .and_then(|value| u32::try_from(value).ok())
+                        .unwrap_or(0);
+                    state.connection_metadata.insert(
+                        pid.clone(),
+                        crate::state::ConnectionMetadata {
+                            session_id: session_id.clone(),
+                            peer_ip,
+                            protocol,
+                        },
+                    );
+                }
 
                 let app_shop = state
                     .game_data
@@ -524,23 +541,9 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
             "resync" => {
                 if let (Some(pid), Some(room_arc)) = (&current_player_id, &current_room) {
                     let mut room = room_arc.write().await;
-                    let pf: Vec<Value> = room
-                        .players
-                        .values()
-                        .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
-                        .map(|p| social_activities::tam_ma_world_player(&room, p))
-                        .collect();
-                    let ef: Vec<Value> = room
-                        .enemies
-                        .values()
-                        .map(|e| {
-                            social_competitions::territory_enemy_snapshot(
-                                &room,
-                                e,
-                                AppState::now_ms(),
-                            )
-                        })
-                        .collect();
+                    let now = AppState::now_ms();
+                    let pf = social_activities::world_players_for(&state, &room, pid, now);
+                    let ef = combat::world_enemies_for(&state, &room, pid, now);
                     let ep = room.players.get(pid).map(|p| p.map_epoch).unwrap_or(1);
                     let _ = tx.send(
                         json!({
@@ -1436,19 +1439,6 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
 
                     let cmd = parsed.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
                     let rid = parsed.get("rid").cloned().unwrap_or(json!(0));
-                    // These two handlers stage their fee/reward and receipt in
-                    // the player save; transfer commits them with the location.
-                    let before_transfer = if matches!(cmd, "truyentong.di" | "hacthi.giaoSo") {
-                        room_arc
-                            .read()
-                            .await
-                            .players
-                            .get(pid)
-                            .map(|p| p.save.clone())
-                    } else {
-                        None
-                    };
-
                     // Dispatch to cultivation, inventory, or social_activities
                     let mut reply: Option<Value> = {
                         let mut room = room_arc.write().await;
@@ -1478,6 +1468,20 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         }
                     }
                     if reply.is_none() {
+                        // Admission metadata comes only from this authenticated
+                        // socket; similarly named client/save fields have no effect.
+                        {
+                            let mut room = room_arc.write().await;
+                            let connections = room
+                                .social_runtime
+                                .entry("__vetnut_connections".to_string())
+                                .or_insert_with(|| json!({}));
+                            if let Some((ip, protocol)) = state.vetnut_connection(pid) {
+                                connections[pid] = json!({"ip":ip,"protocol":protocol});
+                            } else if let Some(connections) = connections.as_object_mut() {
+                                connections.remove(pid);
+                            }
+                        }
                         reply = social_activities::handle_social_cmd(
                             &state, room_arc, pid, cmd, &parsed,
                         )
@@ -1496,6 +1500,18 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             .await
                         {
                             Ok(Some(transfer)) => {
+                                if cmd == "truyentong.di" {
+                                    if let Some(account) = state.accounts.get(uid) {
+                                        if let Some(response) =
+                                            reply.as_mut().and_then(Value::as_object_mut)
+                                        {
+                                            response.insert(
+                                                "stones".into(),
+                                                account.save["stones"].clone(),
+                                            );
+                                        }
+                                    }
+                                }
                                 if !transfer.persistence_pending {
                                     acknowledge_activity_travel(&state, &transfer.room, pid, &warp)
                                         .await;
@@ -1514,12 +1530,7 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                     failed = failure.is_err(),
                                     "Command transfer was not committed"
                                 );
-                                if let Some(save) = before_transfer {
-                                    if let Some(p) = room_arc.write().await.players.get_mut(pid) {
-                                        formation::restore_save_after_failed_transfer(p, save);
-                                        combat::push_player_state(p, cmd, None);
-                                    }
-                                }
+                                publish_failed_command_transfer(room_arc, pid, cmd).await;
                                 reply = Some(
                                     json!({"ok":false,"code":"persistence_unavailable","why":"Chưa lưu được di chuyển. Nhân vật vẫn ở khu vực cũ; vui lòng thử lại."}),
                                 );
@@ -1579,6 +1590,9 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
     let _ = writer_task.await;
     if let Some(uid) = current_user_id {
         state.admin_warps.remove(&uid);
+        state
+            .connection_metadata
+            .remove_if(&uid, |_, metadata| metadata.session_id == session_id);
         state
             .active_sessions
             .remove_if(&uid, |_, owner| owner == &session_id);
@@ -1679,6 +1693,20 @@ pub(crate) struct CompletedTransfer {
     persistence_pending: bool,
 }
 
+async fn publish_failed_command_transfer(
+    room: &Arc<RwLock<MapRoom>>,
+    player_id: &str,
+    command: &str,
+) {
+    if matches!(command, "truyentong.di" | "hacthi.giaoSo") {
+        if let Some(player) = room.write().await.players.get_mut(player_id) {
+            // Paid transport only stages private metadata; Hac Thi has
+            // already committed its reward. Keep all intervening tick work.
+            combat::push_player_state(player, command, None);
+        }
+    }
+}
+
 async fn acknowledge_activity_travel(
     state: &AppState,
     room: &Arc<RwLock<MapRoom>>,
@@ -1751,6 +1779,15 @@ async fn transfer_player(
         if !room.players.contains_key(player_id) {
             return Ok(None);
         }
+        let now = AppState::now_ms();
+        let current = &room.players[player_id];
+        if current.user_id != user_id
+            || (revive.is_some() && !current.downed)
+            || (warp.get("_paidTransport").is_some() && target_khu != current.khu)
+            || social_activities::validate_paid_transport(state, current, warp, now).is_err()
+        {
+            return Err(AccountCommitError::Stale);
+        }
         if formation::remove_owner_formations(
             state,
             &mut room,
@@ -1764,9 +1801,11 @@ async fn transfer_player(
             });
         }
         multiplayer::finish_duel(&mut room, player_id, "left");
-        let now = AppState::now_ms();
         let mut player = room.players[player_id].clone();
         if player.user_id != user_id || (revive.is_some() && !player.downed) {
+            return Err(AccountCommitError::Stale);
+        }
+        if social_activities::apply_paid_transport(state, &mut player, warp, now).is_err() {
             return Err(AccountCommitError::Stale);
         }
         if let Some(fraction) = revive {
@@ -3736,6 +3775,59 @@ mod audit_tests {
     }
 
     #[tokio::test]
+    async fn session_snapshot_keeps_offline_rewards_committed_after_initial_authentication() {
+        let state = test_support::state();
+        let mut account =
+            state.create_or_get_guest("offline-reward-admission", &Default::default());
+        account.has_char = true;
+        account.map_id = "tan_vien".into();
+        state
+            .accounts
+            .insert(account.user_id.clone(), account.clone());
+        state.try_save_accounts().unwrap();
+        let stale = authenticated_account(&state, &account.token).unwrap();
+        state
+            .update_account_durable(&account.user_id, |stored| {
+                stored.save["stones"] = json!(1234);
+                stored.save["flags"]["svRankingPaid"] = json!({"boss":{"1":{"rank":1}}});
+                stored.save["flags"]["svRankingEscrow"] =
+                    json!({"version":1,"stones":0,"items":{"phu_kim_o":{"quantity":2,"bound":0}}});
+                Ok(())
+            })
+            .unwrap();
+        let admitted = state
+            .claim_authenticated_session_snapshot(&stale.user_id, &stale.token, "fresh-session")
+            .unwrap();
+        assert_ne!(stale.save, admitted.save);
+        assert_eq!(admitted.save["stones"], 1234);
+        let (tx, _) = mpsc::unbounded_channel();
+        let room = spawn_player_into_world(&state, &admitted, tx, 1, None)
+            .await
+            .unwrap();
+        let online = room.read().await.players[&account.user_id].save.clone();
+        assert_eq!(online["stones"], 1234);
+        assert_eq!(
+            online["flags"]["svRankingPaid"],
+            admitted.save["flags"]["svRankingPaid"]
+        );
+        assert_eq!(
+            online["flags"]["svRankingEscrow"],
+            admitted.save["flags"]["svRankingEscrow"]
+        );
+        let restarted = test_support::restart(&state);
+        let stored = restarted.accounts.get(&account.user_id).unwrap();
+        assert_eq!(stored.save["stones"], 1234);
+        assert_eq!(
+            stored.save["flags"]["svRankingPaid"],
+            online["flags"]["svRankingPaid"]
+        );
+        assert_eq!(
+            stored.save["flags"]["svRankingEscrow"],
+            online["flags"]["svRankingEscrow"]
+        );
+    }
+
+    #[tokio::test]
     async fn spawn_storage_failure_emits_no_character_state_and_retry_commits() {
         let state = test_support::state();
         let account = state.create_or_get_guest("spawn-storage", &Default::default());
@@ -4167,6 +4259,12 @@ async fn spawn_player_into_world(
             online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
         }
     }
+    social_activities::recover_activity_save(
+        state,
+        &mut online_p.save,
+        &online_p.id,
+        AppState::now_ms(),
+    );
     if social_activities::activity_entry_error(&online_p.save, &map_id, khu, AppState::now_ms())
         .is_some()
     {
@@ -4210,7 +4308,7 @@ async fn spawn_player_into_world(
     let _ = tx.send(
         json!({
             "op": "state",
-            "save": online_p.save,
+            "save": social_activities::save_for_client(&online_p.save),
             "reason": "init",
             "q": online_p.state_q
         })
@@ -4249,8 +4347,12 @@ async fn spawn_player_into_world(
                 "st": online_p.state
             }
         });
-        if social_activities::tam_ma_visible_in_world(&room, &online_p) {
-            broadcast_room(&room, &join_pkt);
+        let join_wire = join_pkt.to_string();
+        let join_now = AppState::now_ms();
+        for viewer in room.players.values().filter(|viewer| {
+            social_activities::tam_ma_visible_to(state, &room, &viewer.id, &online_p, join_now)
+        }) {
+            let _ = viewer.tx.send(join_wire.clone());
         }
 
         room.formation_disconnects.remove(&online_p.id);
@@ -4266,7 +4368,15 @@ async fn spawn_player_into_world(
             .players
             .values()
             .filter(|p| p.id != online_p.id)
-            .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
+            .filter(|p| {
+                social_activities::tam_ma_visible_to(
+                    state,
+                    &room,
+                    &online_p.id,
+                    p,
+                    AppState::now_ms(),
+                )
+            })
             .map(|p| {
                 let snapshot = social_activities::tam_ma_world_player(&room, p);
                 json!({
@@ -4282,11 +4392,8 @@ async fn spawn_player_into_world(
                 })
             })
             .collect();
-        let initial_enemies: Vec<Value> = room
-            .enemies
-            .values()
-            .map(|e| social_competitions::territory_enemy_snapshot(&room, e, AppState::now_ms()))
-            .collect();
+        let initial_enemies =
+            combat::world_enemies_for(state, &room, &online_p.id, AppState::now_ms());
         let initial_loot: Vec<Value> = room.loot.values().map(|l| l.to_json()).collect();
 
         let _ = tx.send(
@@ -4339,17 +4446,9 @@ async fn spawn_player_into_world(
             .to_string(),
         );
 
-        let pf: Vec<Value> = room
-            .players
-            .values()
-            .filter(|p| social_activities::tam_ma_visible_in_world(&room, p))
-            .map(|p| social_activities::tam_ma_world_player(&room, p))
-            .collect();
-        let ef: Vec<Value> = room
-            .enemies
-            .values()
-            .map(|e| social_competitions::territory_enemy_snapshot(&room, e, AppState::now_ms()))
-            .collect();
+        let pf =
+            social_activities::world_players_for(state, &room, &online_p.id, AppState::now_ms());
+        let ef = combat::world_enemies_for(state, &room, &online_p.id, AppState::now_ms());
         let _ = tx.send(
             json!({
                 "op": "snap2",

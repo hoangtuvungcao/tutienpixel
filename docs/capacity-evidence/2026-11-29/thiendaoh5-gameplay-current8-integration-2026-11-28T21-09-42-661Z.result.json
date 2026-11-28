@@ -1,0 +1,46 @@
+{
+  "game": "thiendaoh5",
+  "startedAt": "2026-11-28T21:09:42.661Z",
+  "finishedAt": "2026-11-28T21:10:33.675Z",
+  "outcomes": [
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+        "scripts/verify-projects.mjs",
+        "thiendaoh5",
+        "--browser",
+        "--assets"
+      ],
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+        "scripts/verify-basic-audit.mjs",
+        "thiendaoh5"
+      ],
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "command": [
+        "/home/vantrong/.nvm/versions/node/v22.23.4/bin/node",
+        "scripts/verify-admin.mjs",
+        "thiendaoh5",
+        "--browser"
+      ],
+      "exitCode": 0,
+      "signal": null
+    }
+  ],
+  "exitCode": 0,
+  "sourceStable": true,
+  "binaryStable": true,
+  "beforeSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+  "afterSha256": "bda085751e81a5ee203d23765e87bed1b3d2e078db3ff1f1fb214221189951fe",
+  "inputFiles": 168,
+  "binaryPath": "/tmp/game2-final-release-qEimTu/thiendaoh5-server",
+  "binarySha256": "dbd3c0d6946752b90090d0280abd9dafb76c7cc06f99b2d8d12bc3b2f2c8177d",
+  "logPath": "/home/vantrong/Downloads/game2/artifacts/capacity/2026-11-29/thiendaoh5-gameplay-current8-integration-2026-11-28T21-09-42-661Z.test.log"
+}

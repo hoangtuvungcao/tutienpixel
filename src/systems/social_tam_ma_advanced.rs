@@ -344,7 +344,7 @@ impl Game {
                         other.alive
                             && !other.left
                             && other.in_room
-                            && near(p, (other.x, other.y), if p.ma { 224.0 } else { 176.0 })
+                            && self.environment_sees(state, p, other, now)
                     })
                     .map(|other| other.disguise.as_ref().map_or(other.mask, |d| d.mask))
                     .collect()

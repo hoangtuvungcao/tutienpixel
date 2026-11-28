@@ -1,0 +1,171 @@
+bash ./scripts/test-postgres-import.sh
+warning: fields `ability_name` and `target_session` are never read
+   --> src/state.rs:114:9
+    |
+112 | pub struct PendingMonsterTelegraph {
+    |            ----------------------- fields in this struct
+113 |     pub ability_id: String,
+114 |     pub ability_name: String,
+    |         ^^^^^^^^^^^^
+115 |     pub target_session: Option<String>,
+    |         ^^^^^^^^^^^^^^
+    |
+    = note: `PendingMonsterTelegraph` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `persist_server_config` is never used
+   --> src/state.rs:940:18
+    |
+644 | impl AppState {
+    | ------------- method in this implementation
+...
+940 |     pub async fn persist_server_config(&self, config: &ServerConfig) -> Result<()> {
+    |                  ^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `killer_name` is never read
+  --> src/systems/combat.rs:70:9
+   |
+61 | pub struct DotKill {
+   |            ------- field in this struct
+...
+70 |     pub killer_name: String,
+   |         ^^^^^^^^^^^
+   |
+   = note: `DotKill` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/guild_contest.rs:701:15
+    |
+701 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `handles` is never used
+  --> src/systems/inventory_salvage.rs:29:15
+   |
+29 | pub(super) fn handles(msg: &str) -> bool {
+   |               ^^^^^^^
+
+warning: function `accept_unlocked` is never used
+   --> src/systems/quest_progress.rs:226:8
+    |
+226 | pub fn accept_unlocked(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+    --> src/systems/tong_van.rs:1050:15
+     |
+1050 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/war.rs:895:15
+    |
+895 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `auto_accept_unlocked_quests` is never used
+   --> src/ws.rs:707:8
+    |
+707 | pub fn auto_accept_unlocked_quests(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `quest_requirements_met` is never used
+   --> src/ws.rs:885:4
+    |
+885 | fn quest_requirements_met(ch: &Value, q: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `thiendaoh5-server` (bin "thiendaoh5-server" test) generated 10 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/main.rs (/home/vantrong/Downloads/game2/tutienpixel/target/debug/deps/thiendaoh5_server-3ceae5f057f97fe1)
+
+running 1 test
+test storage::postgres_import_integration_tests::postgres_import_is_atomic_and_idempotent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1062 filtered out; finished in 3.97s
+
+warning: fields `ability_name` and `target_session` are never read
+   --> src/state.rs:114:9
+    |
+112 | pub struct PendingMonsterTelegraph {
+    |            ----------------------- fields in this struct
+113 |     pub ability_id: String,
+114 |     pub ability_name: String,
+    |         ^^^^^^^^^^^^
+115 |     pub target_session: Option<String>,
+    |         ^^^^^^^^^^^^^^
+    |
+    = note: `PendingMonsterTelegraph` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `persist_server_config` is never used
+   --> src/state.rs:940:18
+    |
+644 | impl AppState {
+    | ------------- method in this implementation
+...
+940 |     pub async fn persist_server_config(&self, config: &ServerConfig) -> Result<()> {
+    |                  ^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `killer_name` is never read
+  --> src/systems/combat.rs:70:9
+   |
+61 | pub struct DotKill {
+   |            ------- field in this struct
+...
+70 |     pub killer_name: String,
+   |         ^^^^^^^^^^^
+   |
+   = note: `DotKill` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/guild_contest.rs:701:15
+    |
+701 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `handles` is never used
+  --> src/systems/inventory_salvage.rs:29:15
+   |
+29 | pub(super) fn handles(msg: &str) -> bool {
+   |               ^^^^^^^
+
+warning: function `accept_unlocked` is never used
+   --> src/systems/quest_progress.rs:226:8
+    |
+226 | pub fn accept_unlocked(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+    --> src/systems/tong_van.rs:1050:15
+     |
+1050 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `suppress_death_losses` is never used
+   --> src/systems/war.rs:895:15
+    |
+895 | pub(crate) fn suppress_death_losses(db: &PersistentDb, ch: &Value, now: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `auto_accept_unlocked_quests` is never used
+   --> src/ws.rs:707:8
+    |
+707 | pub fn auto_accept_unlocked_quests(state: &AppState, ch: &mut Value) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `quest_requirements_met` is never used
+   --> src/ws.rs:885:4
+    |
+885 | fn quest_requirements_met(ch: &Value, q: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `thiendaoh5-server` (bin "thiendaoh5-server" test) generated 10 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/main.rs (/home/vantrong/Downloads/game2/tutienpixel/target/debug/deps/thiendaoh5_server-3ceae5f057f97fe1)
+
+running 1 test
+test authority::tests::postgres_authority_rejects_second_owner_and_fails_closed_after_connection_loss ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1062 filtered out; finished in 4.07s
+

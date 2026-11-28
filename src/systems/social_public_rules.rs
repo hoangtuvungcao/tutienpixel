@@ -1,7 +1,7 @@
 //! Public, deterministic social rules from client modules #36, #69 and #14.
 //! Never accept an output item, price, title ownership or cooldown from a client.
 use crate::state::{AppState, OnlinePlayer};
-use crate::systems::combat::{add_bag_item, bag_item_count, push_player_state, remove_bag_item};
+use crate::systems::combat::{add_bag_item, bag_item_count, remove_bag_item};
 use serde_json::{json, Value};
 
 pub(super) fn fail(why: &str) -> Value {
@@ -157,7 +157,6 @@ fn title(state: &AppState, p: &mut OnlinePlayer, cmd: &str, payload: &Value, now
         .unwrap_or(3000);
     p.skill_ready_at
         .insert("_title_change".into(), now + cooldown);
-    push_player_state(p, cmd, None);
     json!({"ok":true,"id":id,"def":title_def(state,id),"toast":"Đã cập nhật Danh Hiệu!"})
 }
 
@@ -303,7 +302,6 @@ fn exchange(state: &AppState, p: &mut OnlinePlayer, payload: &Value) -> Value {
         return fail("Không đủ lệnh.");
     }
     add_bound(&mut p.save, &item, qty);
-    push_player_state(p, "doilenh.doi", None);
     json!({"ok":true,"item":item,"n":qty,"gia":total,"lenh":token,"con":bag_item_count(&p.save,token)})
 }
 
@@ -316,8 +314,16 @@ pub(super) fn handle(
 ) -> Option<Value> {
     match cmd {
         "coChien" => Some(battle_flag(state, p, payload, now)),
-        "danhHieu" | "danhHieu.mo" => Some(title(state, p, cmd, payload, now)),
-        "doilenh.doi" => Some(exchange(state, p, payload)),
+        // These handlers only mutate the transaction's player draft. The
+        // shared receipt and all item/title changes commit before state or
+        // acknowledgement reaches the socket; a failed write restores the
+        // cooldown and selected title together with the inventory.
+        "danhHieu" | "danhHieu.mo" => Some(super::commit_gameplay(state, p, cmd, payload, |p| {
+            title(state, p, cmd, payload, now)
+        })),
+        "doilenh.doi" => Some(super::commit_gameplay(state, p, cmd, payload, |p| {
+            exchange(state, p, payload)
+        })),
         _ => None,
     }
 }
@@ -444,5 +450,221 @@ mod tests {
             exchange(&s, &mut p, &json!({"ma":"thanh_tam","n":4}))["ok"],
             false
         );
+    }
+
+    async fn dispatch_fixture(
+        state: &std::sync::Arc<AppState>,
+        mut player: OnlinePlayer,
+    ) -> (
+        std::sync::Arc<tokio::sync::RwLock<crate::state::MapRoom>>,
+        tokio::sync::mpsc::UnboundedReceiver<String>,
+    ) {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        player.tx = tx;
+        super::super::transactions::enroll(state, &player);
+        state
+            .active_sessions
+            .insert(player.user_id.clone(), "public-rules-session".into());
+        let room = state.get_or_create_room(&player.map_id, player.khu);
+        room.write().await.players.insert(player.id.clone(), player);
+        (room, rx)
+    }
+
+    async fn dispatch(
+        state: &std::sync::Arc<AppState>,
+        room: &std::sync::Arc<tokio::sync::RwLock<crate::state::MapRoom>>,
+        id: &str,
+        command: &str,
+        payload: &Value,
+    ) -> Value {
+        super::super::handle_social_cmd(state, room, id, command, payload)
+            .await
+            .expect("public rule must reach its actual social dispatcher")
+    }
+
+    #[tokio::test]
+    async fn token_exchange_dispatch_commits_before_state_and_replays_after_restart() {
+        let state = test_support::state();
+        let mut player = test_support::player(&state);
+        at_npc(&state, &mut player, "thuong_cong_su");
+        player.save["bag"] = json!({"tru_ma_lenh":10});
+        let id = player.id.clone();
+        let before = player.save.clone();
+        let (room, mut rx) = dispatch_fixture(&state, player).await;
+        let account_before = state.accounts.get(&id).unwrap().save.clone();
+        let payload = json!({"rid":1,"ma":"thanh_tam","n":5});
+
+        test_support::fail_writes(&state, true);
+        let failed = dispatch(&state, &room, &id, "doilenh.doi", &payload).await;
+        assert_eq!(failed["ok"], false);
+        assert_eq!(failed["applied"], false);
+        assert_eq!(room.read().await.players[&id].save, before);
+        assert_eq!(state.accounts.get(&id).unwrap().save, account_before);
+        assert!(
+            rx.try_recv().is_err(),
+            "never publish an uncommitted exchange"
+        );
+
+        test_support::fail_writes(&state, false);
+        let accepted = dispatch(&state, &room, &id, "doilenh.doi", &payload).await;
+        assert_eq!(accepted["ok"], true, "{accepted}");
+        let saved = state.accounts.get(&id).unwrap().save.clone();
+        assert_eq!(saved["bag"]["tru_ma_lenh"], 5);
+        assert_eq!(saved["bag"]["phu_thanh_tam"], 5);
+        assert_eq!(saved["bound"]["phu_thanh_tam"], 5);
+        assert_eq!(room.read().await.players[&id].persisted_save(), saved);
+        let packet: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+        assert_eq!(packet["reason"], "doilenh.doi");
+        assert_eq!(packet["save"]["bag"]["phu_thanh_tam"], 5);
+        assert!(rx.try_recv().is_err(), "publish one committed state packet");
+        assert_eq!(
+            dispatch(&state, &room, &id, "doilenh.doi", &payload).await,
+            accepted
+        );
+        let conflict = json!({"rid":1,"ma":"thanh_tam","n":1});
+        assert_eq!(
+            dispatch(&state, &room, &id, "doilenh.doi", &conflict).await["ok"],
+            false
+        );
+        assert_eq!(state.accounts.get(&id).unwrap().save, saved);
+
+        let restarted = test_support::restart(&state);
+        let mut player = room.read().await.players[&id].clone();
+        player.save = restarted.accounts.get(&id).unwrap().save.clone();
+        let (restart_room, _rx) = dispatch_fixture(&restarted, player).await;
+        assert_eq!(
+            dispatch(&restarted, &restart_room, &id, "doilenh.doi", &payload).await,
+            accepted
+        );
+        assert_eq!(restarted.accounts.get(&id).unwrap().save, saved);
+        let reopen = json!({"rid":2,"ma":"thanh_tam","n":1});
+        assert_eq!(
+            dispatch(&restarted, &restart_room, &id, "doilenh.doi", &reopen).await["ok"],
+            true
+        );
+        let saved = restarted.accounts.get(&id).unwrap().save.clone();
+        assert_eq!(saved["bag"]["tru_ma_lenh"], 4);
+        assert_eq!(saved["bag"]["phu_thanh_tam"], 6);
+        assert_eq!(saved["bound"]["phu_thanh_tam"], 6);
+    }
+
+    #[tokio::test]
+    async fn title_dispatch_rolls_back_card_selection_cooldown_and_packets_until_commit() {
+        for command in ["danhHieu.mo", "danhHieu"] {
+            let state = test_support::state();
+            let mut player = test_support::player(&state);
+            player.save["bag"] = json!({"danh_hieu_lao_to":2});
+            player.save["flags"]["danhHieuCo"] = if command == "danhHieu" {
+                json!(["lao_to"])
+            } else {
+                json!([])
+            };
+            let id = player.id.clone();
+            let before = player.clone();
+            let (room, mut rx) = dispatch_fixture(&state, player).await;
+            let account_before = state.accounts.get(&id).unwrap().save.clone();
+            let payload = if command == "danhHieu.mo" {
+                json!({"rid":7,"itemId":"danh_hieu_lao_to"})
+            } else {
+                json!({"rid":7,"id":"lao_to"})
+            };
+
+            test_support::fail_writes(&state, true);
+            let failed = dispatch(&state, &room, &id, command, &payload).await;
+            assert_eq!(failed["ok"], false, "{command}: {failed}");
+            assert_eq!(failed["applied"], false);
+            {
+                let room = room.read().await;
+                let player = &room.players[&id];
+                assert_eq!(player.save, before.save);
+                assert_eq!(player.danh_hieu, before.danh_hieu);
+                assert_eq!(player.skill_ready_at, before.skill_ready_at);
+                assert_eq!(player.state_q, before.state_q);
+            }
+            assert_eq!(state.accounts.get(&id).unwrap().save, account_before);
+            assert!(rx.try_recv().is_err(), "never publish an uncommitted title");
+
+            test_support::fail_writes(&state, false);
+            let accepted = dispatch(&state, &room, &id, command, &payload).await;
+            assert_eq!(accepted["ok"], true, "{command}: {accepted}");
+            let saved = state.accounts.get(&id).unwrap().save.clone();
+            assert_eq!(saved["flags"]["danhHieuDeo"], "lao_to");
+            assert_eq!(saved["flags"]["danhHieuCo"], json!(["lao_to"]));
+            assert_eq!(
+                saved["bag"]["danh_hieu_lao_to"],
+                if command == "danhHieu.mo" { 1 } else { 2 }
+            );
+            let ready = {
+                let room = room.read().await;
+                let player = &room.players[&id];
+                assert_eq!(player.persisted_save(), saved);
+                assert_eq!(player.danh_hieu.as_deref(), Some("lao_to"));
+                player.skill_ready_at["_title_change"]
+            };
+            let packet: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+            assert_eq!(packet["reason"], command);
+            assert_eq!(packet["save"]["flags"]["danhHieuDeo"], "lao_to");
+            assert!(rx.try_recv().is_err(), "publish one committed state packet");
+            assert_eq!(
+                dispatch(&state, &room, &id, command, &payload).await,
+                accepted
+            );
+            assert_eq!(
+                room.read().await.players[&id].skill_ready_at["_title_change"],
+                ready
+            );
+            assert_eq!(state.accounts.get(&id).unwrap().save, saved);
+            let conflict = json!({"rid":7,"id":""});
+            assert_eq!(
+                dispatch(&state, &room, &id, command, &conflict).await["ok"],
+                false
+            );
+            assert_eq!(state.accounts.get(&id).unwrap().save, saved);
+
+            let restarted = test_support::restart(&state);
+            let mut player = room.read().await.players[&id].clone();
+            player.save = restarted.accounts.get(&id).unwrap().save.clone();
+            player.danh_hieu = active_title(&restarted, &player.save, AppState::now_ms());
+            let (restart_room, _rx) = dispatch_fixture(&restarted, player).await;
+            assert_eq!(
+                dispatch(&restarted, &restart_room, &id, command, &payload).await,
+                accepted
+            );
+            assert_eq!(restarted.accounts.get(&id).unwrap().save, saved);
+            // Reopening must retain the saved cooldown. A new selection is
+            // legitimate only after that real catalog cooldown expires.
+            let wait_ms = ready.saturating_sub(AppState::now_ms()).max(0) as u64;
+            tokio::time::sleep(std::time::Duration::from_millis(wait_ms + 1)).await;
+            let reopen = json!({"rid":8,"id":""});
+            assert_eq!(
+                dispatch(&restarted, &restart_room, &id, "danhHieu", &reopen).await["ok"],
+                true
+            );
+            let account = restarted.accounts.get(&id).unwrap();
+            assert_eq!(account.save["flags"]["danhHieuDeo"], "");
+            assert_eq!(account.save["bag"], saved["bag"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn public_rule_dispatch_requires_real_transport_receipts_without_consumption() {
+        for (command, payload) in [
+            ("doilenh.doi", json!({"ma":"thanh_tam","n":1})),
+            ("danhHieu.mo", json!({"itemId":"danh_hieu_lao_to"})),
+            ("danhHieu", json!({"id":"lao_to"})),
+        ] {
+            let state = test_support::state();
+            let mut player = test_support::player(&state);
+            at_npc(&state, &mut player, "thuong_cong_su");
+            player.save["bag"] = json!({"tru_ma_lenh":10,"danh_hieu_lao_to":1});
+            player.save["flags"]["danhHieuCo"] = json!(["lao_to"]);
+            let id = player.id.clone();
+            let before = player.save.clone();
+            let (room, mut rx) = dispatch_fixture(&state, player).await;
+            let rejected = dispatch(&state, &room, &id, command, &payload).await;
+            assert_eq!(rejected["ok"], false, "{command}: {rejected}");
+            assert_eq!(room.read().await.players[&id].save, before);
+            assert!(rx.try_recv().is_err());
+        }
     }
 }

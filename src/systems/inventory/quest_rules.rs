@@ -339,8 +339,11 @@ mod tests {
             record_monster_kill(&mut save, kind, false, true);
             assert!(flag(&save, key));
         }
-        record_monster_kill(&mut save,"song_duc_ma_bao",false,true);
-        assert!(!flag(&save,"ha_ma_bao"),"the legacy flag is not a new alternative kill objective");
+        record_monster_kill(&mut save, "song_duc_ma_bao", false, true);
+        assert!(
+            !flag(&save, "ha_ma_bao"),
+            "the legacy flag is not a new alternative kill objective"
+        );
     }
 
     #[test]

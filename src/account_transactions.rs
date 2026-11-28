@@ -33,26 +33,37 @@ impl AppState {
     /// Session admission and account removal share the persistence barrier.
     /// A socket authenticated before a deletion must not publish a session
     /// after the account has been removed from the durable snapshot.
+    #[cfg(test)]
     pub(crate) fn claim_authenticated_session(
         &self,
         user_id: &str,
         token: &str,
         session_id: &str,
     ) -> bool {
+        self.claim_authenticated_session_snapshot(user_id, token, session_id)
+            .is_some()
+    }
+
+    /// Capture the save under the same barrier that publishes session
+    /// ownership, after all previously committed offline rewards and writes.
+    pub(crate) fn claim_authenticated_session_snapshot(
+        &self,
+        user_id: &str,
+        token: &str,
+        session_id: &str,
+    ) -> Option<AccountRecord> {
         let _guard = self.account_save_lock.lock_accounts([user_id]);
-        if !self
+        let account = self
             .accounts
             .get(user_id)
-            .is_some_and(|account| account.token == token)
-        {
-            return false;
-        }
+            .filter(|account| account.token == token)
+            .map(|account| account.value().clone())?;
         match self.active_sessions.entry(user_id.to_owned()) {
             dashmap::mapref::entry::Entry::Vacant(entry) => {
                 entry.insert(session_id.to_owned());
-                true
+                Some(account)
             }
-            dashmap::mapref::entry::Entry::Occupied(_) => false,
+            dashmap::mapref::entry::Entry::Occupied(_) => None,
         }
     }
 
@@ -194,6 +205,14 @@ impl AppState {
         token: &str,
         expected: Option<&AccountRecord>,
     ) -> Result<(), AccountCommitError> {
+        // Tournament publication takes its mutex before the persistence
+        // barrier. Keep that same lock order and fail promptly if a tick is
+        // publishing, rather than waiting while holding the account barrier.
+        let tournament = self.tournament.try_lock().map_err(|_| {
+            AccountCommitError::DeletionBlocked(
+                "Đại Hội đang cập nhật kết quả; hãy thử xóa tài khoản lại sau.",
+            )
+        })?;
         let _guard = self
             .account_save_lock
             .lock()
@@ -217,6 +236,11 @@ impl AppState {
         // while password verification or another gameplay mutation is running.
         if self.active_sessions.contains_key(user_id) || self.online_users.contains_key(user_id) {
             return Err(AccountCommitError::AccountOnline);
+        }
+        if tournament.blocks_account_deletion(user_id) {
+            return Err(AccountCommitError::DeletionBlocked(
+                "Hãy rút khỏi Đại Hội hoặc chờ nhận đủ phần thưởng trước khi xóa tài khoản.",
+            ));
         }
         if self
             .sects
@@ -264,14 +288,16 @@ impl AppState {
             .collect();
         // Preserve closed fishing placements before this account disappears.
         // The immutable table and account removal share this SQL transaction.
-        let documents = crate::systems::inventory::fishing_weekly_deletion_document(
-            self,
-            &current.save,
-            AppState::now_ms(),
-        )
-        .map_err(AccountCommitError::storage)?
-        .into_iter()
-        .collect();
+        let now = AppState::now_ms();
+        let mut documents: Vec<(String, serde_json::Value)> =
+            crate::systems::inventory::fishing_weekly_deletion_document(self, &current.save, now)
+                .map_err(AccountCommitError::storage)?
+                .into_iter()
+                .collect();
+        documents.extend(
+            crate::systems::social_activities::ranking_deletion_document(self, now)
+                .map_err(AccountCommitError::storage)?,
+        );
         let write = self
             .commit_database_snapshot_documents(
                 accounts,
@@ -415,6 +441,22 @@ mod tests {
         assert!(state.token_index.contains_key(&account.token));
         test_support::fail_writes(&state, false);
         state.delete_verified_account_durable(&current).unwrap();
+        assert!(!state.accounts.contains_key(&account.user_id));
+    }
+
+    #[test]
+    fn account_deletion_retries_while_tournament_publication_is_locked() {
+        let state = test_support::state();
+        let account = account(&state);
+        let publication = state.tournament.try_lock().unwrap();
+        assert!(matches!(
+            state.delete_verified_account_durable(&account),
+            Err(AccountCommitError::DeletionBlocked(_))
+        ));
+        assert!(state.accounts.contains_key(&account.user_id));
+        assert!(state.token_index.contains_key(&account.token));
+        drop(publication);
+        state.delete_verified_account_durable(&account).unwrap();
         assert!(!state.accounts.contains_key(&account.user_id));
     }
 
