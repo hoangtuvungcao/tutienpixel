@@ -1,0 +1,27 @@
+.git
+.git/**
+target
+target/**
+dist
+dist/**
+frontend
+frontend/**
+mobile
+mobile/**
+desktop
+desktop/**
+node_modules
+**/node_modules
+.env
+.env.*
+.secrets
+.secrets/**
+*.log
+*.tmp
+
+# The server image needs checked-in game catalogs and safe defaults only.
+data/*
+!data/game_data.json
+!data/world_data.json
+!data/server_config.json
+!data/giftcodes.json

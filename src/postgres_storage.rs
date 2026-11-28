@@ -6,11 +6,6 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Connection, PgConnection, PgPool};
 use std::sync::mpsc::{self, SyncSender};
 
-pub const SNAPSHOT_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS game_state_snapshot (
-    id SMALLINT PRIMARY KEY CHECK (id = 1), revision BIGINT NOT NULL DEFAULT 1,
-    commit_id TEXT NOT NULL, accounts JSONB NOT NULL, market JSONB NOT NULL,
-    sects JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())";
-
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     pub accounts: Vec<AccountRecord>,
@@ -79,7 +74,7 @@ impl PostgresStorage {
                             match connection(&options).await {
                                 Ok(mut fresh) => {
                                     let applied = sqlx::query_scalar::<_, String>(
-                                        "SELECT commit_id FROM game_state_snapshot WHERE id = 1")
+                                        "SELECT commit_id FROM game_state_commit_marker WHERE id = 1")
                                         .fetch_optional(&mut fresh).await;
                                     conn = Some(fresh);
                                     match applied {
@@ -98,35 +93,47 @@ impl PostgresStorage {
                 }
             });
         })?;
-        ready_rx.recv().context("PostgreSQL commit worker stopped")?
+        ready_rx
+            .recv()
+            .context("PostgreSQL commit worker stopped")?
             .map_err(anyhow::Error::msg)?;
         Ok(Self { sender })
     }
 
     pub fn commit(&self, snapshot: Snapshot) -> std::result::Result<(), CommitError> {
         let (reply, result) = mpsc::channel();
-        self.sender.send((snapshot, reply)).map_err(|_| CommitError {
-            published: false, error: "PostgreSQL commit worker stopped".into(),
-        })?;
-        result.recv().unwrap_or_else(|_| Err(CommitError {
-            published: true, error: "PostgreSQL commit acknowledgement was interrupted".into(),
-        }))
+        self.sender
+            .send((snapshot, reply))
+            .map_err(|_| CommitError {
+                published: false,
+                error: "PostgreSQL commit worker stopped".into(),
+            })?;
+        result.recv().unwrap_or_else(|_| {
+            Err(CommitError {
+                published: true,
+                error: "PostgreSQL commit acknowledgement was interrupted".into(),
+            })
+        })
     }
 }
 
-async fn write_snapshot(conn: &mut PgConnection, snapshot: &Snapshot, commit_id: &str)
-    -> std::result::Result<(), (bool, anyhow::Error)>
-{
+async fn write_snapshot(
+    conn: &mut PgConnection,
+    snapshot: &Snapshot,
+    commit_id: &str,
+) -> std::result::Result<(), (bool, anyhow::Error)> {
     let accounts = serde_json::to_value(&snapshot.accounts).map_err(|e| (false, e.into()))?;
     let market = serde_json::to_value(&snapshot.market).map_err(|e| (false, e.into()))?;
     let sects = serde_json::to_value(&snapshot.sects).map_err(|e| (false, e.into()))?;
     let mut tx = conn.begin().await.map_err(|e| (false, e.into()))?;
     let prepared: Result<()> = async {
-        sqlx::query("INSERT INTO game_state_snapshot (id,commit_id,accounts,market,sects)
-            VALUES (1,$1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET
-            revision=game_state_snapshot.revision+1,commit_id=EXCLUDED.commit_id,
-            accounts=EXCLUDED.accounts,market=EXCLUDED.market,sects=EXCLUDED.sects,updated_at=NOW()")
-            .bind(commit_id).bind(&accounts).bind(&market).bind(&sects).execute(&mut *tx).await?;
+        // Keep only the small transaction identifier needed to reconcile a
+        // lost COMMIT acknowledgement. The old whole-world JSONB row is no
+        // longer written; normalized tables below are the durable state.
+        sqlx::query("INSERT INTO game_state_commit_marker (id,commit_id,updated_at)
+            VALUES (1,$1,NOW()) ON CONFLICT(id) DO UPDATE SET
+            commit_id=EXCLUDED.commit_id,updated_at=EXCLUDED.updated_at")
+            .bind(commit_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM accounts WHERE NOT (user_id = ANY(SELECT x->>'user_id' FROM jsonb_array_elements($1) x))")
             .bind(&accounts).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO accounts (user_id,username,email,linked_email,linked_email_verified,recovery_code,password_hash,token,is_guest,has_char)
@@ -139,15 +146,28 @@ async fn write_snapshot(conn: &mut PgConnection, snapshot: &Snapshot, commit_id:
             password_hash=EXCLUDED.password_hash,token=EXCLUDED.token,is_guest=EXCLUDED.is_guest,
             has_char=EXCLUDED.has_char,updated_at=NOW()")
             .bind(&accounts).execute(&mut *tx).await?;
-        sqlx::query("INSERT INTO characters (user_id,char_name,realm_id,exp,stones,map_id,khu,pos_x,pos_y,dir,appearance,equipment,bag,save_state)
+        sqlx::query("INSERT INTO characters (
+            user_id,char_name,realm_id,exp,stones,sat_nghiep,co_den,linh_can,dao_path,
+            map_id,khu,pos_x,pos_y,dir,bag_slots,quest_stage,kills,patrol_kills,duoc_cong,
+            appearance,equipment,bag,save_state
+        )
             SELECT x->>'user_id',COALESCE(x->'appearance'->>'name',x->>'username'),
             COALESCE(x->'save'->>'realm','pham_nhan'),COALESCE((x->'save'->>'exp')::numeric,0)::bigint,
-            COALESCE((x->'save'->>'stones')::bigint,0),x->>'map_id',(x->>'khu')::int,
-            (x->>'x')::float8,(x->>'y')::float8,(x->>'dir')::int,x->'appearance',
+            COALESCE((x->'save'->>'stones')::bigint,0),
+            COALESCE((x->'save'->>'satNghiep')::int,0),COALESCE((x->'save'->>'coDen')::boolean,false),
+            x->'save'->>'linhCan',x->'save'->'flags'->>'dao',x->>'map_id',COALESCE((x->>'khu')::int,1),
+            (x->>'x')::float8,(x->>'y')::float8,COALESCE((x->>'dir')::int,0),
+            COALESCE((x->'save'->>'bagSlots')::int,90),COALESCE((x->'save'->>'stage')::int,0),
+            COALESCE((x->'save'->>'kills')::bigint,0),COALESCE((x->'save'->>'patrolKills')::bigint,0),
+            COALESCE((x->'save'->>'duocCong')::bigint,0),x->'appearance',
             COALESCE(x->'save'->'equipment','{}'::jsonb),COALESCE(x->'save'->'bag','{}'::jsonb),x->'save'
             FROM jsonb_array_elements($1) x ON CONFLICT(user_id) DO UPDATE SET
             char_name=EXCLUDED.char_name,realm_id=EXCLUDED.realm_id,exp=EXCLUDED.exp,stones=EXCLUDED.stones,
-            map_id=EXCLUDED.map_id,khu=EXCLUDED.khu,pos_x=EXCLUDED.pos_x,pos_y=EXCLUDED.pos_y,dir=EXCLUDED.dir,
+            sat_nghiep=EXCLUDED.sat_nghiep,co_den=EXCLUDED.co_den,linh_can=EXCLUDED.linh_can,
+            dao_path=EXCLUDED.dao_path,map_id=EXCLUDED.map_id,khu=EXCLUDED.khu,
+            pos_x=EXCLUDED.pos_x,pos_y=EXCLUDED.pos_y,dir=EXCLUDED.dir,
+            bag_slots=EXCLUDED.bag_slots,quest_stage=EXCLUDED.quest_stage,kills=EXCLUDED.kills,
+            patrol_kills=EXCLUDED.patrol_kills,duoc_cong=EXCLUDED.duoc_cong,
             appearance=EXCLUDED.appearance,equipment=EXCLUDED.equipment,bag=EXCLUDED.bag,save_state=EXCLUDED.save_state,updated_at=NOW()")
             .bind(&accounts).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM market_listings").execute(&mut *tx).await?;
@@ -173,53 +193,304 @@ async fn write_snapshot(conn: &mut PgConnection, snapshot: &Snapshot, commit_id:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{test_support,AppState};
+    use crate::state::{test_support, AppState};
+    use crate::systems::social_activities::handle_at_for_postgres_test as auction;
     use serde_json::json;
 
-    #[tokio::test(flavor="multi_thread",worker_threads=2)]
+    async fn reload_postgres_state(mut previous: Arc<AppState>, pool: &PgPool) -> Arc<AppState> {
+        let mut restored = test_support::state();
+        let mutable = Arc::get_mut(&mut restored).unwrap();
+        // Keep the single SQL writer/advisory lock, but discard every in-memory
+        // account and lot before loading the durable PostgreSQL snapshot.
+        mutable.postgres_storage = Arc::get_mut(&mut previous).unwrap().postgres_storage.take();
+        mutable.db_pool = Some(pool.clone());
+        crate::database::load_all_from_postgres(&restored, pool)
+            .await
+            .unwrap();
+        restored
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn real_postgres_commits_escrow_receipts_deletion_and_rolls_back_sql_failure() {
-        let Ok(url)=std::env::var("GAME2_TEST_DATABASE_URL") else {
-            eprintln!("Set GAME2_TEST_DATABASE_URL to run the isolated PostgreSQL integration test");return;
+        let Ok(url) = std::env::var("GAME2_TEST_DATABASE_URL") else {
+            eprintln!(
+                "Set GAME2_TEST_DATABASE_URL to run the isolated PostgreSQL integration test"
+            );
+            return;
         };
-        let pool=crate::database::init_postgres_pool(&url,&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations")).await.unwrap();
-        let mut state=test_support::state();
-        let account=state.create_or_get_guest("sql-owner",&Default::default());
-        let mut player=test_support::player(&state);
-        player.id=account.user_id.clone();player.user_id=account.user_id.clone();
-        player.save["bag"]=json!({"linh_ngu":5});player.save["stones"]=json!(500);
-        let mutable=Arc::get_mut(&mut state).unwrap();
-        mutable.postgres_storage=Some(PostgresStorage::start(&pool).unwrap());mutable.db_pool=Some(pool.clone());
-        assert!(PostgresStorage::start(&pool).is_err(),"another process cannot silently overwrite this server");
+        let pool = crate::database::init_postgres_pool(
+            &url,
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations"),
+        )
+        .await
+        .unwrap();
+        let catalog_state = test_support::state();
+        crate::database::seed_catalogs_to_postgres(
+            &pool,
+            &catalog_state.game_data,
+            &catalog_state.world_data,
+        )
+        .await
+        .unwrap();
+        let item_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items_catalog")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(item_count > 0, "static catalog seed must be durable");
+
+        let mut state = test_support::state();
+        let account = state.create_or_get_guest("sql-owner", &Default::default());
+        let mut player = test_support::player(&state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id.clone();
+        player.save["bag"] = json!({"linh_ngu":5});
+        player.save["stones"] = json!(500);
+        let mutable = Arc::get_mut(&mut state).unwrap();
+        mutable.postgres_storage = Some(PostgresStorage::start(&pool).unwrap());
+        mutable.db_pool = Some(pool.clone());
+        assert!(
+            PostgresStorage::start(&pool).is_err(),
+            "another process cannot silently overwrite this server"
+        );
         state.try_save_accounts().unwrap();
-        let listing=MarketListing{id:"sql-escrow".into(),seller_id:player.id.clone(),seller_name:player.name.clone(),
-            item_id:"linh_ngu".into(),qty:2,price:100,created_at:AppState::now_ms(),sold:false,claimed:false,
-            auction:Some(json!({"version":1,"probe":"auction-persisted"}))};
-        state.transact_market(&mut player,|p|{
-            p.save["bag"]["linh_ngu"]=json!(3);p.save["flags"]["sqlOnce"]=json!(true);
-            state.market.insert(listing.id.clone(),listing.clone());(json!({"ok":true}),true)
-        }).unwrap();
-        let snapshot:serde_json::Value=sqlx::query_scalar("SELECT accounts FROM game_state_snapshot WHERE id=1").fetch_one(&pool).await.unwrap();
-        assert_eq!(snapshot[0]["save"]["bag"]["linh_ngu"],3);
-        assert_eq!(snapshot[0]["save"]["flags"]["sqlOnce"],true);
-        let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM market_listings WHERE id='sql-escrow' AND qty=2").fetch_one(&pool).await.unwrap();assert_eq!(count,1);
-        let auction:serde_json::Value=sqlx::query_scalar("SELECT auction FROM market_listings WHERE id='sql-escrow'").fetch_one(&pool).await.unwrap();
-        assert_eq!(auction["probe"],"auction-persisted");
-        sqlx::query("ALTER TABLE market_listings ADD CONSTRAINT completion_qty CHECK(qty<=2)").execute(&pool).await.unwrap();
-        let before=player.save.clone();
-        assert!(state.transact_market(&mut player,|p|{
-            p.save["stones"]=json!(1);state.market.get_mut("sql-escrow").unwrap().qty=3;
-            (json!({"ok":true}),true)
-        }).is_err());
-        assert_eq!(player.save,before);assert_eq!(state.market.get("sql-escrow").unwrap().qty,2);
-        sqlx::query("ALTER TABLE market_listings DROP CONSTRAINT completion_qty").execute(&pool).await.unwrap();
-        let reloaded=test_support::state();crate::database::load_all_from_postgres(&reloaded,&pool).await.unwrap();
-        assert_eq!(reloaded.accounts.get(&account.user_id).unwrap().save["bag"]["linh_ngu"],3);
-        assert_eq!(reloaded.market.get("sql-escrow").unwrap().qty,2);
-        assert_eq!(reloaded.market.get("sql-escrow").unwrap().auction.as_ref().unwrap()["probe"],"auction-persisted");
-        state.delete_account_durable(&account.user_id,&account.token).unwrap();
-        let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM accounts").fetch_one(&pool).await.unwrap();assert_eq!(count,0);
-        let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM market_listings").fetch_one(&pool).await.unwrap();assert_eq!(count,0);
-        let reloaded=test_support::state();crate::database::load_all_from_postgres(&reloaded,&pool).await.unwrap();assert!(reloaded.accounts.is_empty());
+        let listing = MarketListing {
+            id: "sql-escrow".into(),
+            seller_id: player.id.clone(),
+            seller_name: player.name.clone(),
+            item_id: "linh_ngu".into(),
+            qty: 2,
+            price: 100,
+            created_at: AppState::now_ms(),
+            sold: false,
+            claimed: false,
+            auction: Some(json!({"version":1,"probe":"auction-persisted"})),
+        };
+        state
+            .transact_market(&mut player, |p| {
+                p.save["bag"]["linh_ngu"] = json!(3);
+                p.save["flags"]["sqlOnce"] = json!(true);
+                state.market.insert(listing.id.clone(), listing.clone());
+                (json!({"ok":true}), true)
+            })
+            .unwrap();
+        let save: serde_json::Value =
+            sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+                .bind(&account.user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(save["bag"]["linh_ngu"], 3);
+        assert_eq!(save["flags"]["sqlOnce"], true);
+        let commit_id: String =
+            sqlx::query_scalar("SELECT commit_id FROM game_state_commit_marker WHERE id=1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!commit_id.is_empty());
+        // The legacy whole-world row must no longer be consulted as state.
+        // Deliberately make it stale in this isolated DB, then prove the
+        // normalized rows remain sufficient to restore the player and escrow.
+        sqlx::query(
+            "UPDATE game_state_snapshot SET accounts='[]',market='[]',sects='[]' WHERE id=1",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM market_listings WHERE id='sql-escrow' AND qty=2",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 1);
+        let metadata: serde_json::Value =
+            sqlx::query_scalar("SELECT auction FROM market_listings WHERE id='sql-escrow'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(metadata["probe"], "auction-persisted");
+        sqlx::query("ALTER TABLE market_listings ADD CONSTRAINT completion_qty CHECK(qty<=2)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let before = player.save.clone();
+        assert!(state
+            .transact_market(&mut player, |p| {
+                p.save["stones"] = json!(1);
+                state.market.get_mut("sql-escrow").unwrap().qty = 3;
+                (json!({"ok":true}), true)
+            })
+            .is_err());
+        assert_eq!(player.save, before);
+        assert_eq!(state.market.get("sql-escrow").unwrap().qty, 2);
+        sqlx::query("ALTER TABLE market_listings DROP CONSTRAINT completion_qty")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let reloaded = test_support::state();
+        crate::database::load_all_from_postgres(&reloaded, &pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            reloaded.accounts.get(&account.user_id).unwrap().save["bag"]["linh_ngu"],
+            3
+        );
+        assert_eq!(reloaded.market.get("sql-escrow").unwrap().qty, 2);
+        assert_eq!(
+            reloaded
+                .market
+                .get("sql-escrow")
+                .unwrap()
+                .auction
+                .as_ref()
+                .unwrap()["probe"],
+            "auction-persisted"
+        );
+        state
+            .delete_account_durable(&account.user_id, &account.token)
+            .unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM market_listings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        let reloaded = test_support::state();
+        crate::database::load_all_from_postgres(&reloaded, &pool)
+            .await
+            .unwrap();
+        assert!(reloaded.accounts.is_empty());
+
+        // Exercise the actual public-auction handler against PostgreSQL, not
+        // merely an arbitrary JSON field in a synthetic market listing.
+        let mut bidders = Vec::new();
+        for name in ["sql-auction-a", "sql-auction-b"] {
+            let account = state.create_or_get_guest(name, &Default::default());
+            let mut bidder = test_support::player(&state);
+            bidder.id = account.user_id.clone();
+            bidder.user_id = account.user_id;
+            bidder.save = account.save;
+            bidder.save["stones"] = json!(1_000_000);
+            bidder.save["bag"] = json!({});
+            bidder.save["bound"] = json!({});
+            state
+                .transact_player_account(&mut bidder, |_| (json!({"ok":true}), true))
+                .unwrap();
+            bidders.push(bidder);
+        }
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 11, 27)
+            .unwrap()
+            .and_hms_opt(0, 1, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis();
+        let view = auction(&state, &mut bidders[0], "daugia.xem", &json!({}), now);
+        assert_eq!(view["ok"], true, "{view}");
+        let lot = view["phien"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|lot| lot["trangThai"] == "mo")
+            .unwrap()
+            .clone();
+        let id = lot["ma"].as_str().unwrap();
+        let opening = lot["giaKhoi"].as_i64().unwrap();
+        let first_packet = json!({"ma":id,"gia":opening,"requestId":"sql-auction-first"});
+        let first = auction(&state, &mut bidders[0], "daugia.tra", &first_packet, now);
+        assert_eq!(first["ok"], true, "{first}");
+        let price = first["phien"]["toiThieu"].as_i64().unwrap();
+        let winning_packet = json!({"ma":id,"gia":price,"requestId":"sql-auction-winner"});
+        let winner = auction(&state, &mut bidders[1], "daugia.tra", &winning_packet, now);
+        assert_eq!(winner["ok"], true, "{winner}");
+        let ledger: serde_json::Value =
+            sqlx::query_scalar("SELECT auction FROM market_listings WHERE id=$1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ledger["top"]["uid"], bidders[1].user_id);
+        assert_eq!(ledger["top"]["price"], price);
+        assert_eq!(ledger["refunds"][&bidders[0].user_id], opening);
+        assert_eq!(ledger["receipts"].as_object().unwrap().len(), 2);
+        for (bidder, debited) in bidders.iter().zip([opening, price]) {
+            let balance: i64 = sqlx::query_scalar("SELECT stones FROM characters WHERE user_id=$1")
+                .bind(&bidder.user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                balance,
+                1_000_000 - debited,
+                "bid escrow must debit SQL wallet"
+            );
+        }
+        state = reload_postgres_state(state, &pool).await;
+        for bidder in &mut bidders {
+            bidder.save = state.accounts.get(&bidder.user_id).unwrap().save.clone();
+        }
+        assert_eq!(
+            auction(&state, &mut bidders[1], "daugia.tra", &winning_packet, now),
+            winner,
+            "durable receipt must replay without another debit after reload"
+        );
+        assert_eq!(bidders[1].save["stones"], 1_000_000 - price);
+        let refund = auction(&state, &mut bidders[0], "daugia.nhan", &json!({}), now);
+        assert_eq!(refund["ok"], true, "{refund}");
+        assert_eq!(refund["stones"], opening);
+        assert_eq!(bidders[0].save["stones"], 1_000_000);
+        let end = winner["phien"]["ketThuc"].as_i64().unwrap();
+        let award = auction(&state, &mut bidders[1], "daugia.nhan", &json!({}), end);
+        assert_eq!(award["ok"], true, "{award}");
+        let item = lot["itemId"].as_str().unwrap();
+        let quantity = lot["n"].as_u64().unwrap();
+        assert_eq!(bidders[1].save["bag"][item], quantity);
+        assert_eq!(bidders[1].save["bound"][item], quantity);
+        let ledger: serde_json::Value =
+            sqlx::query_scalar("SELECT auction FROM market_listings WHERE id=$1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ledger["closed"], end);
+        assert_eq!(ledger["winner_claimed"], true);
+        assert!(ledger["refunds"].as_object().unwrap().is_empty());
+        for (bidder, expected) in bidders.iter().zip([1_000_000, 1_000_000 - price]) {
+            let balance: i64 = sqlx::query_scalar("SELECT stones FROM characters WHERE user_id=$1")
+                .bind(&bidder.user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                balance, expected,
+                "refund and winning payment must persist in SQL"
+            );
+        }
+        let save: serde_json::Value =
+            sqlx::query_scalar("SELECT save_state FROM characters WHERE user_id=$1")
+                .bind(&bidders[1].user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(save["bag"][item], quantity);
+        assert_eq!(save["bound"][item], quantity);
+        state = reload_postgres_state(state, &pool).await;
+        for bidder in &mut bidders {
+            bidder.save = state.accounts.get(&bidder.user_id).unwrap().save.clone();
+            let before = bidder.save.clone();
+            let repeated = auction(&state, bidder, "daugia.nhan", &json!({}), end);
+            assert_eq!(repeated["ok"], true, "{repeated}");
+            assert_eq!(repeated["stones"], 0);
+            assert_eq!(repeated["items"], json!([]));
+            assert_eq!(
+                bidder.save, before,
+                "SQL reload must not reissue a refund or award"
+            );
+        }
+        eprintln!("PostgreSQL public auction: bid/outbid escrow, receipt replay, refund, expiry, bound winner award and two reloads passed");
     }
 
     use std::sync::Arc;

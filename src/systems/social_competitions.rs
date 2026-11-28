@@ -427,28 +427,55 @@ fn deliver_convoy(state: &AppState, room: &mut MapRoom, owner: &str, now: i64) -
         return json!({"ok":false,"why":"Chưa có bảng thưởng Vận Tiêu để quyết toán chuyến hàng."});
     };
     let original = convoy["creatorId"] == owner && convoy["robbed"] != true;
-    let drop_rate = state.world_data["VanTieu"]["TY_LE_DO_ROI"][rank].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-    let drops: Vec<&str> = state.world_data["VanTieu"]["DO_ROI"].as_array().into_iter().flatten()
-        .filter_map(Value::as_str).filter(|id| state.game_data["ITEMS"].get(*id).is_some()).collect();
+    let drop_rate = state.world_data["VanTieu"]["TY_LE_DO_ROI"][rank]
+        .as_f64()
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    let drops: Vec<&str> = state.world_data["VanTieu"]["DO_ROI"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|id| state.game_data["ITEMS"].get(*id).is_some())
+        .collect();
     let drop = if !drops.is_empty() && rand::random::<f64>() < drop_rate {
         Some(drops[rand::thread_rng().gen_range(0..drops.len())].to_string())
-    } else { None };
+    } else {
+        None
+    };
     let p = room.players.get_mut(owner).unwrap();
-    if drop.as_ref().is_some_and(|id| !crate::systems::social_activities::can_add_item(state,&p.save,id,1)) {
+    if drop
+        .as_ref()
+        .is_some_and(|id| !crate::systems::social_activities::can_add_item(state, &p.save, id, 1))
+    {
         return json!({"ok":false,"why":"Túi đã đầy, hãy dọn chỗ trước khi giao tiêu."});
     }
     let result = state.transact_player_state(p, |p| {
         add_stones(&mut p.save, reward);
-        if let Some(id) = &drop { crate::systems::combat::add_bag_item(&mut p.save,id,1); }
-        flags(&mut p.save)["vanTieuGiao"] = json!(p.save["flags"]["vanTieuGiao"].as_u64().unwrap_or(0).saturating_add(1));
+        if let Some(id) = &drop {
+            crate::systems::combat::add_bag_item(&mut p.save, id, 1);
+        }
+        flags(&mut p.save)["vanTieuGiao"] = json!(p.save["flags"]["vanTieuGiao"]
+            .as_u64()
+            .unwrap_or(0)
+            .saturating_add(1));
         if original {
-            flags(&mut p.save)["vanTieuTuNhanLt"] = json!(p.save["flags"]["vanTieuTuNhanLt"].as_i64().unwrap_or(0).saturating_add(reward));
+            flags(&mut p.save)["vanTieuTuNhanLt"] = json!(p.save["flags"]["vanTieuTuNhanLt"]
+                .as_i64()
+                .unwrap_or(0)
+                .saturating_add(reward));
         }
         let seed = record_activity_win(p, "convoy", now);
         p.save.as_object_mut().map(|save| save.remove(CONVOY_SAVE));
-        (json!({"ok":true,"thuong":reward,"seed":seed,"roi":drop}),true)
+        (
+            json!({"ok":true,"thuong":reward,"seed":seed,"roi":drop}),
+            true,
+        )
     });
-    let result = match result { Ok(result)=>result,Err(error)=>return json!({"ok":false,"why":format!("Chưa lưu được quyết toán: {error}")}) };
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => return json!({"ok":false,"why":format!("Chưa lưu được quyết toán: {error}")}),
+    };
     finish_convoy(state, room, &id, "giao", reward);
     result
 }
@@ -952,7 +979,7 @@ mod tests {
         p.save["realm"] = json!("truc_co_1");
         p.save["stones"] = json!(10_000);
         p.co_chien = "lam".into();
-        account(state,&p);
+        account(state, &p);
         let mut r = room.write().await;
         r.enemies.clear();
         r.players.insert(p.id.clone(), p);

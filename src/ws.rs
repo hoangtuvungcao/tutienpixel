@@ -643,7 +643,10 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         let Some(p) = room.players.get(pid) else {
                             continue;
                         };
-                        if tournament::active(p) || social_competitions::ladder_active(p) || social_activities::activity_active(p) {
+                        if tournament::active(p)
+                            || social_competitions::ladder_active(p)
+                            || social_activities::activity_active(p)
+                        {
                             send_to_player(
                                 p,
                                 &json!({"op":"err","msg":"Đang trong trận Đại Hội."}),
@@ -665,8 +668,14 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                             send_to_player(p, &json!({"op":"err","msg":why}));
                             continue;
                         }
-                        if let Some(why)=social_activities::activity_entry_error(&p.save,&dest_map,dest_khu,AppState::now_ms()) {
-                            send_to_player(p,&json!({"op":"err","msg":why}));continue;
+                        if let Some(why) = social_activities::activity_entry_error(
+                            &p.save,
+                            &dest_map,
+                            dest_khu,
+                            AppState::now_ms(),
+                        ) {
+                            send_to_player(p, &json!({"op":"err","msg":why}));
+                            continue;
                         }
                         if p.downed || !portal_allowed(&state, &p.map_id, &dest_map, p.x, p.y) {
                             send_to_player(
@@ -1022,7 +1031,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                                 continue;
                             }
                             if old_r.players.get(pid).is_some_and(|p| {
-                                tournament::active(p) || social_competitions::ladder_active(p)
+                                tournament::active(p)
+                                    || social_competitions::ladder_active(p)
                                     || social_activities::activity_active(p)
                             }) {
                                 continue;
@@ -1432,7 +1442,8 @@ pub async fn handle_ws_socket(socket: WebSocket, state: Arc<AppState>) {
                         {
                             Ok(Some(transfer)) => {
                                 if !transfer.persistence_pending {
-                                    acknowledge_activity_travel(&state,&transfer.room,pid,&warp).await;
+                                    acknowledge_activity_travel(&state, &transfer.room, pid, &warp)
+                                        .await;
                                 }
                                 next_room = Some(transfer.room);
                                 move_credit = 0.0;
@@ -1611,13 +1622,21 @@ struct CompletedTransfer {
     persistence_pending: bool,
 }
 
-async fn acknowledge_activity_travel(state:&AppState,room:&Arc<RwLock<MapRoom>>,player_id:&str,warp:&Value) {
-    let mut room=room.write().await;
-    if let Some(player)=room.players.get_mut(player_id) {
-        if social_activities::pending_activity_warp(player).as_ref()==Some(warp) {
-            if let Err(error)=state.transact_player_state(player,|player| {
-                social_activities::ack_activity_warp(player);(json!({"ok":true}),true)
-            }) {tracing::warn!(%error,"Activity destination saved; travel acknowledgement will retry");}
+async fn acknowledge_activity_travel(
+    state: &AppState,
+    room: &Arc<RwLock<MapRoom>>,
+    player_id: &str,
+    warp: &Value,
+) {
+    let mut room = room.write().await;
+    if let Some(player) = room.players.get_mut(player_id) {
+        if social_activities::pending_activity_warp(player).as_ref() == Some(warp) {
+            if let Err(error) = state.transact_player_state(player, |player| {
+                social_activities::ack_activity_warp(player);
+                (json!({"ok":true}), true)
+            }) {
+                tracing::warn!(%error,"Activity destination saved; travel acknowledgement will retry");
+            }
         }
     }
 }
@@ -3673,13 +3692,24 @@ async fn spawn_player_into_world(
         }
         state.save_accounts();
     }
-    if social_activities::activity_entry_error(&online_p.save,&map_id,khu,AppState::now_ms()).is_some() {
-        map_id="tan_vien".into();khu=1;online_p.map_id=map_id.clone();online_p.khu=khu;
-        let spawn=state.find_map_def(&map_id).and_then(|m|m.get("spawn").cloned()).unwrap_or(json!({"tx":8,"ty":26}));
-        online_p.x=spawn["tx"].as_f64().unwrap_or(8.0)*32.0+16.0;
-        online_p.y=spawn["ty"].as_f64().unwrap_or(26.0)*32.0+16.0;
-        if let Some(mut account)=state.accounts.get_mut(&online_p.user_id) {
-            account.map_id=map_id.clone();account.khu=khu;account.x=online_p.x;account.y=online_p.y;
+    if social_activities::activity_entry_error(&online_p.save, &map_id, khu, AppState::now_ms())
+        .is_some()
+    {
+        map_id = "tan_vien".into();
+        khu = 1;
+        online_p.map_id = map_id.clone();
+        online_p.khu = khu;
+        let spawn = state
+            .find_map_def(&map_id)
+            .and_then(|m| m.get("spawn").cloned())
+            .unwrap_or(json!({"tx":8,"ty":26}));
+        online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
+        online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
+        if let Some(mut account) = state.accounts.get_mut(&online_p.user_id) {
+            account.map_id = map_id.clone();
+            account.khu = khu;
+            account.x = online_p.x;
+            account.y = online_p.y;
         }
         state.save_accounts();
     }

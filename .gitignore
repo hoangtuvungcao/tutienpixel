@@ -18,8 +18,17 @@ node_modules/
 *.tmp
 .DS_Store
 
+# Mutable player/operator state must be provisioned outside source control.
+/data/accounts.json
+/data/sects.json
+/data/chien_bang.json
+/data/phong_dia.json
+/data/tournaments.json
+/data/server_config.json
+/data/giftcodes.json
+
 # Environment & secrets
 .env
 .env.*
 !.env.example
-
+.secrets/

@@ -512,6 +512,17 @@ fn handle_at(state: &AppState, p: &mut OnlinePlayer, cmd: &str, data: &Value, no
     }
 }
 
+#[cfg(test)]
+pub(crate) fn handle_at_for_postgres_test(
+    state: &AppState,
+    p: &mut OnlinePlayer,
+    cmd: &str,
+    data: &Value,
+    now: i64,
+) -> Value {
+    handle_at(state, p, cmd, data, now)
+}
+
 fn apply(state: &AppState, p: &mut OnlinePlayer, plan: Plan) -> (Value, bool) {
     if plan.changed {
         p.save = plan.save;

@@ -12,19 +12,12 @@ pub async fn init_postgres_pool(database_url: &str, migrations_dir: &Path) -> Re
         .connect(database_url)
         .await?;
 
-    // Run the existing idempotent bootstrap atomically; SQL text may contain
-    // semicolons in strings and must never be split by hand.
-    let raw_sql =
-        tokio::fs::read_to_string(migrations_dir.join("0001_init_tutienpixel.sql")).await?;
-    let mut transaction = pool.begin().await?;
-    sqlx::raw_sql(&raw_sql).execute(&mut *transaction).await?;
-    sqlx::query(crate::postgres_storage::SNAPSHOT_SCHEMA).execute(&mut *transaction).await?;
-    sqlx::raw_sql("ALTER TABLE accounts ALTER COLUMN recovery_code TYPE TEXT;
-        ALTER TABLE market_listings ADD COLUMN IF NOT EXISTS sold BOOLEAN NOT NULL DEFAULT FALSE;
-        ALTER TABLE market_listings ADD COLUMN IF NOT EXISTS claimed BOOLEAN NOT NULL DEFAULT FALSE;
-        ALTER TABLE market_listings ADD COLUMN IF NOT EXISTS auction JSONB;")
-        .execute(&mut *transaction).await?;
-    transaction.commit().await?;
+    // Migration files are versioned and recorded by SQLx, so booting a new
+    // binary does not replay ad-hoc schema changes on every startup.
+    sqlx::migrate::Migrator::new(migrations_dir)
+        .await?
+        .run(&pool)
+        .await?;
 
     Ok(pool)
 }
@@ -34,230 +27,284 @@ pub async fn seed_catalogs_to_postgres(
     game_data: &Value,
     world_data: &Value,
 ) -> Result<()> {
-    // 1. Seed 578 items into items_catalog
+    let mut transaction = pool.begin().await?;
+
+    // Catalog JSON is the checked-in source of static game content. Seed it
+    // transactionally on an empty catalog; any database error must abort boot
+    // rather than leave an undetected partial seed behind.
     let item_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items_catalog")
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
+        .fetch_one(&mut *transaction)
+        .await?;
     if item_count == 0 {
-        if let Some(items) = game_data.get("ITEMS").and_then(|v| v.as_object()) {
-            for (id, def) in items {
-                let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
-                let item_type = def
-                    .get("type")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("vat_pham");
-                let slot = def.get("slot").and_then(|v| v.as_str());
-                let grade = def.get("grade").and_then(|v| v.as_str());
-                let _ = sqlx::query(
-                    "INSERT INTO items_catalog (item_id, name, item_type, slot, grade, data)
-                     VALUES ($1, $2, $3, $4, $5, $6)
-                     ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data",
-                )
-                .bind(id)
-                .bind(name)
-                .bind(item_type)
-                .bind(slot)
-                .bind(grade)
-                .bind(def)
-                .execute(pool)
-                .await;
-            }
+        let items = game_data
+            .get("ITEMS")
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| anyhow::anyhow!("game_data.json has no ITEMS catalog"))?;
+        for (id, def) in items {
+            let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
+            let item_type = def
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("vat_pham");
+            let slot = def.get("slot").and_then(|v| v.as_str());
+            let grade = def.get("grade").and_then(|v| v.as_str());
+            sqlx::query(
+                "INSERT INTO items_catalog (item_id, name, item_type, slot, grade, data)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(item_type)
+            .bind(slot)
+            .bind(grade)
+            .bind(def)
+            .execute(&mut *transaction)
+            .await?;
         }
     }
 
     // 2. Seed 120 skills into skills_catalog
     let skill_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM skills_catalog")
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
+        .fetch_one(&mut *transaction)
+        .await?;
     if skill_count == 0 {
-        if let Some(skills) = game_data.get("Skills_DEFS").and_then(|v| v.as_object()) {
-            for (id, def) in skills {
-                let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
-                let element = def.get("element").and_then(|v| v.as_str());
-                let shape = def.get("shape").and_then(|v| v.as_str());
-                let _ = sqlx::query(
-                    "INSERT INTO skills_catalog (skill_id, name, element, shape, data)
-                     VALUES ($1, $2, $3, $4, $5)
-                     ON CONFLICT (skill_id) DO UPDATE SET data = EXCLUDED.data",
-                )
-                .bind(id)
-                .bind(name)
-                .bind(element)
-                .bind(shape)
-                .bind(def)
-                .execute(pool)
-                .await;
-            }
+        let skills = game_data
+            .get("Skills_DEFS")
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| anyhow::anyhow!("game_data.json has no Skills_DEFS catalog"))?;
+        for (id, def) in skills {
+            let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(id);
+            let element = def.get("element").and_then(|v| v.as_str());
+            let shape = def.get("shape").and_then(|v| v.as_str());
+            sqlx::query(
+                "INSERT INTO skills_catalog (skill_id, name, element, shape, data)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (skill_id) DO UPDATE SET data = EXCLUDED.data",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(element)
+            .bind(shape)
+            .bind(def)
+            .execute(&mut *transaction)
+            .await?;
         }
     }
 
     // 3. Seed 30+ maps into maps_catalog
     let map_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM maps_catalog")
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
+        .fetch_one(&mut *transaction)
+        .await?;
     if map_count == 0 {
-        if let Some(maps) = world_data.get("MapData").and_then(|v| v.as_object()) {
-            for (key, def) in maps {
-                let map_id = def.get("id").and_then(|v| v.as_str()).unwrap_or(key);
-                let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(map_id);
-                let scope = def
-                    .get("scope")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("shared");
-                let width = def.get("width").and_then(|v| v.as_i64()).unwrap_or(40) as i32;
-                let height = def.get("height").and_then(|v| v.as_i64()).unwrap_or(30) as i32;
-                let _ = sqlx::query(
-                    "INSERT INTO maps_catalog (map_id, name, scope, width, height, data)
-                     VALUES ($1, $2, $3, $4, $5, $6)
-                     ON CONFLICT (map_id) DO UPDATE SET data = EXCLUDED.data",
-                )
-                .bind(map_id)
-                .bind(name)
-                .bind(scope)
-                .bind(width)
-                .bind(height)
-                .bind(def)
-                .execute(pool)
-                .await;
-            }
+        let maps = world_data
+            .get("MapData")
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| anyhow::anyhow!("world_data.json has no MapData catalog"))?;
+        for (key, def) in maps {
+            let map_id = def.get("id").and_then(|v| v.as_str()).unwrap_or(key);
+            let name = def.get("name").and_then(|v| v.as_str()).unwrap_or(map_id);
+            let scope = def
+                .get("scope")
+                .and_then(|v| v.as_str())
+                .unwrap_or("shared");
+            let width = def.get("width").and_then(|v| v.as_i64()).unwrap_or(40) as i32;
+            let height = def.get("height").and_then(|v| v.as_i64()).unwrap_or(30) as i32;
+            sqlx::query(
+                "INSERT INTO maps_catalog (map_id, name, scope, width, height, data)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (map_id) DO UPDATE SET data = EXCLUDED.data",
+            )
+            .bind(map_id)
+            .bind(name)
+            .bind(scope)
+            .bind(width)
+            .bind(height)
+            .bind(def)
+            .execute(&mut *transaction)
+            .await?;
         }
     }
 
+    transaction.commit().await?;
     Ok(())
 }
 
 pub async fn load_all_from_postgres(state: &AppState, pool: &PgPool) -> Result<()> {
-    if let Some(row) = sqlx::query("SELECT accounts,market,sects FROM game_state_snapshot WHERE id=1")
-        .fetch_optional(pool).await? {
-        let accounts: Vec<AccountRecord> = serde_json::from_value(row.get("accounts"))?;
-        let market: Vec<MarketListing> = serde_json::from_value(row.get("market"))?;
-        let sects: Vec<SectRecord> = serde_json::from_value(row.get("sects"))?;
-        state.accounts.clear(); state.username_index.clear(); state.token_index.clear();
-        state.market.clear(); state.sects.clear();
-        for account in accounts {
-            state.username_index.insert(account.username.to_lowercase(),account.user_id.clone());
-            state.token_index.insert(account.token.clone(),account.user_id.clone());
-            state.accounts.insert(account.user_id.clone(),account);
-        }
-        for listing in market { state.market.insert(listing.id.clone(),listing); }
-        for sect in sects { state.sects.insert(sect.id.clone(),sect); }
-        return Ok(());
-    }
+    // All durable game state is read from its normalized tables in one
+    // repeatable-read view. The older whole-world JSON snapshot is no longer
+    // authoritative; it is retained only as a recovery artifact for operators.
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *transaction)
+        .await?;
     let rows = sqlx::query(
         "SELECT a.user_id, a.username, a.email, a.linked_email, a.linked_email_verified,
                 a.recovery_code, a.password_hash, a.token, a.is_guest, a.has_char,
+                c.user_id IS NOT NULL AS has_character,
                 c.map_id, c.khu, c.pos_x, c.pos_y, c.dir, c.appearance, c.save_state
          FROM accounts a
          LEFT JOIN characters c ON a.user_id = c.user_id",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *transaction)
     .await?;
-
-    let importing = rows.is_empty() && !state.accounts.is_empty();
-    if importing && std::env::var("IMPORT_JSON_TO_POSTGRES").as_deref() != Ok("1") {
-        anyhow::bail!("PostgreSQL is empty but local accounts exist. Back up both stores, then set IMPORT_JSON_TO_POSTGRES=1 once to import intentionally.");
-    }
-    if !importing {
-        state.accounts.clear();
-        state.username_index.clear();
-        state.token_index.clear();
-    }
-
-    for row in rows {
-        let user_id: String = row.get("user_id");
-        let username: String = row.get("username");
-        let token: String = row.get("token");
-        let acc = AccountRecord {
-            user_id: user_id.clone(),
-            username: username.clone(),
-            email: row.get("email"),
-            linked_email: row.get("linked_email"),
-            linked_email_verified: row.get("linked_email_verified"),
-            recovery_code: row.get("recovery_code"),
-            password_hash: row.get("password_hash"),
-            token: token.clone(),
-            guest: row.get("is_guest"),
-            has_char: row.get("has_char"),
-            appearance: row
-                .try_get::<Value, _>("appearance")
-                .unwrap_or_else(|_| json!({})),
-            save: row
-                .try_get::<Value, _>("save_state")
-                .unwrap_or_else(|_| json!({})),
-            map_id: row
-                .try_get::<String, _>("map_id")
-                .unwrap_or_else(|_| "tan_vien".to_string()),
-            khu: row.try_get::<i32, _>("khu").unwrap_or(1).max(1) as u32,
-            x: row.try_get::<f64, _>("pos_x").unwrap_or(272.0),
-            y: row.try_get::<f64, _>("pos_y").unwrap_or(848.0),
-            dir: row.try_get::<i32, _>("dir").unwrap_or(0),
-        };
-        state
-            .username_index
-            .insert(username.to_lowercase(), user_id.clone());
-        state.token_index.insert(token, user_id.clone());
-        state.accounts.insert(user_id, acc);
-    }
 
     let sect_rows = sqlx::query(
         "SELECT id, name, faction, leader_id, leader_name, level, treasury_stones,
                 notice, emblem, members, applications
          FROM sects",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *transaction)
     .await?;
-
-    if !importing {
-        state.sects.clear();
-    }
-    for row in sect_rows {
-        let id: String = row.get("id");
-        let members_val: Value = row.get("members");
-        let apps_val: Value = row.get("applications");
-        let sect = SectRecord {
-            id: id.clone(),
-            ten: row.get("name"),
-            phe: row.get("faction"),
-            chu_id: row.get("leader_id"),
-            chu_ten: row.get("leader_name"),
-            cap: row.get::<i32, _>("level") as u32,
-            quy: row.get("treasury_stones"),
-            thong_bao: row.get("notice"),
-            co: row.get("emblem"),
-            thanh_vien: members_val.as_array().cloned().unwrap_or_default(),
-            don_xin: apps_val.as_array().cloned().unwrap_or_default(),
-        };
-        state.sects.insert(id, sect);
-    }
 
     let market_rows = sqlx::query(
         "SELECT id, seller_id, seller_name, item_id, qty, price, created_at,
                 sold, claimed, auction FROM market_listings",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *transaction)
     .await?;
+    transaction.commit().await?;
+
+    let postgres_empty = rows.is_empty() && sect_rows.is_empty() && market_rows.is_empty();
+    let local_state_exists =
+        !state.accounts.is_empty() || !state.sects.is_empty() || !state.market.is_empty();
+    if rows.is_empty() && (!sect_rows.is_empty() || !market_rows.is_empty()) {
+        anyhow::bail!("PostgreSQL contains market or sect rows without accounts. Refusing to replace or mix persisted state; reconcile the database from a backup first.");
+    }
+    // A non-empty account table makes PostgreSQL authoritative, but older or
+    // manually repaired databases may have only partially migrated domains.
+    // Do not clear valid local legacy rows merely because one SQL table happens
+    // to be empty; require an operator to reconcile or explicitly import them.
+    if !rows.is_empty() {
+        if sect_rows.is_empty() && !state.sects.is_empty() {
+            anyhow::bail!("PostgreSQL has accounts but no sect rows while the legacy store still has sects. Refusing to discard sect data; reconcile from a backup first.");
+        }
+        if market_rows.is_empty() && !state.market.is_empty() {
+            anyhow::bail!("PostgreSQL has accounts but no market rows while the legacy store still has listings. Refusing to discard market data; reconcile from a backup first.");
+        }
+    }
+    let importing = postgres_empty && local_state_exists;
+    if importing && std::env::var("IMPORT_JSON_TO_POSTGRES").as_deref() != Ok("1") {
+        anyhow::bail!("PostgreSQL is empty but local account, market or sect data exists. Back up both stores, then set IMPORT_JSON_TO_POSTGRES=1 once to import intentionally.");
+    }
+
+    let mut accounts = Vec::with_capacity(rows.len());
+    for row in rows {
+        let user_id: String = row.try_get("user_id")?;
+        let username: String = row.try_get("username")?;
+        let token: String = row.try_get("token")?;
+        let has_character: bool = row.try_get("has_character")?;
+        let (appearance, save, map_id, khu, x, y, dir) = if has_character {
+            (
+                row.try_get("appearance")?,
+                row.try_get("save_state")?,
+                row.try_get("map_id")?,
+                row.try_get::<i32, _>("khu")?.max(1) as u32,
+                row.try_get("pos_x")?,
+                row.try_get("pos_y")?,
+                row.try_get("dir")?,
+            )
+        } else {
+            (
+                json!({}),
+                json!({}),
+                "tan_vien".to_string(),
+                1,
+                272.0,
+                848.0,
+                0,
+            )
+        };
+        accounts.push(AccountRecord {
+            user_id,
+            username,
+            email: row.try_get("email")?,
+            linked_email: row.try_get("linked_email")?,
+            linked_email_verified: row.try_get("linked_email_verified")?,
+            recovery_code: row.try_get("recovery_code")?,
+            password_hash: row.try_get("password_hash")?,
+            token,
+            guest: row.try_get("is_guest")?,
+            has_char: row.try_get("has_char")?,
+            appearance,
+            save,
+            map_id,
+            khu,
+            x,
+            y,
+            dir,
+        });
+    }
+
+    let mut sects = Vec::with_capacity(sect_rows.len());
+    for row in sect_rows {
+        let members: Value = row.try_get("members")?;
+        let applications: Value = row.try_get("applications")?;
+        sects.push(SectRecord {
+            id: row.try_get("id")?,
+            ten: row.try_get("name")?,
+            phe: row.try_get("faction")?,
+            chu_id: row.try_get("leader_id")?,
+            chu_ten: row.try_get("leader_name")?,
+            cap: row.try_get::<i32, _>("level")? as u32,
+            quy: row.try_get("treasury_stones")?,
+            thong_bao: row.try_get("notice")?,
+            co: row.try_get("emblem")?,
+            thanh_vien: members
+                .as_array()
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("PostgreSQL sect members must be a JSON array"))?,
+            don_xin: applications.as_array().cloned().ok_or_else(|| {
+                anyhow::anyhow!("PostgreSQL sect applications must be a JSON array")
+            })?,
+        });
+    }
+
+    let mut market = Vec::with_capacity(market_rows.len());
+    for row in market_rows {
+        market.push(MarketListing {
+            id: row.try_get("id")?,
+            seller_id: row.try_get("seller_id")?,
+            seller_name: row.try_get("seller_name")?,
+            item_id: row.try_get("item_id")?,
+            qty: row.try_get::<i32, _>("qty")? as u32,
+            price: row.try_get("price")?,
+            created_at: row.try_get("created_at")?,
+            sold: row.try_get("sold")?,
+            claimed: row.try_get("claimed")?,
+            auction: row.try_get("auction")?,
+        });
+    }
+
+    if !importing {
+        state.accounts.clear();
+        state.username_index.clear();
+        state.token_index.clear();
+    }
+
+    for account in accounts {
+        let user_id = account.user_id.clone();
+        let username = account.username.clone();
+        let token = account.token.clone();
+        state
+            .username_index
+            .insert(username.to_lowercase(), user_id.clone());
+        state.token_index.insert(token, user_id.clone());
+        state.accounts.insert(user_id, account);
+    }
+
+    if !importing {
+        state.sects.clear();
+    }
+    for sect in sects {
+        state.sects.insert(sect.id.clone(), sect);
+    }
 
     if !importing {
         state.market.clear();
     }
-    for row in market_rows {
-        let id: String = row.get("id");
-        let m = MarketListing {
-            id: id.clone(),
-            seller_id: row.get("seller_id"),
-            seller_name: row.get("seller_name"),
-            item_id: row.get("item_id"),
-            qty: row.get::<i32, _>("qty") as u32,
-            price: row.get("price"),
-            created_at: row.get("created_at"),
-            sold: row.try_get("sold").unwrap_or(false),
-            claimed: row.try_get("claimed").unwrap_or(false),
-            auction: row.try_get("auction").ok(),
-        };
-        state.market.insert(id, m);
+    for listing in market {
+        state.market.insert(listing.id.clone(), listing);
     }
 
     Ok(())

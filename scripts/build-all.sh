@@ -44,7 +44,7 @@ mkdir -p "${ROOT_DIR}/dist/data" "${ROOT_DIR}/dist/migrations"
 cp -f "${ROOT_DIR}/data/game_data.json" "${ROOT_DIR}/dist/data/game_data.json"
 cp -f "${ROOT_DIR}/data/item_pricing_source.json" "${ROOT_DIR}/dist/data/item_pricing_source.json"
 cp -f "${ROOT_DIR}/data/world_data.json" "${ROOT_DIR}/dist/data/world_data.json"
-cp -f "${ROOT_DIR}/migrations/0001_init_tutienpixel.sql" "${ROOT_DIR}/dist/migrations/0001_init_tutienpixel.sql"
+cp -f "${ROOT_DIR}"/migrations/*.sql "${ROOT_DIR}/dist/migrations/"
 # A subsequent build must preserve the operator's distribution configuration.
 if [ ! -f "${ROOT_DIR}/dist/data/server_config.json" ]; then
   cp "${ROOT_DIR}/data/server_config.json" "${ROOT_DIR}/dist/data/server_config.json"

@@ -73,3 +73,29 @@ test('mobile packaging uses the native config and desktop includes its runtime i
   assert.match(pc, /GAME_BASE_DIR=/);
   assert.match(pc, /\/health/);
 });
+
+test('server deployment stages every SQLx migration without bundling mutable player data', () => {
+  const migrations = fs.readdirSync(new URL('../../migrations/', import.meta.url))
+    .filter((name) => name.endsWith('.sql'))
+    .sort();
+  assert.ok(migrations.includes('0002_runtime_storage.sql'));
+
+  const buildAll = fs.readFileSync(new URL('../../scripts/build-all.sh', import.meta.url), 'utf8');
+  assert.match(buildAll, /migrations\/\*\.sql.*dist\/migrations/);
+
+  const dockerfile = fs.readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /COPY --from=builder --chown=10001:10001 \/src\/migrations\/ \/app\/migrations\//);
+  assert.match(dockerfile, /HEALTHCHECK[^\n]*\\\n\s+CMD curl[^\n]*\/ready/);
+  assert.match(dockerfile, /USER 10001:10001/);
+  assert.doesNotMatch(dockerfile, /COPY\s+(?:--[^\n]+\s+)?data\/(?:accounts|sects|market|chien_bang|phong_dia|tournaments)\.json/);
+
+  const ignore = fs.readFileSync(new URL('../../.dockerignore', import.meta.url), 'utf8');
+  assert.match(ignore, /data\/\*/);
+  assert.match(ignore, /!data\/game_data\.json/);
+  assert.match(ignore, /!data\/world_data\.json/);
+
+  const compose = fs.readFileSync(new URL('../../compose.yaml', import.meta.url), 'utf8');
+  assert.match(compose, /condition: service_healthy/);
+  assert.match(compose, /pixel-runtime-data:\/app\/data/);
+  assert.match(compose, /postgres-data:\/var\/lib\/postgresql\/data/);
+});

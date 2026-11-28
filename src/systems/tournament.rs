@@ -1607,6 +1607,12 @@ async fn settle_rewards(state: &Arc<AppState>) {
 }
 
 pub fn exchange(state: &AppState, p: &mut OnlinePlayer, payload: &Value) -> Value {
+    crate::systems::social_activities::commit_gameplay(state, p, "daihoi.doi", payload, |p| {
+        exchange_player(state, p, payload)
+    })
+}
+
+fn exchange_player(state: &AppState, p: &mut OnlinePlayer, payload: &Value) -> Value {
     let near = state
         .find_map_def(&p.map_id)
         .and_then(|m| m["props"].as_array().cloned())
@@ -1655,7 +1661,6 @@ pub fn exchange(state: &AppState, p: &mut OnlinePlayer, payload: &Value) -> Valu
     if points < price || qty.saturating_add(n) > 9999 {
         return json!({"ok":false,"why":"Không đủ điểm Đại Hội hoặc túi đã đầy món này."});
     }
-    let before = p.save.clone();
     if !p.save["flags"].is_object() {
         p.save["flags"] = json!({});
     }
@@ -1667,21 +1672,6 @@ pub fn exchange(state: &AppState, p: &mut OnlinePlayer, payload: &Value) -> Valu
         }
         p.save["bound"][id] = json!(p.save["bound"][id].as_u64().unwrap_or(0).saturating_add(n));
     }
-    let Some(mut account) = state.accounts.get_mut(&p.user_id) else {
-        p.save = before;
-        return json!({"ok":false,"why":"Không tìm thấy tài khoản."});
-    };
-    let old_account = account.save.clone();
-    account.save = p.persisted_save();
-    drop(account);
-    if let Err(error) = state.try_save_accounts() {
-        p.save = before;
-        if let Some(mut account) = state.accounts.get_mut(&p.user_id) {
-            account.save = old_account;
-        }
-        return json!({"ok":false,"why":format!("Không thể lưu đổi điểm: {error}")});
-    }
-    push_player_state(p, "daihoi.doi", None);
     json!({"ok":true,"id":id,"n":n,"gia":price,"con":points-price,"diem":points-price})
 }
 
@@ -2449,6 +2439,57 @@ mod tests {
         assert_eq!(
             exchange(&state, &mut p, &json!({"id":"pha_canh_dan"}))["ok"],
             false
+        );
+    }
+
+    #[test]
+    fn exchange_replays_transport_receipt_once_and_rejects_conflicting_rid() {
+        let state = test_support::state();
+        let account =
+            state.create_or_get_guest("tournament-exchange-receipt", &ServerConfig::default());
+        let mut p = player(&state, &account.user_id);
+        p.x = 20.0 * 32.0 + 16.0;
+        p.y = 11.0 * 32.0 + 16.0;
+        p.save["flags"]["dai_hoi_diem"] = json!(100);
+        state
+            .active_sessions
+            .insert(p.user_id.clone(), "exchange-session".into());
+
+        let request = json!({"id":"pha_canh_dan","n":2,"rid":1});
+        let first = exchange(&state, &mut p, &request);
+        assert_eq!(first["ok"], true);
+        let after = p.save.clone();
+        assert_eq!(after["flags"]["dai_hoi_diem"], 80);
+        assert_eq!(after["bag"]["pha_canh_dan"], 2);
+
+        assert_eq!(exchange(&state, &mut p, &request), first);
+        assert_eq!(p.save, after);
+
+        let conflicting = exchange(&state, &mut p, &json!({"id":"pha_canh_dan","n":1,"rid":1}));
+        assert_eq!(conflicting["ok"], false);
+        assert_eq!(p.save, after);
+        assert_eq!(
+            state.accounts.get(&p.user_id).unwrap().save["bag"]["pha_canh_dan"],
+            2
+        );
+    }
+
+    #[test]
+    fn exchange_without_account_does_not_mutate_player() {
+        let state = test_support::state();
+        let mut orphan = player(&state, "missing-tournament-account");
+        orphan.x = 20.0 * 32.0 + 16.0;
+        orphan.y = 11.0 * 32.0 + 16.0;
+        orphan.save["flags"]["dai_hoi_diem"] = json!(100);
+        let before = orphan.clone();
+
+        let result = exchange(&state, &mut orphan, &json!({"id":"pha_canh_dan","n":2}));
+
+        assert_eq!(result["ok"], false);
+        assert_eq!(orphan.save, before.save);
+        assert_eq!(
+            (orphan.x, orphan.y, orphan.state_q),
+            (before.x, before.y, before.state_q)
         );
     }
 }

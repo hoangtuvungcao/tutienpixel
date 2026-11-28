@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 #[path = "social_auction.rs"]
 mod auction;
+#[cfg(test)]
+pub(crate) use auction::handle_at_for_postgres_test;
 #[path = "social_companions.rs"]
 mod companions;
 #[path = "social_dao_gia.rs"]
@@ -352,7 +354,11 @@ pub async fn handle_social_cmd(
     let mut room = room_arc.write().await;
     let now = AppState::now_ms();
     if let Some(result) = encounters::handle(state, &mut room, player_id, cmd, payload, now) {
-        return Some(result);
+        return Some(if cmd.starts_with("huthien.") {
+            encounters::legacy_enrich(state, &room, player_id, result, now)
+        } else {
+            result
+        });
     }
     let p = room.players.get_mut(player_id)?;
 
@@ -364,6 +370,9 @@ pub async fn handle_social_cmd(
     }
     if cmd == "lamlang.doi" {
         return Some(lam_lang::handle(state, p, payload));
+    }
+    if cmd == "daihoi.doi" {
+        return Some(crate::systems::tournament::exchange(state, p, payload));
     }
     if cmd == "daogia.buy" {
         return Some(dao_gia::handle(state, p, payload));
@@ -431,10 +440,11 @@ pub async fn handle_social_cmd(
             "vanTieu":crate::systems::social_competitions::convoy_activity(state,p,now)})),
         "sukien.xem" | "chienbang.xem" | "chienbang.soi" | "chienbang.danh" | "chienbang.mua"
         | "linhsung.xem" | "hacthi.dauGia" | "lamlang.xem" | "tamma.xem" | "phongdia.xem"
-        | "daihoi.doi" | "daiphu.thachDau" | "vetnut.muaVe" | "tanNien.xem" | "tanNien.phong"
-        | "khaosat.gui" => Some(
-            json!({ "ok": false,"why":"Chức năng này chưa có bộ luật và trạng thái máy chủ tương ứng." }),
-        ),
+        | "daiphu.thachDau" | "vetnut.muaVe" | "tanNien.xem" | "tanNien.phong" | "khaosat.gui" => {
+            Some(
+                json!({ "ok": false,"why":"Chức năng này chưa có bộ luật và trạng thái máy chủ tương ứng." }),
+            )
+        }
 
         // Acknowledging a UI-open telemetry event does not grant an item,
         // currency, progression, or imply that the underlying activity ran.
@@ -486,6 +496,40 @@ mod tests {
 
         state.active_sessions.remove(&account.user_id);
         assert_eq!(email_status(&state, &player)["code"], "auth");
+    }
+
+    #[tokio::test]
+    async fn tournament_exchange_dispatch_uses_durable_player_commit() {
+        let state = test_support::state();
+        let account = state.create_or_get_guest("social-tournament-exchange", &Default::default());
+        let mut player = test_support::player(&state);
+        player.id = account.user_id.clone();
+        player.user_id = account.user_id.clone();
+        player.x = 20.0 * 32.0 + 16.0;
+        player.y = 11.0 * 32.0 + 16.0;
+        player.save["flags"]["dai_hoi_diem"] = json!(100);
+        let room = state.get_or_create_room(&player.map_id, player.khu);
+        room.write().await.players.insert(player.id.clone(), player);
+
+        let result = handle_social_cmd(
+            &state,
+            &room,
+            &account.user_id,
+            "daihoi.doi",
+            &json!({"id":"pha_canh_dan","n":2}),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result["ok"], true);
+        assert_eq!(
+            room.read().await.players[&account.user_id].save["bag"]["pha_canh_dan"],
+            2
+        );
+        assert_eq!(
+            state.accounts.get(&account.user_id).unwrap().save["bag"]["pha_canh_dan"],
+            2
+        );
     }
 
     #[test]

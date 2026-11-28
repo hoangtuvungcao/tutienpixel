@@ -90,6 +90,23 @@ pub fn send_to_player(p: &OnlinePlayer, msg: &Value) {
     let _ = p.tx.send(msg.to_string());
 }
 
+fn full_snapshot_packet(
+    sequence: u64,
+    epoch: u32,
+    server_time_ms: i64,
+    players_json: &str,
+    enemies_json: &str,
+) -> String {
+    let mut packet = String::with_capacity(players_json.len() + enemies_json.len() + 96);
+    use std::fmt::Write as _;
+    write!(
+        &mut packet,
+        r#"{{"op":"snap2","full":true,"sq":{sequence},"ep":{epoch},"t":{server_time_ms},"pf":{players_json},"ef":{enemies_json}}}"#
+    )
+    .expect("writing a websocket snapshot into a String cannot fail");
+    packet
+}
+
 pub fn push_player_state(p: &mut OnlinePlayer, reason: &str, act: Option<&str>) {
     p.state_q += 1;
     let mut pkt = json!({
@@ -836,6 +853,42 @@ mod audit_tests {
     }
 
     #[test]
+    fn full_snapshot_serialization_reuses_room_payload_and_keeps_each_player_epoch() {
+        let player_snapshots = vec![json!({"id":"a","x":12,"y":24})];
+        let enemy_snapshots = vec![json!({"id":"e1","hp":80})];
+        let players_json = serde_json::to_string(&player_snapshots).unwrap();
+        let enemies_json = serde_json::to_string(&enemy_snapshots).unwrap();
+
+        let first: Value = serde_json::from_str(&full_snapshot_packet(
+            7,
+            3,
+            12_345,
+            &players_json,
+            &enemies_json,
+        ))
+        .unwrap();
+        let second: Value = serde_json::from_str(&full_snapshot_packet(
+            7,
+            4,
+            12_345,
+            &players_json,
+            &enemies_json,
+        ))
+        .unwrap();
+
+        assert_eq!(first["op"], "snap2");
+        assert_eq!(first["full"], true);
+        assert_eq!(first["sq"], 7);
+        assert_eq!(first["ep"], 3);
+        assert_eq!(second["ep"], 4);
+        assert_eq!(first["t"], 12_345);
+        assert_eq!(first["pf"], json!([{"id":"a","x":12,"y":24}]));
+        assert_eq!(first["ef"], json!([{"id":"e1","hp":80}]));
+        assert_eq!(second["pf"], first["pf"]);
+        assert_eq!(second["ef"], first["ef"]);
+    }
+
+    #[test]
     fn configured_drop_rates_cover_fractional_and_extra_rolls_without_rng_flakiness() {
         assert_eq!(scaled_loot_quantity(0.0, 0.0), 0);
         assert_eq!(scaled_loot_quantity(0.25, 0.249), 1);
@@ -1341,7 +1394,16 @@ pub(crate) async fn apply_damage_to_enemy(
     if !dmg.is_finite() || dmg < 0.0 {
         return;
     }
-    if crate::systems::social_activities::hit_activity_enemy(state,room,attacker_id,enemy_id,dmg,now_ms) {return;}
+    if crate::systems::social_activities::hit_activity_enemy(
+        state,
+        room,
+        attacker_id,
+        enemy_id,
+        dmg,
+        now_ms,
+    ) {
+        return;
+    }
     if crate::systems::social_competitions::hit_convoy(
         state,
         room,
@@ -1634,8 +1696,8 @@ pub async fn tick_world(state: &Arc<AppState>) {
     for room_arc in room_arcs {
         let mut room = room_arc.write().await;
         crate::systems::social_competitions::tick(state, &mut room, now_ms);
-        crate::systems::social_activities::tick_encounters(state,&mut room,now_ms);
-        crate::systems::social_activities::tick_companions(state,&mut room,now_ms).await;
+        crate::systems::social_activities::tick_encounters(state, &mut room, now_ms);
+        crate::systems::social_activities::tick_companions(state, &mut room, now_ms).await;
         crate::systems::formation::tick(state, &mut room, now_ms);
         crate::systems::formation::tick_effects(state, &mut room, now_ms).await;
         tick_effects(state, &mut room, now_ms).await;
@@ -1938,7 +2000,7 @@ pub async fn tick_world(state: &Arc<AppState>) {
         }
 
         for (target_pid, by_eid, raw_atk) in player_hurts {
-            let hp_before=room.players.get(&target_pid).map(|p|p.hp).unwrap_or(0.0);
+            let hp_before = room.players.get(&target_pid).map(|p| p.hp).unwrap_or(0.0);
             damage_player_with_passives(
                 state,
                 &mut room,
@@ -1948,7 +2010,13 @@ pub async fn tick_world(state: &Arc<AppState>) {
                 now_ms,
                 false,
             );
-            if let Some(p)=room.players.get_mut(&target_pid) {crate::systems::social_activities::companion_owner_hurt(p,(hp_before-p.hp).max(0.0),now_ms);}
+            if let Some(p) = room.players.get_mut(&target_pid) {
+                crate::systems::social_activities::companion_owner_hurt(
+                    p,
+                    (hp_before - p.hp).max(0.0),
+                    now_ms,
+                );
+            }
         }
 
         // 3. Clean up expired ground loot
@@ -1974,20 +2042,19 @@ pub async fn tick_world(state: &Arc<AppState>) {
                 crate::systems::social_competitions::territory_enemy_snapshot(&room, e, now_ms)
             })
             .collect();
+        // Player/enemy data is identical for every recipient in this room tick.
+        // Serialize those large arrays once; only the epoch varies per client.
+        let pf_json = serde_json::to_string(&pf).expect("room player snapshots are JSON values");
+        let ef_json = serde_json::to_string(&ef).expect("room enemy snapshots are JSON values");
 
         for p in room.players.values() {
-            send_to_player(
-                p,
-                &json!({
-                    "op": "snap2",
-                    "full": true,
-                    "sq": sq,
-                    "ep": p.map_epoch,
-                    "t": now_ms,
-                    "pf": pf,
-                    "ef": ef
-                }),
-            );
+            let _ = p.tx.send(full_snapshot_packet(
+                sq,
+                p.map_epoch,
+                now_ms,
+                &pf_json,
+                &ef_json,
+            ));
         }
     }
     // No room lock may be held while visiting parties in other rooms.

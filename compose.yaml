@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tutienpixel}
+      POSTGRES_USER: ${POSTGRES_USER:-tutienpixel}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    stop_grace_period: 60s
+    networks:
+      - pixel-internal
+
+  game:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${PIXEL_IMAGE:-tutienpixel:local}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      BIND_ADDR: 0.0.0.0
+      PORT: 3001
+      GAME_BASE_DIR: /app
+      RUST_LOG: ${RUST_LOG:-info}
+      ADMIN_TOKEN_FILE: /run/secrets/admin_token
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-tutienpixel}
+      POSTGRES_USER: ${POSTGRES_USER:-tutienpixel}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set HTTPS origins in .env}
+    secrets:
+      - admin_token
+      - postgres_password
+    ports:
+      - "${PIXEL_BIND_ADDRESS:-127.0.0.1}:${PIXEL_PUBLISHED_PORT:-3001}:3001"
+    volumes:
+      - pixel-runtime-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3001/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    networks:
+      - pixel-internal
+
+networks:
+  pixel-internal:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  pixel-runtime-data:
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:-.secrets/postgres_password}
+  admin_token:
+    file: ${ADMIN_TOKEN_FILE:-.secrets/admin_token}

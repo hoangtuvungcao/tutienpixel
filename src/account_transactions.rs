@@ -33,9 +33,11 @@ impl AccountCommitError {
 impl AppState {
     fn write_account_snapshot(&self, accounts: &[AccountRecord]) -> Result<(), AccountCommitError> {
         if self.postgres_storage.is_some() {
-            return self.commit_database_snapshot(accounts.to_vec(),None,None)
+            return self
+                .commit_database_snapshot(accounts.to_vec(), None, None)
                 .map_err(|failure| AccountCommitError::Storage {
-                    published: failure.published, error: failure.error.to_string(),
+                    published: failure.published,
+                    error: failure.error.to_string(),
                 });
         }
         let raw = serde_json::to_string_pretty(accounts).map_err(AccountCommitError::storage)?;
@@ -119,9 +121,13 @@ impl AppState {
             .ok_or(AccountCommitError::Stale)?;
         let mut candidate = current.clone();
         let result = mutate(&mut candidate)?;
-        if candidate.linked_email_verified && snapshot.iter().any(|saved|
-            saved.user_id!=user_id && saved.linked_email_verified
-                && saved.linked_email==candidate.linked_email) {
+        if candidate.linked_email_verified
+            && snapshot.iter().any(|saved| {
+                saved.user_id != user_id
+                    && saved.linked_email_verified
+                    && saved.linked_email == candidate.linked_email
+            })
+        {
             return Err(AccountCommitError::Conflict);
         }
         if candidate.user_id != current.user_id || candidate.username != current.username {
@@ -149,29 +155,74 @@ impl AppState {
 
     /// Caller serializes market activity and locks the account's online room.
     /// The complete removal is published with guild membership and escrow.
-    pub(crate) fn delete_account_durable(&self,user_id:&str,token:&str)->Result<(),AccountCommitError> {
-        let _guard=self.account_save_lock.lock().unwrap_or_else(|e|e.into_inner());
+    pub(crate) fn delete_account_durable(
+        &self,
+        user_id: &str,
+        token: &str,
+    ) -> Result<(), AccountCommitError> {
+        let _guard = self
+            .account_save_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         market_persistence::recover(&self.data_dir).map_err(AccountCommitError::storage)?;
-        let current=self.accounts.get(user_id).filter(|a|a.token==token)
-            .map(|a|a.value().clone()).ok_or(AccountCommitError::Stale)?;
-        let accounts:Vec<_>=self.accounts.iter().filter(|a|a.user_id!=user_id).map(|a|a.value().clone()).collect();
-        let market:Vec<_>=self.market.iter().filter(|a|a.seller_id!=user_id).map(|a|a.value().clone()).collect();
-        let sects:Vec<_>=self.sects.iter().filter(|s|s.chu_id!=user_id).map(|s| {
-            let mut sect=s.value().clone();
-            sect.thanh_vien.retain(|m|m["id"].as_str()!=Some(user_id));
-            sect.don_xin.retain(|m|m["id"].as_str()!=Some(user_id));sect
-        }).collect();
-        let write=if self.postgres_storage.is_some() {
-            self.commit_database_snapshot(accounts.clone(),Some(market.clone()),Some(sects.clone()))
-                .map_err(|e|AccountCommitError::Storage{published:e.published,error:e.error.to_string()})
+        let current = self
+            .accounts
+            .get(user_id)
+            .filter(|a| a.token == token)
+            .map(|a| a.value().clone())
+            .ok_or(AccountCommitError::Stale)?;
+        let accounts: Vec<_> = self
+            .accounts
+            .iter()
+            .filter(|a| a.user_id != user_id)
+            .map(|a| a.value().clone())
+            .collect();
+        let market: Vec<_> = self
+            .market
+            .iter()
+            .filter(|a| a.seller_id != user_id)
+            .map(|a| a.value().clone())
+            .collect();
+        let sects: Vec<_> = self
+            .sects
+            .iter()
+            .filter(|s| s.chu_id != user_id)
+            .map(|s| {
+                let mut sect = s.value().clone();
+                sect.thanh_vien
+                    .retain(|m| m["id"].as_str() != Some(user_id));
+                sect.don_xin.retain(|m| m["id"].as_str() != Some(user_id));
+                sect
+            })
+            .collect();
+        let write = if self.postgres_storage.is_some() {
+            self.commit_database_snapshot(
+                accounts.clone(),
+                Some(market.clone()),
+                Some(sects.clone()),
+            )
+            .map_err(|e| AccountCommitError::Storage {
+                published: e.published,
+                error: e.error.to_string(),
+            })
         } else {
-            market_persistence::commit_removal(self,accounts,market.clone(),sects.clone())
-                .map_err(|(published,error)|AccountCommitError::Storage{published,error})
+            market_persistence::commit_removal(self, accounts, market.clone(), sects.clone())
+                .map_err(|(published, error)| AccountCommitError::Storage { published, error })
         };
-        if write.as_ref().is_err_and(|e|!e.published()) {return write;}
-        self.accounts.remove(user_id);self.username_index.remove(&current.username);self.token_index.remove(token);
-        self.market.clear();for listing in market {self.market.insert(listing.id.clone(),listing);}
-        self.sects.clear();for sect in sects {self.sects.insert(sect.id.clone(),sect);}
+        if write.as_ref().is_err_and(|e| !e.published()) {
+            return write;
+        }
+        self.accounts.remove(user_id);
+        self.username_index.remove(&current.username);
+        self.token_index.remove(token);
+        self.market.clear();
+        for listing in market {
+            self.market.insert(listing.id.clone(), listing);
+        }
+        self.sects.clear();
+        for sect in sects {
+            self.sects.insert(sect.id.clone(), sect);
+        }
         write
     }
 }

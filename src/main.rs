@@ -1,7 +1,8 @@
-mod admin;
 mod account_features;
+mod admin;
 mod config;
 mod database;
+mod deployment;
 mod http_security;
 mod password;
 mod postgres_storage;
@@ -11,10 +12,12 @@ mod ws;
 
 use crate::config::ServerConfig;
 use crate::state::{AccountCommitError, AccountRecord, AppState};
-use account_features::{find_login as api_account_tim_dang_nhap,forgot as api_account_quen_mat_khau,
-    reset as api_account_dat_mat_khau,link as api_account_lien_ket_email,
-    verify_link as api_account_lien_ket_xac_nhan,resend as api_account_lien_ket_gui_lai,
-    delete as api_account_delete};
+use account_features::{
+    delete as api_account_delete, find_login as api_account_tim_dang_nhap,
+    forgot as api_account_quen_mat_khau, link as api_account_lien_ket_email,
+    resend as api_account_lien_ket_gui_lai, reset as api_account_dat_mat_khau,
+    verify_link as api_account_lien_ket_xac_nhan,
+};
 use anyhow::Context;
 use axum::{
     extract::{ws::WebSocketUpgrade, Query, State},
@@ -30,10 +33,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tower_http::{
-    cors::{Any, CorsLayer},
-    services::ServeDir,
-};
+use tower_http::services::ServeDir;
 use uuid::Uuid;
 
 fn valid_username(username: &str) -> bool {
@@ -135,6 +135,37 @@ async fn health_handler() -> impl IntoResponse {
         "service": "tutienpixel-rust-server",
         "protocol": 28
     }))
+}
+
+/// Readiness is separate from liveness: an instance is not ready to receive
+/// traffic unless its configured PostgreSQL store is reachable.
+async fn readiness_handler(State(state): State<Arc<AppState>>) -> Response {
+    let Some(pool) = state.db_pool.as_ref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"ok":false,"storage":"unavailable"})),
+        )
+            .into_response();
+    };
+
+    match sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(pool)
+        .await
+    {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({"ok":true,"storage":"postgresql"})),
+        )
+            .into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "Readiness check could not reach PostgreSQL");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"ok":false,"storage":"unavailable"})),
+            )
+                .into_response()
+        }
+    }
 }
 
 // ============================================================================
@@ -251,13 +282,23 @@ async fn supabase_token(State(state): State<Arc<AppState>>, Json(body): Json<Val
     let password = body.get("password").and_then(|v| v.as_str()).unwrap_or("");
     let username = email_to_username(&email);
 
-    let uid_opt = state.accounts.iter()
-        .find(|a| a.email.eq_ignore_ascii_case(&email) ||
-            (a.linked_email_verified && a.linked_email.as_deref()==Some(email.as_str())))
-        .map(|a|a.user_id.clone())
+    let uid_opt = state
+        .accounts
+        .iter()
+        .find(|a| {
+            a.email.eq_ignore_ascii_case(&email)
+                || (a.linked_email_verified && a.linked_email.as_deref() == Some(email.as_str()))
+        })
+        .map(|a| a.user_id.clone())
         .or_else(|| {
             (!email.contains('@') || email.ends_with("@players.phamnhan.game"))
-                .then(||state.username_index.get(&username).map(|r|r.value().clone())).flatten()
+                .then(|| {
+                    state
+                        .username_index
+                        .get(&username)
+                        .map(|r| r.value().clone())
+                })
+                .flatten()
         });
 
     if let Some(uid) = uid_opt {
@@ -528,19 +569,31 @@ async fn api_db_status(State(state): State<Arc<AppState>>) -> impl IntoResponse 
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let app_env = std::env::var("APP_ENV").ok();
+    let database_url = std::env::var("DATABASE_URL").ok();
+    let admin_token = std::env::var("ADMIN_TOKEN").ok();
+    let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS").ok();
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
 
+    deployment::validate(
+        app_env.as_deref(),
+        database_url.as_deref(),
+        admin_token.as_deref(),
+        cors_allowed_origins.as_deref(),
+    )?;
+
     let base_dir = std::env::var_os("GAME_BASE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let migrations_dir = base_dir.join("migrations");
 
-    let db_pool = if let Ok(db_url) = std::env::var("DATABASE_URL") {
-        match database::init_postgres_pool(&db_url, &migrations_dir).await {
+    let db_pool = if let Some(db_url) = database_url.as_deref() {
+        match database::init_postgres_pool(db_url, &migrations_dir).await {
             Ok(pool) => {
                 tracing::info!("Connected to PostgreSQL database");
                 Some(pool)
@@ -557,11 +610,7 @@ async fn main() -> anyhow::Result<()> {
 
     let state = AppState::new(base_dir, db_pool.clone())?;
     if let Some(pool) = &db_pool {
-        if let Err(e) =
-            database::seed_catalogs_to_postgres(pool, &state.game_data, &state.world_data).await
-        {
-            tracing::warn!("Failed to seed catalogs to PostgreSQL: {}", e);
-        }
+        database::seed_catalogs_to_postgres(pool, &state.game_data, &state.world_data).await?;
         database::load_all_from_postgres(&state, pool).await?;
         // Also sync any existing in-memory accounts into PostgreSQL
         state.try_save_accounts()?;
@@ -590,10 +639,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+    let cors = deployment::cors_layer(app_env.as_deref(), cors_allowed_origins.as_deref())?;
 
     let serve_dir = ServeDir::new(&state.web_dir).append_index_html_on_directories(true);
 
@@ -602,6 +648,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/admin", get(admin::page))
         .route("/admin/", get(admin::page))
         .route("/health", get(health_handler))
+        .route("/ready", get(readiness_handler))
         .route("/api/db/status", get(api_db_status))
         // Supabase Auth & REST compatibility endpoints
         .route("/auth/v1/signup", post(supabase_signup))
@@ -698,6 +745,12 @@ mod http_tests {
         http::Request,
     };
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn readiness_is_not_ready_when_postgres_is_not_configured() {
+        let response = readiness_handler(State(state::test_support::state())).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 
     async fn register(state: &Arc<AppState>, name: &str) -> (String, String) {
         let response = supabase_signup(

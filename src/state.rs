@@ -972,7 +972,10 @@ impl AppState {
             }
         }
 
-        let postgres_storage = db_pool.as_ref().map(crate::postgres_storage::PostgresStorage::start).transpose()?;
+        let postgres_storage = db_pool
+            .as_ref()
+            .map(crate::postgres_storage::PostgresStorage::start)
+            .transpose()?;
         // Production SQL commits include every collection; asynchronous mirror
         // workers must not overwrite them with older independent snapshots.
         let legacy_pool: Option<sqlx::PgPool> = None;
@@ -1075,21 +1078,30 @@ impl AppState {
     }
 
     /// account_save_lock is held by the caller, including escrow writers.
-    fn commit_database_snapshot(&self, accounts: Vec<AccountRecord>,
-        market: Option<Vec<MarketListing>>, sects: Option<Vec<SectRecord>>)
-        -> Result<(), AtomicJsonWriteError>
-    {
+    fn commit_database_snapshot(
+        &self,
+        accounts: Vec<AccountRecord>,
+        market: Option<Vec<MarketListing>>,
+        sects: Option<Vec<SectRecord>>,
+    ) -> Result<(), AtomicJsonWriteError> {
         let Some(storage) = &self.postgres_storage else {
-            return Err(AtomicJsonWriteError { published: false,
-                error: std::io::Error::other("PostgreSQL transaction worker is unavailable") });
+            return Err(AtomicJsonWriteError {
+                published: false,
+                error: std::io::Error::other("PostgreSQL transaction worker is unavailable"),
+            });
         };
-        storage.commit(crate::postgres_storage::Snapshot {
-            accounts,
-            market: market.unwrap_or_else(|| self.market.iter().map(|e| e.value().clone()).collect()),
-            sects: sects.unwrap_or_else(|| self.sects.iter().map(|e| e.value().clone()).collect()),
-        }).map_err(|failure| AtomicJsonWriteError {
-            published: failure.published, error: std::io::Error::other(failure.error),
-        })
+        storage
+            .commit(crate::postgres_storage::Snapshot {
+                accounts,
+                market: market
+                    .unwrap_or_else(|| self.market.iter().map(|e| e.value().clone()).collect()),
+                sects: sects
+                    .unwrap_or_else(|| self.sects.iter().map(|e| e.value().clone()).collect()),
+            })
+            .map_err(|failure| AtomicJsonWriteError {
+                published: failure.published,
+                error: std::io::Error::other(failure.error),
+            })
     }
 
     pub fn save_accounts(&self) {
@@ -1106,7 +1118,9 @@ impl AppState {
         market_persistence::recover(&self.data_dir)?;
         let list: Vec<AccountRecord> = self.accounts.iter().map(|r| r.value().clone()).collect();
         if self.postgres_storage.is_some() {
-            return self.commit_database_snapshot(list, None, None).map_err(|e| anyhow::anyhow!(e.error));
+            return self
+                .commit_database_snapshot(list, None, None)
+                .map_err(|e| anyhow::anyhow!(e.error));
         }
         let local_result = serde_json::to_string_pretty(&list)
             .context("Cannot serialize accounts")
@@ -1140,7 +1154,9 @@ impl AppState {
         let list: Vec<SectRecord> = self.sects.iter().map(|r| r.value().clone()).collect();
         if self.postgres_storage.is_some() {
             let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
-            return self.commit_database_snapshot(accounts,None,Some(list)).map_err(|e| anyhow::anyhow!(e.error));
+            return self
+                .commit_database_snapshot(accounts, None, Some(list))
+                .map_err(|e| anyhow::anyhow!(e.error));
         }
         let local_result = serde_json::to_string_pretty(&list)
             .context("Cannot serialize sects")
@@ -1234,7 +1250,7 @@ impl AppState {
         let list: Vec<MarketListing> = self.market.iter().map(|r| r.value().clone()).collect();
         if self.postgres_storage.is_some() {
             let accounts = self.accounts.iter().map(|r| r.value().clone()).collect();
-            if let Err(error) = self.commit_database_snapshot(accounts,Some(list),None) {
+            if let Err(error) = self.commit_database_snapshot(accounts, Some(list), None) {
                 tracing::error!(%error.error,"Cannot commit market to PostgreSQL");
             }
             return;

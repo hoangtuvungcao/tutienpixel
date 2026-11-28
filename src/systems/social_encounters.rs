@@ -754,6 +754,170 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
     }
     json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"training":true,"rewards":session["rewards"]})
 }
+
+/// Build the response shape consumed by the public Sỹ Sách Điện window.
+///
+/// The encounter engine predates that window and normally exposes the compact
+/// `activity` packet.  Keeping this adapter at the boundary lets both clients
+/// use the same admission/combat/reward code; it deliberately reports the
+/// local encounter schedule and does not manufacture a server roster or loot
+/// ledger.
+pub(super) fn legacy_status(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
+    let rules = &state.world_data["HuThien"];
+    let session = &p.save[SAVE];
+    let active = session["active"] == true && session["kind"] == "huthien";
+    let eligible = active || allowed(state, p, spec("huthien").unwrap(), now).is_ok();
+    let why = if active {
+        None
+    } else {
+        allowed(state, p, spec("huthien").unwrap(), now).err()
+    };
+    let guild = state
+        .sects
+        .iter()
+        .find(|s| s.chu_id == p.id || s.thanh_vien.iter().any(|m| m["id"] == p.id));
+    let guild_id = guild.as_ref().map(|s| s.id.clone());
+    let guild_name = guild.as_ref().map(|s| s.ten.clone());
+    let day = day(now);
+    let end = if active {
+        session["end"].as_i64().unwrap_or(now)
+    } else {
+        now + spec("huthien").unwrap().minutes * 60_000
+    };
+    let map = if active {
+        session["map"].as_str().unwrap_or("hu_thien_1")
+    } else {
+        "hu_thien_1"
+    };
+    let stage = if active {
+        session["stage"].as_u64().unwrap_or(1)
+    } else {
+        1
+    };
+    let members = session["members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|member| member["id"].as_str().map(Value::from))
+        .collect::<Vec<_>>();
+    let guild_members = members.len();
+    let cleared_guardians = session["progress"].as_u64().unwrap_or(0).min(3);
+    let mobs = session["mobs"].as_array().cloned().unwrap_or_default();
+    let htd_party = json!({
+        "key": guild_id.clone(),
+        "ten": guild_name.clone(),
+        "moAi1": active && stage > 1,
+        "ngocPhu": cleared_guardians,
+        "can": 3,
+        "haSat": 0,
+        "dung": guild_members,
+        "soNguoi": guild_members
+    });
+    let phase = json!({
+        "id": format!("local:{day}"),
+        "baoLuc": now,
+        "batDauLuc": now,
+        "dongCuaLuc": end,
+        "ketThucLuc": end,
+    });
+    let mut ht = json!({
+        "serverNow": now,
+        "local": true,
+        "chiDoc": false,
+        "lyDoDong": "Sỹ Sách Điện đang dùng encounter local; chưa dùng lịch, roster hoặc loot ledger của bản public.",
+        "ky": phase,
+        "gd": "MO",
+        "moCua": true,
+        "conNhan": !active,
+        "lichConNhan": !active,
+        "coBang": false,
+        "hoan": false,
+        "thu": false,
+        "bang": [],
+        "daVao": active,
+        "dangTrong": active && p.map_id == map && p.khu == session["khu"].as_u64().unwrap_or(0) as u32,
+        "ai": stage,
+        "map": map,
+        "session": if active { current(state, p, now) } else { Value::Null },
+        "doi": htd_party,
+        "ai1": {"dongLuc": end, "daDong": false},
+        "ai2": {
+            "rao": active && stage > 2,
+            "tru": mobs.iter().filter(|m| m["kind"] == "htd_tru_bang" || m["kind"] == "htd_tru_hoa").map(|m| json!({"mau":if m["kind"]=="htd_tru_bang"{"xanh"}else{"hoa"},"song":m["dead"]!=true,"hp":m["hp"]})).collect::<Vec<_>>()
+        },
+        "dinh": {
+            "song": active && stage == 3 && mobs.iter().any(|m| m["kind"] == "htd_hu_anh" && m["dead"] != true),
+            "hp": mobs.iter().find(|m| m["kind"] == "htd_hu_anh").and_then(|m| m["hp"].as_f64()).unwrap_or(0.0),
+            "top": [],
+            "toiDmg": 0
+        },
+        "toiDaMoiTong": rules["TOI_DA_MOI_TONG"],
+        "ai1DongPhut": rules["AI1_DONG_MS"].as_i64().unwrap_or(900_000) / 60_000,
+        "pk": rules["PK_AI"],
+        "pkDinh": 1,
+        "hoiSinh": {"dau": 10, "moiLan": 10, "toiDa": 90},
+        "toi": {
+            "coTong": guild.is_some(),
+            "tongId": guild_id.clone(),
+            "tongTen": guild_name.clone(),
+            "duDieuKienCoBan": eligible,
+            "ly": why,
+            "lyText": why.unwrap_or("")
+        },
+        "luat": {
+            "tuoiTongMs": rules["TUOI_TONG_MS"],
+            "tuoiThanhVienMs": rules["TUOI_THANH_VIEN_MS"],
+            "tongToiThieu": rules["TONG_TOI_THIEU"],
+            "tongToiThieuKy": rules["TONG_TOI_THIEU_KY"],
+            "canCanhGioi": rules["CAN_CANH_GIOI"],
+            "canNgocPhu": rules["CAN_NGOC_PHU"],
+            "ngocPhuToiDa": rules["NGOC_PHU_TOI_DA"],
+            "camMs": rules["CAM_MS"],
+            "pk": rules["PK_AI"]
+        }
+    });
+    // Keep the compact state available to callers that use the old HUD after
+    // an admission, while leaving rewards authoritative in `activity`.
+    if active {
+        ht["st"] = json!({
+            "doiMinh": members,
+            "toi": {"haSat": 0, "chet": session["lives"].as_u64().unwrap_or(3).saturating_sub(3)},
+            "luat": {"pk": rules["PK_AI"], "pkDinh": 1},
+            "doi": htd_party.clone(),
+            "ai1": ht["ai1"],
+            "ai2": ht["ai2"],
+            "dinh": ht["dinh"],
+            "bang": [htd_party.clone()],
+            "tenBan": guild_name.clone()
+        });
+    }
+    ht
+}
+
+/// Attach the legacy `ht` object to a huthien command response.  This is kept
+/// separate from command handling so all successful and rejected actions see
+/// the same post-command player state.
+pub(super) fn legacy_enrich(
+    state: &AppState,
+    room: &MapRoom,
+    player: &str,
+    mut result: Value,
+    now: i64,
+) -> Value {
+    if let Some(p) = room.players.get(player) {
+        result["ht"] = legacy_status(state, p, now);
+        result["serverNow"] = json!(now);
+    }
+    result
+}
+
+fn legacy_packet(state: &AppState, p: &OnlinePlayer, now: i64, act: &str) -> Value {
+    let mut packet = legacy_status(state, p, now);
+    packet["op"] = json!("huthien");
+    packet["act"] = json!(act);
+    packet
+}
+
 pub(super) fn catalog(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
     json!({"ok":true,"serverNow":now,"rules":"local-2026-11-27","activities":SPECS.iter().map(|s|json!({"id":s.kind,"name":s.name,"realm":s.realm,"minutes":s.minutes,"used":usage(p,s.kind,now),"daily":s.daily,"fee":s.fee,"group":s.group,"minimum":if s.group{3}else{1},"training":true})).collect::<Vec<_>>(),"activity":current(state,p,now)})
 }
@@ -955,6 +1119,9 @@ pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
                         p,
                         &json!({"op":"activity","act":"result","activity":current(state,p,now),"qua":r["qua"]}),
                     );
+                    if p.save[SAVE]["kind"] == "huthien" {
+                        send_to_player(p, &legacy_packet(state, p, now, "roi"));
+                    }
                 }
             }
         }
@@ -1038,6 +1205,9 @@ pub(super) fn handle(
                     &p,
                     &json!({"op":"activity","act":"state","activity":current(state,&p,now)}),
                 );
+                if kind == "huthien" {
+                    send_to_player(&p, &legacy_packet(state, &p, now, "st"));
+                }
                 room.players.insert(p.id.clone(), p);
             }
         }
@@ -1275,5 +1445,179 @@ mod tests {
         assert_eq!(result["ok"], false);
         assert_eq!(result["applied"], false);
         assert_eq!(roster[0].save, before);
+    }
+
+    fn active_huthien_player(state: &std::sync::Arc<AppState>) -> OnlinePlayer {
+        let mut player = eligible_player(state);
+        player.map_id = "hu_thien_1".into();
+        player.khu = 1_000_001;
+        super::super::transactions::enroll(state, &player);
+        let mut session = json!({
+            "active": true,
+            "id": "legacy-huthien-test",
+            "kind": "huthien",
+            "map": "hu_thien_1",
+            "khu": 1_000_001,
+            "start": now(),
+            "end": now() + 1_800_000,
+            "power": 100.0,
+            "vitality": 100.0,
+            "members": [{"id": player.id, "name": player.name}],
+            "stage": 1,
+            "progress": 0,
+            "menh": 100,
+            "done": false,
+            "won": false,
+            "rewarded": false,
+            "revision": 1,
+            "training": true,
+            "clock": now(),
+            "lives": 3,
+            "return": {"mapId": "tan_vien", "khu": 1, "tx": 8, "ty": 8}
+        });
+        create_stage(state, &mut session, 1);
+        player.save[SAVE] = session;
+        player
+    }
+
+    #[tokio::test]
+    async fn legacy_huthien_commands_expose_status_and_share_local_engine() {
+        let state = test_support::state();
+        let player = active_huthien_player(&state);
+        let room = state.get_or_create_room("hu_thien_1", 1_000_001);
+        room.write().await.players.insert(player.id.clone(), player);
+
+        let shown = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &room,
+            "test-player",
+            "huthien.xem",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(shown["ok"], true);
+        assert_eq!(shown["ht"]["local"], true);
+        assert_eq!(shown["ht"]["daVao"], true);
+        assert_eq!(shown["ht"]["session"]["kind"], "huthien");
+
+        let pickup = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &room,
+            "test-player",
+            "huthien.nhat",
+            &json!({"id":"not-a-drop"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pickup["ok"], false);
+        assert!(pickup["ht"].is_object());
+        assert_eq!(
+            room.read().await.players["test-player"].save[SAVE]["active"],
+            true
+        );
+
+        let left = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &room,
+            "test-player",
+            "huthien.roi",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(left["ok"], true);
+        assert_eq!(left["ht"]["daVao"], false);
+        assert_eq!(
+            room.read().await.players["test-player"].save[SAVE]["active"],
+            false
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_huthien_entry_reports_real_admission_error() {
+        let state = test_support::state();
+        let player = eligible_player(&state);
+        super::super::transactions::enroll(&state, &player);
+        let room = state.get_or_create_room(&player.map_id, player.khu);
+        room.write().await.players.insert(player.id.clone(), player);
+        let result = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &room,
+            "test-player",
+            "huthien.vao",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["ok"], false);
+        assert!(result["why"].as_str().unwrap().contains("tông"));
+        assert_eq!(result["ht"]["local"], true);
+        assert_eq!(result["ht"]["daVao"], false);
+    }
+
+    #[tokio::test]
+    async fn legacy_huthien_entry_admits_three_eligible_sect_members() {
+        let state = test_support::state();
+        let mut players = (0..3)
+            .map(|_| eligible_player(&state))
+            .enumerate()
+            .map(|(index, mut player)| {
+                player.id = format!("sect-player-{index}");
+                player.user_id = player.id.clone();
+                player.name = format!("SectPlayer{index}");
+                player
+            })
+            .collect::<Vec<_>>();
+        let sect = crate::state::SectRecord {
+            id: "huthien-test-sect".into(),
+            ten: "Tông Kiểm Thử".into(),
+            phe: "chinh_dao".into(),
+            chu_id: players[0].id.clone(),
+            chu_ten: players[0].name.clone(),
+            cap: 1,
+            quy: 0,
+            thong_bao: String::new(),
+            co: json!({"taoLuc":now()-10_800_000}),
+            thanh_vien: players
+                .iter()
+                .map(|player| json!({"id":player.id,"vaoLuc":now()-10_800_000}))
+                .collect(),
+            don_xin: vec![],
+        };
+        state.sects.insert(sect.id.clone(), sect);
+        for player in &players {
+            super::super::transactions::enroll(&state, player);
+        }
+        let room = state.get_or_create_room("tan_vien", 1);
+        {
+            let mut locked = room.write().await;
+            for player in players.drain(..) {
+                locked.players.insert(player.id.clone(), player);
+            }
+        }
+
+        let result = crate::systems::social_activities::handle_social_cmd(
+            &state,
+            &room,
+            "sect-player-0",
+            "huthien.vao",
+            &json!({}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(result["ht"]["local"], true);
+        assert_eq!(result["ht"]["daVao"], true);
+        assert_eq!(result["ht"]["doi"]["ten"], "Tông Kiểm Thử");
+        assert_eq!(result["ht"]["doi"]["soNguoi"], 3);
+        let room = room.read().await;
+        for id in ["sect-player-0", "sect-player-1", "sect-player-2"] {
+            let player = &room.players[id];
+            assert_eq!(player.save[SAVE]["kind"], "huthien");
+            assert_eq!(player.save[SAVE]["active"], true);
+            assert_eq!(player.save[SAVE]["map"], "hu_thien_1");
+            assert_eq!(player.save[SAVE]["pendingWarp"]["mapId"], "hu_thien_1");
+        }
     }
 }

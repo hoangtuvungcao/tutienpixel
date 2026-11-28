@@ -216,29 +216,72 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
     }
     let outcome: Result<(), &str> = match act {
         "enter_dungeon" => {
-            let party=registry.membership.get(id).and_then(|key|registry.parties.get(key));
-            if let Some(party)=party {
-                if party.leader!=id {Err("Chỉ đội trưởng được mở Huyết Sắc Cấm Địa.")}
-                else {
-                    let map=me["mapId"].as_str().unwrap_or("");let khu=me["khu"].as_u64().unwrap_or(1)as u32;
-                    let Some(source)=state.rooms.get(&format!("{map}:{khu}")).map(|r|r.value().clone())else{return;};
-                    let mut room=source.write().await;
-                    let valid=party.members.iter().all(|member|room.players.get(member).is_some_and(|p|p.map_id==map&&p.khu==khu&&!p.downed&&(p.x-me["x"].as_f64().unwrap_or(0.0)).hypot(p.y-me["y"].as_f64().unwrap_or(0.0))<=240.0));
-                    if !valid{Err("Cả tổ đội cần tập hợp gần đội trưởng, cùng khu và còn khoẻ.")}
+            let party = registry
+                .membership
+                .get(id)
+                .and_then(|key| registry.parties.get(key));
+            if let Some(party) = party {
+                if party.leader != id {
+                    Err("Chỉ đội trưởng được mở Huyết Sắc Cấm Địa.")
+                } else {
+                    let map = me["mapId"].as_str().unwrap_or("");
+                    let khu = me["khu"].as_u64().unwrap_or(1) as u32;
+                    let Some(source) = state
+                        .rooms
+                        .get(&format!("{map}:{khu}"))
+                        .map(|r| r.value().clone())
                     else {
-                        let mut players:Vec<_>=party.members.iter().map(|member|room.players[member].clone()).collect();
-                        let result=crate::systems::social_activities::start_party_activity(state,&mut players,now);
-                        if result["ok"]==true||result["applied"]==true{
-                            for mut p in players{push_player_state(&mut p,"party.enter_dungeon",None);send_to_player(&p,&json!({"op":"party","act":"dungeon","mapId":"rung_mang_xa","toast":"Đã mở Huyết Sắc; mỗi người dùng 100 Linh Thạch."}));room.players.insert(p.id.clone(),p);}
+                        return;
+                    };
+                    let mut room = source.write().await;
+                    let valid = party.members.iter().all(|member| {
+                        room.players.get(member).is_some_and(|p| {
+                            p.map_id == map
+                                && p.khu == khu
+                                && !p.downed
+                                && (p.x - me["x"].as_f64().unwrap_or(0.0))
+                                    .hypot(p.y - me["y"].as_f64().unwrap_or(0.0))
+                                    <= 240.0
+                        })
+                    });
+                    if !valid {
+                        Err("Cả tổ đội cần tập hợp gần đội trưởng, cùng khu và còn khoẻ.")
+                    } else {
+                        let mut players: Vec<_> = party
+                            .members
+                            .iter()
+                            .map(|member| room.players[member].clone())
+                            .collect();
+                        let result = crate::systems::social_activities::start_party_activity(
+                            state,
+                            &mut players,
+                            now,
+                        );
+                        if result["ok"] == true || result["applied"] == true {
+                            for mut p in players {
+                                push_player_state(&mut p, "party.enter_dungeon", None);
+                                send_to_player(
+                                    &p,
+                                    &json!({"op":"party","act":"dungeon","mapId":"rung_mang_xa","toast":"Đã mở Huyết Sắc; mỗi người dùng 100 Linh Thạch."}),
+                                );
+                                room.players.insert(p.id.clone(), p);
+                            }
                             Ok(())
-                        }else{
-                            let why=result["why"].as_str().unwrap_or("Chưa vào được bí cảnh.").to_string();
-                            if let Some(p)=room.players.get(id){send_to_player(p,&json!({"op":"party","act":"deny","why":why}));}
+                        } else {
+                            let why = result["why"]
+                                .as_str()
+                                .unwrap_or("Chưa vào được bí cảnh.")
+                                .to_string();
+                            if let Some(p) = room.players.get(id) {
+                                send_to_player(p, &json!({"op":"party","act":"deny","why":why}));
+                            }
                             Ok(())
                         }
                     }
                 }
-            }else{Err("Cần lập tổ đội trước khi vào Huyết Sắc.")}
+            } else {
+                Err("Cần lập tổ đội trước khi vào Huyết Sắc.")
+            }
         }
         "invite" => {
             let target = msg["targetId"].as_str().unwrap_or("");

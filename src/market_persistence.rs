@@ -68,16 +68,26 @@ fn restore_market(state: &AppState, before: Vec<MarketListing>) {
     }
 }
 
-pub(super) fn commit_removal(state:&AppState,accounts:Vec<AccountRecord>,market:Vec<MarketListing>,
-    sects:Vec<SectRecord>)->Result<(),(bool,String)> {
-    let raw=serde_json::to_string_pretty(&MarketJournal {version:1,id:Uuid::new_v4().to_string(),
-        accounts,market,sects:Some(sects)}).map_err(|e|(false,e.to_string()))?;
-    if let Err(failure)=atomic_write_json_outcome(&state.data_dir.join(JOURNAL_FILE),&raw) {
+pub(super) fn commit_removal(
+    state: &AppState,
+    accounts: Vec<AccountRecord>,
+    market: Vec<MarketListing>,
+    sects: Vec<SectRecord>,
+) -> Result<(), (bool, String)> {
+    let raw = serde_json::to_string_pretty(&MarketJournal {
+        version: 1,
+        id: Uuid::new_v4().to_string(),
+        accounts,
+        market,
+        sects: Some(sects),
+    })
+    .map_err(|e| (false, e.to_string()))?;
+    if let Err(failure) = atomic_write_json_outcome(&state.data_dir.join(JOURNAL_FILE), &raw) {
         if !failure.published || sync_json_directory(&state.data_dir).is_err() {
-            return Err((failure.published,failure.error.to_string()));
+            return Err((failure.published, failure.error.to_string()));
         }
     }
-    if let Err(error)=recover(&state.data_dir) {
+    if let Err(error) = recover(&state.data_dir) {
         tracing::error!(%error,"Account removal committed; snapshot recovery pending");
     }
     Ok(())
@@ -132,12 +142,17 @@ impl AppState {
         if !self.transaction_storage_ready() {
             return Err(anyhow::anyhow!("PostgreSQL player transactions are disabled").into());
         }
-        let _guard = self.account_save_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = self
+            .account_save_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         recover(&self.data_dir)?;
         let mut ids = std::collections::HashSet::new();
-        if players.is_empty() || players.iter().any(|p| {
-            !ids.insert(p.user_id.clone()) || !self.accounts.contains_key(&p.user_id)
-        }) {
+        if players.is_empty()
+            || players
+                .iter()
+                .any(|p| !ids.insert(p.user_id.clone()) || !self.accounts.contains_key(&p.user_id))
+        {
             return Err(anyhow::anyhow!("Party contains missing or duplicate accounts").into());
         }
         let before = players.to_vec();
@@ -147,11 +162,16 @@ impl AppState {
             return Ok(result);
         }
         // Identity belongs to the authenticated transport, never to gameplay.
-        if players.iter().zip(&before).any(|(p, old)| p.user_id != old.user_id || p.id != old.id) {
+        if players
+            .iter()
+            .zip(&before)
+            .any(|(p, old)| p.user_id != old.user_id || p.id != old.id)
+        {
             players.clone_from_slice(&before);
             return Err(anyhow::anyhow!("Party transaction changed player identity").into());
         }
-        let mut accounts: Vec<AccountRecord> = self.accounts.iter().map(|a| a.value().clone()).collect();
+        let mut accounts: Vec<AccountRecord> =
+            self.accounts.iter().map(|a| a.value().clone()).collect();
         for player in players.iter() {
             let Some(account) = accounts.iter_mut().find(|a| a.user_id == player.user_id) else {
                 players.clone_from_slice(&before);
@@ -160,8 +180,11 @@ impl AppState {
             update_account_from_player(account, player);
         }
         let journal = MarketJournal {
-            version: 1, id: Uuid::new_v4().to_string(), accounts,
-            market: self.market.iter().map(|a| a.value().clone()).collect(), sects: None,
+            version: 1,
+            id: Uuid::new_v4().to_string(),
+            accounts,
+            market: self.market.iter().map(|a| a.value().clone()).collect(),
+            sects: None,
         };
         let write = if self.postgres_storage.is_some() {
             self.commit_database_snapshot(journal.accounts, Some(journal.market), None)
@@ -178,7 +201,9 @@ impl AppState {
         if let Err(failure) = &write {
             if !failure.published {
                 players.clone_from_slice(&before);
-                return Err(anyhow::anyhow!("Party transaction not committed: {}", failure.error).into());
+                return Err(
+                    anyhow::anyhow!("Party transaction not committed: {}", failure.error).into(),
+                );
             }
         }
         for player in players.iter() {
@@ -188,11 +213,20 @@ impl AppState {
         }
         if let Err(failure) = write {
             if self.postgres_storage.is_some() {
-                return Err(PlayerTransactionError { published: true, error: anyhow::anyhow!(failure.error) });
+                return Err(PlayerTransactionError {
+                    published: true,
+                    error: anyhow::anyhow!(failure.error),
+                });
             }
             if let Err(error) = sync_json_directory(&self.data_dir) {
-                return Err(PlayerTransactionError { published: true,
-                    error: anyhow::anyhow!("Party transaction published; durability pending: {}; {}", failure.error, error) });
+                return Err(PlayerTransactionError {
+                    published: true,
+                    error: anyhow::anyhow!(
+                        "Party transaction published; durability pending: {}; {}",
+                        failure.error,
+                        error
+                    ),
+                });
             }
         }
         if let Err(error) = recover(&self.data_dir) {
@@ -240,8 +274,10 @@ impl AppState {
             }
         };
         let write = if self.postgres_storage.is_some() {
-            self.commit_database_snapshot(accounts.clone(),None,None)
-        } else { atomic_write_json_outcome(&self.data_dir.join("accounts.json"), &raw) };
+            self.commit_database_snapshot(accounts.clone(), None, None)
+        } else {
+            atomic_write_json_outcome(&self.data_dir.join("accounts.json"), &raw)
+        };
         if let Err(failure) = &write {
             if !failure.published {
                 *player = before;
@@ -265,7 +301,10 @@ impl AppState {
         }
         if let Err(failure) = write {
             if self.postgres_storage.is_some() {
-                return Err(PlayerTransactionError { published: true, error: anyhow::anyhow!(failure.error) });
+                return Err(PlayerTransactionError {
+                    published: true,
+                    error: anyhow::anyhow!(failure.error),
+                });
             }
             if let Err(error) = sync_json_directory(&self.data_dir) {
                 return Err(PlayerTransactionError {
@@ -335,8 +374,10 @@ impl AppState {
         };
         let write = if self.postgres_storage.is_some() {
             let journal: MarketJournal = serde_json::from_str(&raw).map_err(anyhow::Error::from)?;
-            self.commit_database_snapshot(journal.accounts,Some(journal.market),journal.sects)
-        } else { atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw) };
+            self.commit_database_snapshot(journal.accounts, Some(journal.market), journal.sects)
+        } else {
+            atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw)
+        };
         if let Err(failure) = &write {
             if !failure.published {
                 *player = before;
@@ -350,7 +391,10 @@ impl AppState {
         }
         if let Err(failure) = write {
             if self.postgres_storage.is_some() {
-                return Err(PlayerTransactionError { published: true, error: anyhow::anyhow!(failure.error) });
+                return Err(PlayerTransactionError {
+                    published: true,
+                    error: anyhow::anyhow!(failure.error),
+                });
             }
             if let Err(error) = sync_json_directory(&self.data_dir) {
                 return Err(PlayerTransactionError {
@@ -440,8 +484,10 @@ impl AppState {
         };
         let write = if self.postgres_storage.is_some() {
             let journal: MarketJournal = serde_json::from_str(&raw)?;
-            self.commit_database_snapshot(journal.accounts,Some(journal.market),journal.sects)
-        } else { atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw) };
+            self.commit_database_snapshot(journal.accounts, Some(journal.market), journal.sects)
+        } else {
+            atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw)
+        };
         if let Err(failure) = &write {
             if !failure.published {
                 player.save = old_save;
@@ -460,7 +506,9 @@ impl AppState {
             update_account_from_player(&mut account, player);
         }
         if let Err(failure) = write {
-            if self.postgres_storage.is_some() { return Err(anyhow::anyhow!(failure.error)); }
+            if self.postgres_storage.is_some() {
+                return Err(anyhow::anyhow!(failure.error));
+            }
             sync_json_directory(&self.data_dir).with_context(|| {
                 format!(
                     "Market journal was published but durability is pending: {}",
@@ -558,8 +606,10 @@ impl AppState {
         };
         let write = if self.postgres_storage.is_some() {
             let journal: MarketJournal = serde_json::from_str(&raw)?;
-            self.commit_database_snapshot(journal.accounts,Some(journal.market),journal.sects)
-        } else { atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw) };
+            self.commit_database_snapshot(journal.accounts, Some(journal.market), journal.sects)
+        } else {
+            atomic_write_json_outcome(&self.data_dir.join(JOURNAL_FILE), &raw)
+        };
         if let Err(failure) = &write {
             if !failure.published {
                 rollback(player);
@@ -576,7 +626,9 @@ impl AppState {
             update_account_from_player(&mut account, player);
         }
         if let Err(failure) = write {
-            if self.postgres_storage.is_some() { return Err(anyhow::anyhow!(failure.error)); }
+            if self.postgres_storage.is_some() {
+                return Err(anyhow::anyhow!(failure.error));
+            }
             sync_json_directory(&self.data_dir).with_context(|| {
                 format!(
                     "Sect task journal published but durability is pending: {}",
@@ -662,16 +714,20 @@ mod tests {
     #[test]
     fn party_admission_commits_every_member_and_rolls_back_every_runtime_on_write_failure() {
         let (state, first) = fixture();
-        let account = state.create_or_get_guest("journal-party", &crate::config::ServerConfig::default());
+        let account =
+            state.create_or_get_guest("journal-party", &crate::config::ServerConfig::default());
         let mut second = first.clone();
-        second.id = account.user_id.clone(); second.user_id = account.user_id;
+        second.id = account.user_id.clone();
+        second.user_id = account.user_id;
         let mut players = vec![first, second];
         let before = players.clone();
         let path = state.data_dir.join(JOURNAL_FILE);
         let result = state.transact_players_state(&mut players, |players| {
             for p in players {
-                p.save["stones"] = json!(7); p.map_id = "huyet_sac".into();
-                p.hp = 1.; p.state_q += 1;
+                p.save["stones"] = json!(7);
+                p.map_id = "huyet_sac".into();
+                p.hp = 1.;
+                p.state_q += 1;
             }
             std::fs::create_dir(&path).unwrap();
             (json!({"ok":true}), true)
@@ -679,27 +735,35 @@ mod tests {
         assert!(!result.unwrap_err().published);
         for (p, old) in players.iter().zip(&before) {
             assert_eq!(p.persisted_save(), old.persisted_save());
-            assert_eq!(p.map_id, old.map_id); assert_eq!(p.state_q, old.state_q);
+            assert_eq!(p.map_id, old.map_id);
+            assert_eq!(p.state_q, old.state_q);
         }
         std::fs::remove_dir(path).unwrap();
-        state.transact_players_state(&mut players, |players| {
-            for p in players {
-                p.save["stones"] = json!(7); p.save["svActivity"] = json!({"id":"party-once"});
-                p.map_id = "huyet_sac".into();
-            }
-            (json!({"ok":true}), true)
-        }).unwrap();
+        state
+            .transact_players_state(&mut players, |players| {
+                for p in players {
+                    p.save["stones"] = json!(7);
+                    p.save["svActivity"] = json!({"id":"party-once"});
+                    p.map_id = "huyet_sac".into();
+                }
+                (json!({"ok":true}), true)
+            })
+            .unwrap();
         let saved = saved_accounts(&state);
         for p in &players {
             let account = saved.iter().find(|a| a.user_id == p.user_id).unwrap();
             assert_eq!(account.save["svActivity"]["id"], "party-once");
-            assert_eq!(account.save["stones"], 7); assert_eq!(account.map_id, "huyet_sac");
+            assert_eq!(account.save["stones"], 7);
+            assert_eq!(account.map_id, "huyet_sac");
         }
         let mut duplicates = vec![players[0].clone(), players[0].clone()];
         let mut ran = false;
-        assert!(state.transact_players_state(&mut duplicates, |_| {
-            ran = true; (json!({"ok":true}), true)
-        }).is_err());
+        assert!(state
+            .transact_players_state(&mut duplicates, |_| {
+                ran = true;
+                (json!({"ok":true}), true)
+            })
+            .is_err());
         assert!(!ran);
     }
 
