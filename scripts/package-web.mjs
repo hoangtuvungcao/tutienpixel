@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { capturedPngCrcRepairs, validatePngCrc } from './repair-captured-png-crc.mjs';
+import { releaseManifestName, verifyReleaseManifest } from './frontend-release.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webEntries = ['index.html', 'admin.html', 'manifest.webmanifest', 'js', 'styles', 'assets', 'landing-assets'];
@@ -83,7 +84,7 @@ function validateGameAssets(source, scripts) {
   }
 }
 
-export function validateWebBundle(sourceDir = path.join(rootDir, 'web')) {
+export function validateWebBundle(sourceDir = path.join(rootDir, 'web'), { requireReleaseManifest = false } = {}) {
   for (const entry of webEntries) {
     if (!fs.existsSync(path.join(sourceDir, entry))) throw new Error(`Missing web bundle entry: ${entry}. Run npm run build in frontend first.`);
   }
@@ -115,13 +116,14 @@ export function validateWebBundle(sourceDir = path.join(rootDir, 'web')) {
     }
   }
   validateGameAssets(source, scripts);
-  return webEntries;
+  const release = verifyReleaseManifest(source, { required: requireReleaseManifest });
+  return release ? [...webEntries, releaseManifestName] : webEntries;
 }
 
 // Include every runtime asset, not only JavaScript and CSS. The same staging
 // operation is shared by the web archive and both Capacitor entry points.
 export function copyWebBundle(destination, sourceDir = path.join(rootDir, 'web')) {
-  validateWebBundle(sourceDir);
+  const entries = validateWebBundle(sourceDir);
   const source = path.resolve(sourceDir);
   const target = path.resolve(destination);
   const sourceToTarget = path.relative(source, target);
@@ -131,11 +133,15 @@ export function copyWebBundle(destination, sourceDir = path.join(rootDir, 'web')
     throw new Error('Web staging destination must be separate from the source directory.');
   }
   fs.mkdirSync(target, { recursive: true });
-  for (const entry of webEntries) {
+  // A deliberate rollback to an older unmarked bundle must not keep the newer
+  // release's inventory in the staging directory.
+  if (!entries.includes(releaseManifestName)) fs.rmSync(path.join(target, releaseManifestName), { force: true });
+  for (const entry of entries) {
     const output = path.join(target, entry);
     fs.rmSync(output, { recursive: true, force: true });
     fs.cpSync(path.join(source, entry), output, { recursive: true });
   }
+  verifyReleaseManifest(target, { required: entries.includes(releaseManifestName) });
   return target;
 }
 

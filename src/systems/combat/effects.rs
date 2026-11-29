@@ -31,6 +31,7 @@ pub fn status_active(p: &OnlinePlayer, kind: &str, now: i64) -> bool {
 
 pub fn actions_blocked(p: &OnlinePlayer, now: i64) -> bool {
     p.downed
+        || crate::systems::social_activities::tam_lo_actions_blocked(p, now)
         || crate::systems::social_competitions::ladder_countdown(p, now)
         || ["stun", "freeze", "ngu", "nhapDinh"]
             .iter()
@@ -39,12 +40,17 @@ pub fn actions_blocked(p: &OnlinePlayer, now: i64) -> bool {
 
 /// Applied by the movement validator as well as dash validation.
 pub fn movement_slow_multiplier(p: &OnlinePlayer, now: i64) -> f64 {
-    if actions_blocked(p, now) || status_active(p, "root", now) || status_active(p, "giuBong", now)
-    {
+    if actions_blocked(p, now) || status_active(p, "root", now) {
         return 0.0;
     }
     if status_active(p, "slow", now) {
-        number(&p.save[COMBAT_STATUS]["slow"], "mult").clamp(0.0, 1.0)
+        let slow = number(&p.save[COMBAT_STATUS]["slow"], "mult").clamp(0.0, 1.0);
+        if status_active(p, "doc_vigor", now) {
+            1.0 - (1.0 - slow)
+                * (1.0 - number(&p.save[COMBAT_STATUS]["doc_vigor"], "slowResist").clamp(0.0, 1.0))
+        } else {
+            slow
+        }
     } else {
         1.0
     }
@@ -58,7 +64,12 @@ pub fn movement_multiplier(p: &OnlinePlayer, now: i64) -> f64 {
     } else {
         1.0
     };
-    slow * speed
+    let vigor = if status_active(p, "doc_vigor", now) {
+        number(&p.save[COMBAT_STATUS]["doc_vigor"], "speed").max(1.0)
+    } else {
+        1.0
+    };
+    slow * speed * vigor * crate::systems::social_activities::tam_lo_movement(p, now)
 }
 
 /// Public Phong Hành applies to the authoritative ground movement allowance.
@@ -131,6 +142,11 @@ pub fn can_pvp(state: &AppState, room: &MapRoom, attacker: &str, target: &str, n
     }
     if let Some(allowed) =
         crate::systems::social_activities::activity_pvp(room, attacker, target, now)
+    {
+        return allowed;
+    }
+    if let Some(allowed) =
+        crate::systems::social_activities::hac_thi_pvp(state, room, attacker, target, now)
     {
         return allowed;
     }
@@ -214,10 +230,11 @@ pub fn status_packet(p: &OnlinePlayer, now: i64) -> Value {
         "ht":remaining(haste,now),"hm":if remaining(haste,now)>0.0 {number(haste,"mult")}else{1.0},
         "sl":left("slow"),"slm":if left("slow")>0.0 {number(&combat["slow"],"mult")}else{1.0},
         "st":left("stun"),"rt":left("root"),"fz":left("freeze"),"gb":left("giuBong"),
-        "fr":left("fear"),"me":left("me"),"ng":left("ngu"),"ca":left("cam_an"),
+        "fr":left("fear"),"me":left("me"),"mx":if left("me")>0.0 {number(&combat["me"],"mx")}else{p.x},"my":if left("me")>0.0 {number(&combat["me"],"my")}else{p.y},"ng":left("ngu"),"ca":left("cam_an"),
         "bn":left("burn"),"bd":number(&combat["burn"],"dps"),"pn":left("poison"),"pd":number(&combat["poison"],"dps"),
         "wn":left("wound"),"wd":number(&combat["wound"],"dps"),"wh":combat["wound"]["heal"].as_f64().unwrap_or(0.5),
         "hn":left("form"),"hi":combat["form"]["id"],"hg":number(&combat["form"],"guard"),"hgm":number(&combat["form"],"guardMax"),
+        "ct":left("doc_vigor"),
         "nd":left("nhapDinh"),"nk":number(&combat["nhapDinh"],"absorbed"),"tcd":cds})
 }
 
@@ -234,11 +251,19 @@ pub fn tick_player_status(p: &mut OnlinePlayer, now: i64) {
 }
 
 pub fn healing_multiplier(p: &OnlinePlayer, now: i64) -> f64 {
-    if status_active(p, "wound", now) {
+    let wound = if status_active(p, "wound", now) {
         p.save[COMBAT_STATUS]["wound"]["heal"]
             .as_f64()
             .unwrap_or(0.5)
             .clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    wound * shield_healing_multiplier(p, now)
+}
+pub fn shield_healing_multiplier(p: &OnlinePlayer, now: i64) -> f64 {
+    if status_active(p, "doc_vigor", now) {
+        number(&p.save[COMBAT_STATUS]["doc_vigor"], "heal").max(1.0)
     } else {
         1.0
     }
@@ -287,10 +312,20 @@ pub(crate) fn enqueue(room: &mut MapRoom, owner_id: &str, mut effect: Value) -> 
     id
 }
 
-pub(crate) fn effect_fx(room: &MapRoom, owner: &str, mut fx: Value) {
+pub(crate) fn effect_fx(
+    state: Option<&AppState>,
+    room: &MapRoom,
+    owner: &str,
+    mut fx: Value,
+    targets: &[&str],
+    now: i64,
+) {
     fx["op"] = json!("act");
     fx["id"] = json!(owner);
-    broadcast_room(room, &fx);
+    let actors: Vec<_> = std::iter::once(owner)
+        .chain(targets.iter().copied())
+        .collect();
+    broadcast_combat(state, room, &fx, &actors, now);
 }
 
 pub(crate) fn targets_in_radius(
@@ -604,6 +639,7 @@ pub(crate) fn skill_shield_amount(state: &AppState, player: &OnlinePlayer, def: 
 }
 
 pub(super) fn give_skill_shield(p: &mut OnlinePlayer, amount: f64, duration: f64, now: i64) {
+    let amount = (amount * shield_healing_multiplier(p, now)).round();
     if amount <= 0.0 || duration <= 0.0 {
         return;
     }
@@ -710,6 +746,7 @@ pub(crate) fn apply_support(
         }
         send_to_player(p, &status_packet(p, now));
         if cleanse_all {
+            doc_stacks::cleanse(state, room, &id, now);
             room.combat_effects.retain(|_, fx| {
                 !(fx["kind"] == "dot"
                     && fx["targetId"] == id
@@ -764,9 +801,23 @@ fn apply_status_inner(
         .unwrap_or_else(|| vec![effect]);
     for eff in list {
         let kind = eff["kind"].as_str().unwrap_or("");
+        if kind == "doc" {
+            if let Some(state) = state {
+                doc_stacks::attach(
+                    state,
+                    room,
+                    owner,
+                    target,
+                    eff["n"].as_u64().unwrap_or(1).min(10) as u32,
+                    power,
+                    now,
+                );
+            }
+            continue;
+        }
         if ![
             "burn", "poison", "wound", "slow", "stun", "root", "freeze", "fear", "me", "ngu",
-            "cam_an",
+            "cam_an", "giuBong",
         ]
         .contains(&kind)
         {
@@ -784,6 +835,8 @@ fn apply_status_inner(
         if room.players.get(target).is_some_and(|p| {
             p.downed
                 || status_active(p, "immune", now)
+                || (state.is_some_and(|state| doc_stacks::immune(state, p, now))
+                    && (kind == "poison" || (kind == "burn" && eff["ma"] == true)))
                 || (["stun", "root", "freeze", "fear", "me", "ngu", "cam_an"].contains(&kind)
                     && status_active(p, "immune_control", now))
         }) {
@@ -795,9 +848,18 @@ fn apply_status_inner(
         .contains(&kind)
         {
             if let (Some(state), Some(p)) = (state, room.players.get_mut(target)) {
+                if ["stun", "root"].contains(&kind) {
+                    duration *= doc_stacks::control_multiplier(state, p);
+                }
                 duration = passives::control_duration(state, p, duration, now, &mut observer_fx);
             }
         }
+        if room.enemies.contains_key(target)
+            && enemy_controls::apply(room, owner, target, kind, duration, now)
+        {
+            continue;
+        }
+        let charm_anchor = room.players.get(owner).map(|p| (p.x, p.y));
         let mut dps = eff["dps"]
             .as_f64()
             .unwrap_or_else(|| (power * number(eff, "dpsCoef")).round())
@@ -809,6 +871,11 @@ fn apply_status_inner(
             .get(&dot_key)
             .cloned()
             .filter(|e| e["until"].as_i64().unwrap_or(0) > now);
+        let ma = old_dot
+            .as_ref()
+            .filter(|e| number(e, "dps") > dps)
+            .map(|e| e["ma"] == true)
+            .unwrap_or(eff["ma"] == true);
         if let Some(previous) = &old_dot {
             dps = dps.max(number(previous, "dps"));
         }
@@ -826,16 +893,17 @@ fn apply_status_inner(
                     enemy.poison_dps = dps;
                 }
                 "slow" => enemy.slow_t = enemy.slow_t.max(duration),
-                "stun" | "freeze" | "root" | "ngu" => enemy.stun_t = enemy.stun_t.max(duration),
+                "stun" | "freeze" => enemy.stun_t = enemy.stun_t.max(duration),
                 _ => {}
             }
         } else if let Some(p) = room.players.get_mut(target) {
-            put_status(
-                p,
-                kind,
-                json!({"until":until,"mult":eff["mult"].as_f64().unwrap_or(0.5),"dps":dps,"heal":eff["heal"].as_f64().unwrap_or(0.5)}),
-                now,
-            );
+            let mut status = json!({"until":until,"mult":eff["mult"].as_f64().unwrap_or(0.5),"dps":dps,"heal":eff["heal"].as_f64().unwrap_or(0.5),"ma":ma});
+            if kind == "me" {
+                let (x, y) = charm_anchor.unwrap_or((p.x, p.y));
+                status["mx"] = json!(x);
+                status["my"] = json!(y);
+            }
+            put_status(p, kind, status, now);
             if ["stun", "freeze", "ngu"].contains(&kind) {
                 p.meditating = false;
                 p.state = "idle".into();
@@ -866,7 +934,7 @@ fn apply_status_inner(
                 continue;
             };
             room.combat_effects.insert(dot_key,json!({"kind":"dot","status":kind,"ownerId":owner,"ep":p.map_epoch,
-                "targetId":target,"targetEp":room.players.get(target).map(|p|p.map_epoch),"dps":dps,"until":until.max(old_until),"nextAt":next_at}));
+                "targetId":target,"targetEp":room.players.get(target).map(|p|p.map_epoch),"dps":dps,"ma":ma,"until":until.max(old_until),"nextAt":next_at}));
         } else if kind == "slow" && room.enemies.contains_key(target) {
             let key = format!("enemy_slow:{target}");
             let old = room.combat_effects.get(&key);
@@ -884,7 +952,7 @@ fn apply_status_inner(
             }
         }
     }
-    passives::fanout(room, observer_fx);
+    passives::fanout(state, room, observer_fx, now);
 }
 
 pub(crate) fn damage_player(
@@ -939,6 +1007,30 @@ fn damage_player_inner(
     now: i64,
     over_time: bool,
 ) -> f64 {
+    // Delayed damage, retaliation and environmental callbacks can bypass the
+    // initial cast admission. Spectators cannot deal or receive any damage.
+    if [attacker, target]
+        .into_iter()
+        .filter_map(|id| room.players.get(id))
+        .any(crate::systems::tournament::is_spectator)
+    {
+        return 0.0;
+    }
+    let damage = if state.is_some() {
+        let outgoing = room
+            .players
+            .get(attacker)
+            .map(|p| crate::systems::social_activities::tam_lo_outgoing(p, damage, now))
+            .unwrap_or(damage);
+        room.players
+            .get(target)
+            .map(|p| crate::systems::social_activities::tam_lo_incoming(p, outgoing, now))
+            .unwrap_or(outgoing)
+    } else {
+        damage
+    };
+    let damage = crate::systems::social_activities::linh_thu_incoming(room, target, damage, now);
+    let attacker_visible = combat_actor_visible_to(state, room, target, attacker, now);
     let Some(p) = room.players.get_mut(target) else {
         return 0.0;
     };
@@ -969,7 +1061,7 @@ fn damage_player_inner(
             passives::send_vitals(p);
         }
         send_to_player(p, &status_packet(p, now));
-        passives::fanout(room, observer_fx);
+        passives::fanout(state, room, observer_fx, now);
         return 0.0;
     }
     let mut left = damage;
@@ -980,6 +1072,7 @@ fn damage_player_inner(
         left -= absorbed;
     }
     left = crate::systems::inventory::talisman_shield_absorb(p, left, now);
+    left = crate::systems::social_activities::linh_thu_absorb(p, left, now);
     let before = p.hp + p.bp;
     let shielded = p.bp.min(left);
     p.bp -= shielded;
@@ -1011,13 +1104,16 @@ fn damage_player_inner(
     }
     send_to_player(
         p,
-        &json!({"op":"hurt","hp":p.hp.round(),"bp":p.bp.round(),"dmg":dealt.round(),"byId":attacker}),
+        &json!({"op":"hurt","hp":p.hp.round(),"bp":p.bp.round(),"dmg":dealt.round(),"byId":if attacker_visible {Some(attacker)} else {None}}),
     );
     send_to_player(p, &status_packet(p, now));
     if p.hp <= 0.0 {
         knock_down_player(p, now);
     }
     let killed = p.downed;
+    if let Some(state) = state.filter(|_| killed) {
+        crate::systems::social_activities::hac_thi_knockout(state, room, attacker, target, now);
+    }
     if state.is_some() && killed {
         // Keep the score in the same CombatDraft as the fatal HP debit. A
         // rejected save rolls back both, and a repeated hit on a downed actor
@@ -1030,17 +1126,29 @@ fn damage_player_inner(
             }
         }
     }
-    if state.is_some() {
+    if state.is_some_and(|state| {
+        !crate::systems::social_activities::linh_thu_record_damage(
+            state, room, attacker, target, dealt, killed, now,
+        )
+    }) {
         crate::systems::social_activities::record_activity_damage(
             room, attacker, target, dealt, killed, now,
         );
     }
-    passives::fanout(room, observer_fx);
+    if !over_time {
+        if let Some(state) = state {
+            doc_skills::retaliate(state, room, attacker, target, now);
+        }
+    }
+    passives::fanout(state, room, observer_fx, now);
     crate::systems::tournament::record_damage(room, attacker, target, dealt, now);
     crate::systems::multiplayer::record_duel_damage(room, attacker, target, dealt, now);
-    broadcast_room(
+    broadcast_combat(
+        state,
         room,
         &json!({"op":"hit","id":target,"pl":true,"dmg":dealt.round(),"by":attacker}),
+        &[attacker, target],
+        now,
     );
     dealt
 }
@@ -1080,7 +1188,7 @@ pub(crate) async fn hit_target(
     .await
 }
 
-async fn hit_target_context(
+pub(super) async fn hit_target_context(
     state: &Arc<AppState>,
     room: &mut MapRoom,
     owner: &str,
@@ -1224,7 +1332,9 @@ pub(crate) fn prepare_talisman(
         plan["dx"] = json!(dx);
         plan["dy"] = json!(dy);
         if id == "tho_don" {
-            if movement_multiplier_with_passives(state, p, now) <= 0.0 {
+            if movement_multiplier_with_passives(state, p, now) <= 0.0
+                || status_active(p, "giuBong", now)
+            {
                 return Err("Đang bị giữ chân.".into());
             }
             let step = number(def, "sweepStep").max(1.0);
@@ -1280,7 +1390,13 @@ pub(crate) fn prepare_talisman(
     Ok(plan)
 }
 
-pub(crate) fn commit_talisman(room: &mut MapRoom, owner: &str, plan: Value, now: i64) -> Value {
+pub(crate) fn commit_talisman(
+    state: Option<&AppState>,
+    room: &mut MapRoom,
+    owner: &str,
+    plan: Value,
+    now: i64,
+) -> Value {
     let id = plan["kind"].as_str().unwrap_or("");
     let mut fx = json!({"k":format!("phu_{id}"),"x":plan["x"],"y":plan["y"],"ox":plan["ox"],"oy":plan["oy"]});
     if id == "tho_don" {
@@ -1316,7 +1432,8 @@ pub(crate) fn commit_talisman(room: &mut MapRoom, owner: &str, plan: Value, now:
             _ => {}
         }
     }
-    effect_fx(room, owner, fx.clone());
+    let targets: Vec<_> = plan["targetId"].as_str().into_iter().collect();
+    effect_fx(state, room, owner, fx.clone(), &targets, now);
     fx
 }
 
@@ -1344,6 +1461,19 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
         let Some(mut fx) = room.combat_effects.remove(&id) else {
             continue;
         };
+        let kind = fx["kind"].as_str().unwrap_or("").to_string();
+        if kind == "enemy_status" {
+            // Already-applied controls belong to the target until expiry.
+            // Losing a caster must not lose sleep's independent stun ledger.
+            if fx["until"].as_i64().unwrap_or(0) > now
+                && target_position(room, fx["targetId"].as_str().unwrap_or("")).is_some()
+            {
+                room.combat_effects.insert(id, fx);
+            } else {
+                enemy_controls::expire(room, &fx, now);
+            }
+            continue;
+        }
         let owner = fx["ownerId"].as_str().unwrap_or("").to_string();
         if !room
             .players
@@ -1356,15 +1486,6 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
             .as_str()
             .is_some_and(|id| !room.formations.contains_key(id))
         {
-            continue;
-        }
-        let kind = fx["kind"].as_str().unwrap_or("").to_string();
-        if kind == "enemy_status" {
-            if fx["until"].as_i64().unwrap_or(0) > now
-                && target_position(room, fx["targetId"].as_str().unwrap_or("")).is_some()
-            {
-                room.combat_effects.insert(id, fx);
-            }
             continue;
         }
         if kind == "dot" {
@@ -1470,7 +1591,14 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                 for target in targets {
                     hit_target(state, room, &owner, &target, damage, &effect, power, now).await;
                 }
-                effect_fx(room, &owner, json!({"k":"phan_am","x":x,"y":y,"n":damage}));
+                effect_fx(
+                    Some(state),
+                    room,
+                    &owner,
+                    json!({"k":"phan_am","x":x,"y":y,"n":damage}),
+                    &[],
+                    now,
+                );
             }
             "han_bang" => {
                 let target = fx["targetId"].as_str().unwrap_or("");
@@ -1562,26 +1690,18 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                     let t = travel * step as f64 / steps as f64;
                     let px = x + dx * t;
                     let py = y + dy * t;
+                    let hit_targets =
+                        targets_in_radius(state, room, &owner, px, py, number(def, "hitR"), 1, now);
                     if point_blocked(state, &map, px, py, false)
                         || crate::systems::formation::blocks_segment(room, x, y, px, py)
-                        || !targets_in_radius(
-                            state,
-                            room,
-                            &owner,
-                            px,
-                            py,
-                            number(def, "hitR"),
-                            1,
-                            now,
-                        )
-                        .is_empty()
+                        || !hit_targets.is_empty()
                     {
-                        impact = Some((px, py));
+                        impact = Some((px, py, hit_targets));
                         break;
                     }
                 }
-                if let Some((px, py)) = impact {
-                    for target in targets_in_radius(
+                if let Some((px, py, hit_targets)) = impact {
+                    let targets = targets_in_radius(
                         state,
                         room,
                         &owner,
@@ -1590,12 +1710,13 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                         number(def, "blastR"),
                         usize::MAX,
                         now,
-                    ) {
+                    );
+                    for target in &targets {
                         hit_target(
                             state,
                             room,
                             &owner,
-                            &target,
+                            target,
                             number(def, "dmg"),
                             &Value::Null,
                             power,
@@ -1603,10 +1724,18 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                         )
                         .await;
                     }
+                    let target_ids: Vec<_> = hit_targets
+                        .iter()
+                        .chain(targets.iter())
+                        .map(String::as_str)
+                        .collect();
                     effect_fx(
+                        Some(state),
                         room,
                         &owner,
                         json!({"k":"phu_hoa_no","bid":id,"x":px,"y":py,"r":def["blastR"]}),
+                        &target_ids,
+                        now,
                     );
                 } else if distance + travel < number(def, "range") {
                     fx["x"] = json!(x + dx * travel);
@@ -1616,9 +1745,12 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                     room.combat_effects.insert(id, fx);
                 } else {
                     effect_fx(
+                        Some(state),
                         room,
                         &owner,
                         json!({"k":"phu_hoa_no","bid":id,"x":x+dx*travel,"y":y+dy*travel,"r":def["blastR"]}),
+                        &[],
+                        now,
                     );
                 }
             }
@@ -1854,6 +1986,95 @@ mod tests {
             room.players.insert(p.id.clone(), p);
         }
         (state, room, id)
+    }
+
+    #[tokio::test]
+    async fn charm_status_preserves_fixed_caster_anchor_in_native_packets() {
+        let (state, arc, _) = fixture().await;
+        let mut room = arc.write().await;
+        let mut target = test_support::player(&state);
+        target.id = "charmed".into();
+        target.x = 500.0;
+        target.y = 900.0;
+        room.players.insert(target.id.clone(), target);
+        let owner = room.players.get_mut("test-player").unwrap();
+        owner.x = 272.0;
+        owner.y = 848.0;
+        apply_status_with_passives(
+            &state,
+            &mut room,
+            "test-player",
+            "charmed",
+            &json!({"kind":"me","time":3.0}),
+            10.0,
+            1000,
+        );
+        let packet = status_packet(&room.players["charmed"], 1500);
+        assert_eq!(packet["mx"], 272.0);
+        assert_eq!(packet["my"], 848.0);
+        assert!(packet["me"].as_f64().unwrap() > 0.0);
+        room.players.get_mut("test-player").unwrap().x = 350.0;
+        let packet = status_packet(&room.players["charmed"], 2000);
+        assert_eq!(
+            packet["mx"], 272.0,
+            "charm anchors at application, not a moving caster"
+        );
+        assert_eq!(packet["my"], 848.0);
+    }
+
+    #[tokio::test]
+    async fn enemy_root_blocks_walking_but_preserves_actual_in_range_attacks() {
+        let (state, arc, id) = fixture().await;
+        let now = AppState::now_ms();
+        let (x, y);
+        {
+            let mut room = arc.write().await;
+            let player = room.players.get_mut("test-player").unwrap();
+            player.hp = 1000.0;
+            player.hp_max = 1000.0;
+            player.bp = 0.0;
+            player.bp_max = 0.0;
+            (x, y) = (player.x, player.y);
+            let enemy = room.enemies.get_mut(&id).unwrap();
+            enemy.x = x + 20.0;
+            enemy.y = y;
+            enemy.range = 40.0;
+            enemy.atk = 20.0;
+            enemy.speed = 80.0;
+            enemy.leash_range = 10000.0;
+            enemy.last_attack_ms = 0;
+            enemy.hit_cooldown_ms = 0;
+            enemy.stun_t = 0.0;
+            enemy.aggro_target = Some("test-player".into());
+            apply_status_with_passives(
+                &state,
+                &mut room,
+                "test-player",
+                &id,
+                &json!({"kind":"root","time":10.0}),
+                10.0,
+                now,
+            );
+            assert_eq!(room.enemies[&id].stun_t, 0.0);
+        }
+        tick_room(&state, arc.clone(), now + 1, 1.0).await;
+        let before;
+        {
+            let mut room = arc.write().await;
+            assert!(
+                room.players["test-player"].hp < 1000.0,
+                "root does not stun attacks"
+            );
+            before = room.players["test-player"].hp;
+            let enemy = room.enemies.get_mut(&id).unwrap();
+            enemy.x = x + 200.0;
+            enemy.y = y;
+        }
+        tick_room(&state, arc.clone(), now + 101, 1.0).await;
+        let room = arc.read().await;
+        assert_eq!(room.enemies[&id].x, x + 200.0);
+        assert_eq!(room.enemies[&id].y, y);
+        assert_eq!(room.players["test-player"].hp, before);
     }
 
     #[tokio::test]
@@ -2153,7 +2374,7 @@ mod tests {
             now,
         )
         .unwrap();
-        commit_talisman(&mut room, "test-player", plan, now);
+        commit_talisman(Some(&state), &mut room, "test-player", plan, now);
         tick_effects(&state, &mut room, now + 149).await;
         assert_eq!(room.enemies[&enemy].hp, 1000.0);
         tick_effects(&state, &mut room, now + 150).await;
@@ -2168,7 +2389,7 @@ mod tests {
             now + 1000,
         )
         .unwrap();
-        commit_talisman(&mut room, "test-player", plan, now + 1000);
+        commit_talisman(Some(&state), &mut room, "test-player", plan, now + 1000);
         room.enemies.get_mut(&enemy).unwrap().x += 40.0;
         tick_effects(&state, &mut room, now + 1150).await;
         assert_eq!(room.enemies[&enemy].hp, 995.0);
@@ -2189,7 +2410,7 @@ mod tests {
             now,
         )
         .unwrap();
-        commit_talisman(&mut room, "test-player", plan, now);
+        commit_talisman(Some(&state), &mut room, "test-player", plan, now);
         tick_effects(&state, &mut room, now + 50).await;
         assert_eq!(room.enemies[&enemy].hp, 1000.0);
         tick_effects(&state, &mut room, now + 100).await;
@@ -2215,7 +2436,7 @@ mod tests {
             now,
         )
         .unwrap();
-        commit_talisman(&mut room, "test-player", plan, now);
+        commit_talisman(Some(&state), &mut room, "test-player", plan, now);
         tick_effects(&state, &mut room, now + 699).await;
         assert_eq!(room.enemies[&enemy].hp, 65.0);
         tick_effects(&state, &mut room, now + 700).await;
@@ -2247,7 +2468,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(plan["x"], 304.0);
-        commit_talisman(&mut room, "test-player", plan, now);
+        commit_talisman(Some(&state), &mut room, "test-player", plan, now);
         assert_eq!(room.players["test-player"].x, 304.0);
         enqueue(
             &mut room,

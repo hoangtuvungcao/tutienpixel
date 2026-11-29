@@ -157,11 +157,15 @@ fn fx(p: &OnlinePlayer, id: &str, extra: Value, observer_fx: &mut Vec<Value>) {
 
 /// Forward an already-authoritative event exactly once to the other players in
 /// the current locked room. The stack-local sink never enters a persisted save.
-pub(super) fn fanout(room: &MapRoom, observer_fx: Vec<Value>) {
+pub(super) fn fanout(state: Option<&AppState>, room: &MapRoom, observer_fx: Vec<Value>, now: i64) {
     for packet in observer_fx {
         let owner = packet["id"].as_str().unwrap_or("");
         let text = packet.to_string();
-        for p in room.players.values().filter(|p| p.id != owner) {
+        for p in room
+            .players
+            .values()
+            .filter(|p| p.id != owner && combat_actor_visible_to(state, room, &p.id, owner, now))
+        {
             let _ = p.tx.send(text.clone());
         }
     }
@@ -225,7 +229,14 @@ pub(super) fn health_defense(
             .round()
             .max(1.0);
         return if rule["kind"] == "shield" {
-            (damage - amount.min(damage), 0.0, Some(id))
+            (
+                damage
+                    - (amount * effects::shield_healing_multiplier(p, now))
+                        .round()
+                        .min(damage),
+                0.0,
+                Some(id),
+            )
         } else {
             (damage, amount, Some(id))
         };
@@ -507,7 +518,7 @@ pub(super) fn fire_effect(
     skill: &Value,
     observer_fx: &mut Vec<Value>,
 ) -> Value {
-    let original = skill["effect"].clone();
+    let original = doc_stacks::skill_effect(skill);
     let Some(rule) = def(state, p, "hoa_mach").filter(|_| skill["element"] == "Hỏa") else {
         return original;
     };

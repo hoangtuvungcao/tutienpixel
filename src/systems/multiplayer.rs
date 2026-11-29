@@ -13,6 +13,19 @@ pub struct PartyRegistry {
     membership: HashMap<String, String>,
     invites: HashMap<String, PartyInvite>,
     last_invite: HashMap<String, i64>,
+    recruitment: HashMap<String, Recruitment>,
+    last_recruitment: HashMap<String, i64>,
+}
+
+impl PartyRegistry {
+    /// Read while holding the registry guard, so a trade cannot award a
+    /// client-forged party or race a membership change.
+    pub(crate) fn market_escort_members(&self, seller: &str) -> Vec<String> {
+        let Some(key) = self.membership.get(seller) else { return Vec::new(); };
+        let Some(party) = self.parties.get(key).filter(|party| party.id == *key && party.members.iter().any(|id| id == seller)) else { return Vec::new(); };
+        let mut seen = HashSet::new();
+        party.members.iter().filter(|id| self.membership.get(*id) == Some(key) && seen.insert((*id).clone())).take(6).cloned().collect()
+    }
 }
 
 struct Party {
@@ -27,6 +40,26 @@ struct PartyInvite {
     to: String,
     party: String,
     expires: i64,
+}
+
+#[derive(Clone)]
+struct Recruitment {
+    leader: String,
+    party: String,
+    dungeon: String,
+    expires: i64,
+}
+
+async fn recruitment_error(state: &AppState, id: &str, dungeon:&str, now: i64) -> Option<&'static str> {
+    let Some((map, khu)) = state.online_users.get(id).map(|v| v.value().clone()) else {
+        return Some("Đạo hữu đã rời mạng.");
+    };
+    let Some(room) = state.rooms.get(&format!("{map}:{khu}")).map(|v|v.value().clone()) else {
+        return Some("Chưa xác nhận được bản đồ.");
+    };
+    let room = room.read().await;
+    let Some(player) = room.players.get(id) else { return Some("Đạo hữu vừa đổi bản đồ."); };
+    crate::systems::social_activities::party_recruitment_error(state, player, dungeon, now)
 }
 
 async fn player_info(state: &AppState, id: &str) -> Option<Value> {
@@ -75,14 +108,27 @@ async fn set_party(state: &AppState, id: &str, party: Option<&str>) {
 
 async fn publish(state: &AppState, party: &Party) {
     let mut members = Vec::new();
+    let mut active_run = Value::Null;
     for (order, id) in party.members.iter().enumerate() {
         if let Some(mut info) = player_info(state, id).await {
             info["order"] = json!(order);
             members.push(info);
         }
+        if active_run.is_null() {
+            if let Some((map, khu)) = state.online_users.get(id).map(|v|v.value().clone()) {
+                if let Some(room) = state.rooms.get(&format!("{map}:{khu}")).map(|v|v.value().clone()) {
+                    if let Some(p) = room.read().await.players.get(id) {
+                        let a = &p.save["svActivity"];
+                        if (a["kind"] == "yenlang"||a["nativeHuyetXich"]==true) && a["active"] == true && a["end"].as_i64().unwrap_or(0) > AppState::now_ms() {
+                            active_run = a["id"].clone();
+                        }
+                    }
+                }
+            }
+        }
     }
     let packet = json!({"op":"party","act":"state","partyId":party.id,
-        "leaderId":party.leader,"revision":party.revision,"members":members});
+        "leaderId":party.leader,"revision":party.revision,"members":members,"activeRunId":active_run});
     for id in &party.members {
         send(state, id, packet.clone()).await;
     }
@@ -196,7 +242,11 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
     };
     let act = msg["act"].as_str().unwrap_or("");
     let now = AppState::now_ms();
+    let _market = if matches!(act, "enter_dungeon" | "leave_dungeon" | "huyet_harvest") {
+        Some(state.market_lock.lock().await)
+    } else { None };
     let mut registry = state.parties.lock().await;
+    registry.recruitment.retain(|_, post| post.expires > now);
     let expired: Vec<_> = registry
         .invites
         .iter()
@@ -215,7 +265,84 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
         }
     }
     let outcome: Result<(), &str> = match act {
+        "tuyen" => {
+            let dungeon = msg["dungeonId"].as_str().unwrap_or("");
+            if !["yen_lang_son","rung_mang_xa"].contains(&dungeon) {
+                Err("Bí cảnh này chưa có lời mời tuyển đội.")
+            } else if let Some(why) = recruitment_error(state, id, dungeon, now).await {
+                Err(why)
+            } else if now.saturating_sub(registry.last_recruitment.get(id).copied().unwrap_or(0)) < 15_000 {
+                Err("Chờ 15 giây trước khi đăng lời mời tiếp.")
+            } else {
+                let party_id = registry.membership.get(id).cloned().unwrap_or_else(||format!("pt_{}", Uuid::new_v4().simple()));
+                if registry.parties.get(&party_id).is_some_and(|p|p.leader != id || p.members.len() >= 6) {
+                    Err("Chỉ đội trưởng được tuyển; tổ đội tối đa 6 người.")
+                } else {
+                    if !registry.parties.contains_key(&party_id) {
+                        registry.parties.insert(party_id.clone(), Party { id:party_id.clone(), leader:id.into(), members:vec![id.into()], revision:1 });
+                        registry.membership.insert(id.into(), party_id.clone());
+                        set_party(state, id, Some(&party_id)).await;
+                    }
+                    registry.recruitment.retain(|_,p|p.party != party_id);
+                    let invitation = Uuid::new_v4().simple().to_string();
+                    let expires = now + 120_000;
+                    registry.recruitment.insert(invitation.clone(), Recruitment { leader:id.into(), party:party_id.clone(), dungeon:dungeon.into(), expires });
+                    registry.last_recruitment.insert(id.into(), now);
+                    let packet = json!({"op":"world_chat","id":id,"name":me["name"],"text":if dungeon=="yen_lang_son"{"Mời đạo hữu từ Luyện Khí tầng 7 lập đội vào Yên Lãng Sơn (2–6 người, miễn phí)."}else{"Mời đạo hữu từ Luyện Khí tầng 7 lập đội vào Huyết Xích Cấm Địa (1–6 người)."},"tuyen":{"id":invitation,"het":expires}});
+                    let rooms:Vec<_> = state.rooms.iter().map(|r|r.value().clone()).collect();
+                    for room in rooms { let room=room.read().await; broadcast_room(&room, &packet); }
+                    publish(state, &registry.parties[&party_id]).await;
+                    Ok(())
+                }
+            }
+        }
+        "vao_tuyen" => {
+            let invitation = msg["inviteId"].as_str().unwrap_or("");
+            if registry.membership.contains_key(id) {
+                Err("Ngươi đã có tổ đội.")
+            } else if let Some(post) = registry.recruitment.get(invitation).cloned() {
+                let party_id = post.party.clone();
+                let leader = post.leader.clone();
+                if post.expires <= now || !["yen_lang_son","rung_mang_xa"].contains(&post.dungeon.as_str()) || !registry.parties.get(&party_id).is_some_and(|p|p.leader == leader && p.members.len() < 6 && registry.membership.get(&leader) == Some(&party_id)) {
+                    registry.recruitment.remove(invitation);
+                    Err("Lời mời đã hết hiệu lực hoặc tổ đội đã đủ người.")
+                } else if let Some(why) = recruitment_error(state, id, &post.dungeon, now).await {
+                    Err(why)
+                } else if let Some(why) = recruitment_error(state, &leader, &post.dungeon, now).await {
+                    Err(why)
+                } else {
+                    registry.membership.insert(id.into(), party_id.clone());
+                    let party = registry.parties.get_mut(&party_id).unwrap();
+                    party.members.push(id.into());
+                    party.revision += 1;
+                    set_party(state, id, Some(&party_id)).await;
+                    publish(state, party).await;
+                    for member in &party.members {
+                        send(state, member, json!({"op":"party","act":"joined","id":id,"name":me["name"]})).await;
+                    }
+                    if party.members.len() >= 6 { registry.recruitment.retain(|_,p|p.party != party_id); }
+                    Ok(())
+                }
+            } else {
+                Err("Lời mời tuyển đội đã hết hiệu lực.")
+            }
+        }
         "enter_dungeon" => {
+            let dungeon = msg["dungeonId"].as_str().unwrap_or("");
+            if dungeon == "yen_lang_son" {
+                let result = enter_yen_lang(state, &registry, id, now).await;
+                if let Err(why) = result { send(state, id, json!({"op":"party","act":"deny","why":why})).await; }
+                return;
+            }
+            if dungeon != "rung_mang_xa" {
+                send(state, id, json!({"op":"party","act":"deny","why":"Không có bí cảnh này."})).await;
+                return;
+            }
+            if !registry.membership.contains_key(id){
+                let party_id=format!("pt_{}",Uuid::new_v4().simple());
+                registry.parties.insert(party_id.clone(),Party{id:party_id.clone(),leader:id.into(),members:vec![id.into()],revision:1});
+                registry.membership.insert(id.into(),party_id.clone());set_party(state,id,Some(&party_id)).await;
+            }
             let party = registry
                 .membership
                 .get(id)
@@ -252,6 +379,7 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
                             .iter()
                             .map(|member| room.players[member].clone())
                             .collect();
+                        if let Some(index)=players.iter().position(|p|p.id==id){players.swap(0,index);}
                         let result = crate::systems::social_activities::start_party_activity(
                             state,
                             &mut room,
@@ -283,6 +411,18 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
             } else {
                 Err("Cần lập tổ đội trước khi vào Huyết Sắc.")
             }
+        }
+        "leave_dungeon" | "huyet_harvest" | "huyet_status" => {
+            let map = me["mapId"].as_str().unwrap_or("");
+            let khu = me["khu"].as_u64().unwrap_or(1);
+            if let Some(room) = state.rooms.get(&format!("{map}:{khu}")).map(|r|r.value().clone()) {
+                let mut room = room.write().await;
+                let result = crate::systems::social_activities::party_dungeon_action(state, &mut room, id, act, msg, now);
+                if result["ok"] != true {
+                    if let Some(p) = room.players.get(id) { send_to_player(p, &json!({"op":"party","act":"deny","why":result["why"]})); }
+                }
+            }
+            Ok(())
         }
         "invite" => {
             let target = msg["targetId"].as_str().unwrap_or("");
@@ -422,6 +562,7 @@ pub async fn handle_party(state: &Arc<AppState>, id: &str, msg: &Value) {
                 party.leader = target.into();
                 party.revision += 1;
                 publish(state, party).await;
+                registry.recruitment.retain(|_,p|p.party != party_id);
                 Ok(())
             }
         }
@@ -483,6 +624,55 @@ async fn remove_member(state: &AppState, registry: &mut PartyRegistry, id: &str,
     set_party(state, id, None).await;
     send(state, id, json!({"op":"party","act":"clear","why":why})).await;
     registry.last_invite.remove(id);
+    registry.recruitment.retain(|_,post|post.leader != id);
+}
+
+async fn enter_yen_lang(state: &Arc<AppState>, registry: &PartyRegistry, id: &str, now: i64) -> Result<(), String> {
+    // A durable admission belongs to this character after logout, party
+    // dissolution, or restart; unrelated current party members are irrelevant.
+    if let Some((map,khu))=state.online_users.get(id).map(|v|v.value().clone()) {
+        if let Some(source)=state.rooms.get(&format!("{map}:{khu}")).map(|r|r.value().clone()) {
+            let mut room=source.write().await;
+            if let Some(p)=room.players.get(id).filter(|p|p.save["svActivity"]["nativeYenLang"]==true&&p.save["svActivity"]["active"]==true&&p.save["svActivity"]["end"].as_i64().unwrap_or(0)>now) {
+                let mut roster=vec![p.clone()];
+                let result=crate::systems::social_activities::start_yen_lang_party(state,&mut roster,id,id,now);
+                if result["ok"]!=true&&result["applied"]!=true{return Err(result["why"].as_str().unwrap_or("Chưa vào lại được Yên Lãng Sơn.").into());}
+                let mut p=roster.remove(0);push_player_state(&mut p,"party.enter_dungeon",None);room.players.insert(id.into(),p);
+                return Ok(());
+            }
+        }
+    }
+    let party = registry.membership.get(id).and_then(|key|registry.parties.get(key)).ok_or("Cần lập tổ đội 2–6 người.")?;
+    // Re-entry belongs to the admitted roster and does not consume another turn.
+    let members = party.members.clone();
+    let mut locations = std::collections::BTreeMap::new();
+    for member in &members {
+        let (map,khu) = state.online_users.get(member).map(|v|v.value().clone()).ok_or("Có người trong đội đã rời mạng.")?;
+        let key = format!("{map}:{khu}");
+        let room = state.rooms.get(&key).map(|r|r.value().clone()).ok_or("Có người vừa đổi bản đồ.")?;
+        locations.insert(key, room);
+    }
+    let rooms:Vec<_> = locations.values().cloned().collect();
+    let mut guards = Vec::new();
+    for room in &rooms { guards.push(room.write().await); }
+    let mut roster = Vec::new();
+    for member in &members {
+        let p = guards.iter().find_map(|r|r.players.get(member)).ok_or("Có người vừa đổi bản đồ.")?;
+        if registry.membership.get(member) != Some(&party.id) { return Err("Danh sách tổ đội vừa thay đổi.".into()); }
+        roster.push(p.clone());
+    }
+    let result = crate::systems::social_activities::start_yen_lang_party(state, &mut roster, id, &party.leader, now);
+    if result["ok"] != true && result["applied"] != true {
+        return Err(result["why"].as_str().unwrap_or("Chưa vào được Yên Lãng Sơn.").into());
+    }
+    for mut p in roster {
+        push_player_state(&mut p, "party.enter_dungeon", None);
+        send_to_player(&p, &json!({"op":"party","act":"notice","text":result["toast"]}));
+        if let Some(room) = guards.iter_mut().find(|r|r.players.contains_key(&p.id)) { room.players.insert(p.id.clone(), p); }
+    }
+    drop(guards);
+    publish(state, party).await;
+    Ok(())
 }
 
 pub async fn disconnect(state: &Arc<AppState>, id: &str) {
@@ -767,6 +957,10 @@ pub fn handle_duel(room: &mut MapRoom, id: &str, msg: &Value) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "multiplayer_recruitment_tests.rs"]
+mod recruitment_tests;
 
 #[cfg(test)]
 mod tests {

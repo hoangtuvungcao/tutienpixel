@@ -31,19 +31,24 @@ pub(super) fn enroll(state: &AppState, p: &OnlinePlayer) {
     );
 }
 
-pub(super) fn commit(
+/// Stage the same authenticated receipt inside a larger, caller-owned account
+/// transaction. This function neither persists state nor publishes packets.
+pub(super) fn stage(
     state: &AppState,
     player: &mut OnlinePlayer,
     command: &str,
     payload: &Value,
     mutate: impl FnOnce(&mut OnlinePlayer) -> Value,
-) -> Value {
+) -> (Value, bool) {
     let transport = if let Some(session) = state.active_sessions.get(&player.user_id) {
         let Some(rid) = payload["rid"]
             .as_u64()
             .filter(|v| *v > 0 && *v <= 9_007_199_254_740_991)
         else {
-            return json!({"ok":false,"why":"Mã yêu cầu hoạt động không hợp lệ."});
+            return (
+                json!({"ok":false,"why":"Mã yêu cầu hoạt động không hợp lệ."}),
+                false,
+            );
         };
         Some((format!("{:x}", Sha256::digest(session.as_bytes())), rid))
     } else {
@@ -56,7 +61,7 @@ pub(super) fn commit(
         }
     }
     let intent = json!({"cmd":command,"args":intent});
-    let result = state.transact_player_state(player, |player| {
+    {
         if let Some((session, rid)) = &transport {
             let book = &player.save["flags"][BOOK];
             if book["session"] == *session {
@@ -105,6 +110,18 @@ pub(super) fn commit(
             }
         }
         (result, true)
+    }
+}
+
+pub(super) fn commit(
+    state: &AppState,
+    player: &mut OnlinePlayer,
+    command: &str,
+    payload: &Value,
+    mutate: impl FnOnce(&mut OnlinePlayer) -> Value,
+) -> Value {
+    let result = state.transact_player_state(player, |player| {
+        stage(state, player, command, payload, mutate)
     });
     match result {
         Ok(reply) => {

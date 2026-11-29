@@ -33,6 +33,12 @@ fn sanitize_move_pose(value: Option<&Value>) -> Option<String> {
 #[path = "ws_account_tests.rs"]
 mod account_integration_tests;
 #[cfg(test)]
+#[path = "ws_native_dungeon_tests.rs"]
+mod native_dungeon_integration_tests;
+#[cfg(test)]
+#[path = "ws_room_admission_tests.rs"]
+mod room_admission_integration_tests;
+#[cfg(test)]
 #[path = "ws_territory_tests.rs"]
 mod territory_integration_tests;
 use uuid::Uuid;
@@ -41,6 +47,8 @@ use uuid::Uuid;
 mod appearance;
 #[path = "ws_movement.rs"]
 mod movement;
+#[path = "ws_room_admission.rs"]
+mod room_admission;
 #[path = "ws_transport.rs"]
 mod transport;
 
@@ -81,7 +89,7 @@ pub async fn handle_ws_socket(
     let (ws_tx, mut ws_rx) = socket.split();
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
-    let writer_task = tokio::spawn(async move {
+    let mut writer_task = tokio::spawn(async move {
         let reason = transport::run_writer(ws_tx, rx, transport::WriterLimits::default()).await;
         if reason != transport::WriterExit::InputClosed {
             tracing::warn!(
@@ -165,7 +173,7 @@ pub async fn handle_ws_socket(
                         let transferred = transfer_after_command(&state,room,pid,uid,&warp,tx.clone()).await;
                         if is_admin_warp && transferred.as_ref().is_err_and(|error| !error.published()) {
                             let mut retry = warp.clone();
-                            if retry["_storageWarning"] != true {
+                            if !matches!(&transferred, Err(AccountCommitError::RoomFull)) && retry["_storageWarning"] != true {
                                 let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa lưu được dịch chuyển của quản trị viên. Máy chủ sẽ thử lại khi bộ nhớ phục hồi."}).to_string());
                                 retry["_storageWarning"] = json!(true);
                             }
@@ -398,6 +406,10 @@ pub async fn handle_ws_socket(
                 if acc.has_char {
                     match spawn_player_into_world(&state, &acc, tx.clone(), 1, None).await {
                         Ok(room) => current_room = Some(room),
+                        Err(AccountCommitError::RoomFull) => {
+                            let _ = tx.send(room_admission::full_packet().to_string());
+                            break;
+                        }
                         Err(error) => {
                             tracing::error!(?error, "Cannot durably initialize character");
                             let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa khởi tạo được trạng thái đã lưu. Vui lòng kết nối lại."}).to_string());
@@ -460,6 +472,7 @@ pub async fn handle_ws_socket(
                             AccountCommitError::Stale => ("auth", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
                             AccountCommitError::DeletionBlocked(message) => ("account_busy", *message),
                             AccountCommitError::AccountOnline => ("account_online", "Hãy ngắt kết nối nhân vật trước khi xóa tài khoản."),
+                            AccountCommitError::RoomFull => ("room_full", "Khu vực đã đủ người. Vui lòng chọn khu khác hoặc thử lại sau."),
                             AccountCommitError::Storage { published: true, .. } => ("persistence_pending", "Nhân vật đã được ghi nhưng chưa xác nhận lưu an toàn. Vui lòng kết nối lại để kiểm tra."),
                             AccountCommitError::Storage { published: false, .. } => ("persistence_unavailable", "Chưa lưu được nhân vật. Vui lòng thử lại sau."),
                         };
@@ -474,6 +487,10 @@ pub async fn handle_ws_socket(
 
                 match spawn_player_into_world(&state, &updated_acc, tx.clone(), 1, None).await {
                     Ok(room) => current_room = Some(room),
+                    Err(AccountCommitError::RoomFull) => {
+                        let _ = tx.send(room_admission::full_packet().to_string());
+                        break;
+                    }
                     Err(error) => {
                         tracing::error!(?error, "Character created; initialization awaits storage");
                         let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Nhân vật đã được tạo. Vui lòng kết nối lại để đồng bộ trạng thái."}).to_string());
@@ -545,6 +562,20 @@ pub async fn handle_ws_socket(
                     let pf = social_activities::world_players_for(&state, &room, pid, now);
                     let ef = combat::world_enemies_for(&state, &room, pid, now);
                     let ep = room.players.get(pid).map(|p| p.map_epoch).unwrap_or(1);
+                    let _ = tx.send(combat::puppet_snapshot(&state, &room, pid, now).to_string());
+                    let _ =
+                        tx.send(combat::hon_swarm_snapshot(&state, &room, pid, now).to_string());
+                    for frame in combat::doc_stack_snapshots(&state, &room, pid, now) {
+                        let _ = tx.send(frame.to_string());
+                    }
+                    for frame in combat::doc_skill_snapshots(&state, &room, pid, now) {
+                        let _ = tx.send(frame.to_string());
+                    }
+                    if let Some(player) = room.players.get(pid) {
+                        let _ =
+                            tx.send(combat::puppet_state_packet(&state, player, now).to_string());
+                        let _ = tx.send(cultivation::hon::snapshot(&state, player).to_string());
+                    }
                     let _ = tx.send(
                         json!({
                             "op": "snap2",
@@ -665,6 +696,7 @@ pub async fn handle_ws_socket(
                         );
                         if p.downed
                             || !coordinates_valid
+                            || !movement::control_heading_allowed(p, x, y, now)
                             || !social_activities::movement_allowed(
                                 &state, &p.save, &p.map_id, x, y, now,
                             )
@@ -720,6 +752,26 @@ pub async fn handle_ws_socket(
                     (&current_player_id, &current_user_id, &current_room)
                 {
                     let player = old_room_arc.read().await.players.get(pid).cloned();
+                    if player
+                        .as_ref()
+                        .is_some_and(social_activities::native_huyet_xich)
+                    {
+                        let _market = state.market_lock.lock().await;
+                        let mut room = old_room_arc.write().await;
+                        let result = social_activities::huyet_xich_portal(
+                            &state,
+                            &mut room,
+                            pid,
+                            &dest_map,
+                            AppState::now_ms(),
+                        );
+                        if result["ok"] != true {
+                            if let Some(p) = room.players.get(pid) {
+                                send_to_player(p, &json!({"op":"err","msg":result["why"]}));
+                            }
+                        }
+                        continue;
+                    }
                     if parsed.get("khu").and_then(Value::as_u64).unwrap_or(0) == 0
                         && social_competitions::territory_khu_count(&dest_map) == 40
                     {
@@ -849,6 +901,9 @@ pub async fn handle_ws_socket(
                             if next.persistence_pending {
                                 let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Di chuyển đã ghi nhận; hãy kết nối lại để đồng bộ."}).to_string());
                             }
+                        }
+                        Err(AccountCommitError::RoomFull) => {
+                            let _ = tx.send(room_admission::full_packet().to_string());
                         }
                         _ => {
                             let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa lưu được di chuyển. Vui lòng thử lại."}).to_string());
@@ -1041,6 +1096,12 @@ pub async fn handle_ws_socket(
                         if pending { persistence_failure(true); }
                         else { acknowledge(json!({"ok":true,"mode":mode})); }
                     }
+                    Err(AccountCommitError::RoomFull) => {
+                        acknowledge(json!({"ok":false,"code":"room_full","why":room_admission::FULL_MESSAGE}));
+                        if !wrapped_revive {
+                            let _ = tx.send(room_admission::full_packet().to_string());
+                        }
+                    }
                     Err(error) => persistence_failure(error.published()),
                     Ok(None) => persistence_failure(false),
                 }
@@ -1123,12 +1184,16 @@ pub async fn handle_ws_socket(
                                     let _ = tx.send(json!({"op":"err","code":"persistence_pending","msg":"Đổi khu đã ghi nhận; hãy kết nối lại để đồng bộ."}).to_string());
                                 }
                             }
+                            Err(AccountCommitError::RoomFull) => {
+                                let _ = tx.send(room_admission::full_packet().to_string());
+                            }
                             _ => {
                                 let _ = tx.send(json!({"op":"err","code":"persistence_unavailable","msg":"Chưa lưu được đổi khu. Vui lòng thử lại."}).to_string());
                             }
                         }
                     } else {
                         let mut ds = Vec::new();
+                        let max_players = state.config.read().await.server.max_players_per_khu;
                         let khu_count = social_competitions::territory_khu_count(&map_id);
                         for k in 1..=khu_count {
                             let key = format!("{}:{}", map_id, k);
@@ -1137,7 +1202,7 @@ pub async fn handle_ws_socket(
                             } else {
                                 0
                             };
-                            ds.push(json!({ "khu": k, "n": n, "max": 20 }));
+                            ds.push(json!({ "khu": k, "n": n, "max": max_players }));
                         }
                         let _ = tx.send(
                             json!({
@@ -1525,6 +1590,12 @@ pub async fn handle_ws_socket(
                                     );
                                 }
                             }
+                            Err(AccountCommitError::RoomFull) => {
+                                publish_failed_command_transfer(room_arc, pid, cmd).await;
+                                reply = Some(
+                                    json!({"ok":false,"code":"room_full","why":room_admission::FULL_MESSAGE}),
+                                );
+                            }
                             failure => {
                                 tracing::warn!(
                                     failed = failure.is_err(),
@@ -1560,6 +1631,9 @@ pub async fn handle_ws_socket(
         }
     }
 
+    // Admission refusals have no world-owned sender; let their final error
+    // drain before closing the writer, with a bounded wait for slow sockets.
+    let drain_admission_error = current_room.is_none();
     // Cleanup on disconnect
     if let (Some(pid), Some(room_arc)) = (current_player_id, current_room) {
         multiplayer::disconnect(&state, &pid).await;
@@ -1586,8 +1660,15 @@ pub async fn handle_ws_socket(
         broadcast_room(&room, &json!({ "op": "leave", "id": pid }));
     }
 
-    writer_task.abort();
-    let _ = writer_task.await;
+    drop(tx);
+    let drained = drain_admission_error
+        && tokio::time::timeout(std::time::Duration::from_secs(1), &mut writer_task)
+            .await
+            .is_ok();
+    if !drained {
+        writer_task.abort();
+        let _ = writer_task.await;
+    }
     if let Some(uid) = current_user_id {
         state.admin_warps.remove(&uid);
         state
@@ -1747,7 +1828,7 @@ async fn transfer_player(
     revive: Option<f64>,
 ) -> Result<Option<CompletedTransfer>, AccountCommitError> {
     let destination = (|| {
-        let map_id = warp["map"].as_str()?;
+        let map_id = warp["map"].as_str().or_else(|| warp["mapId"].as_str())?;
         let def = state.find_map_def(map_id)?;
         let (tile_x, tile_y) = (warp["tx"].as_f64()?, warp["ty"].as_f64()?);
         if !tile_x.is_finite()
@@ -1768,12 +1849,36 @@ async fn transfer_player(
     let Some(account_khu) = state.accounts.get(user_id).map(|account| account.khu) else {
         return Ok(None);
     };
-    let target_khu = warp
+    let requested_khu = warp
         .get("khu")
         .and_then(Value::as_u64)
         .filter(|khu| *khu > 0 && *khu <= u32::MAX as u64)
         .map(|khu| khu as u32)
         .unwrap_or(account_khu);
+    // Recovery (expired activities, jail and territory ownership) can select a
+    // different room. Resolve that destination before charging or publishing
+    // travel. Registry checks run without any source/destination room guard.
+    let source_snapshot = {
+        let room = room_arc.read().await;
+        let Some(player) = room.players.get(player_id) else {
+            return Ok(None);
+        };
+        player.clone()
+    };
+    let mut entry = source_snapshot.clone();
+    entry.map_id = map_id.into();
+    entry.khu = requested_khu;
+    if warp["_preservePosition"] != true || source_snapshot.map_id != map_id {
+        entry.x = tile_x * 32.0 + 16.0;
+        entry.y = tile_y * 32.0 + 16.0;
+    }
+    resolve_world_entry(state, &mut entry).await;
+    let map_id = entry.map_id.as_str();
+    let target_khu = entry.khu;
+    // Hold a destination slot before touching formations, duels, fees, vitals
+    // or durable location. Competing logins/transfers count this reservation.
+    let destination_room = state.get_or_create_room(map_id, target_khu);
+    let admission = room_admission::reserve(state, &destination_room, player_id).await?;
     let (previous, account, persistence_pending) = {
         let mut room = room_arc.write().await;
         if !room.players.contains_key(player_id) {
@@ -1782,9 +1887,29 @@ async fn transfer_player(
         let now = AppState::now_ms();
         let current = &room.players[player_id];
         if current.user_id != user_id
+            || !current.same_persisted_save(&source_snapshot)
+            || current.map_id != source_snapshot.map_id
+            || current.khu != source_snapshot.khu
+            || current.map_epoch != source_snapshot.map_epoch
+            || current.x != source_snapshot.x
+            || current.y != source_snapshot.y
+            || current.dir != source_snapshot.dir
+            || current.appearance != source_snapshot.appearance
+            || current.party_id != source_snapshot.party_id
+            || current.duel_target_id != source_snapshot.duel_target_id
             || (revive.is_some() && !current.downed)
             || (warp.get("_paidTransport").is_some() && target_khu != current.khu)
             || social_activities::validate_paid_transport(state, current, warp, now).is_err()
+        {
+            return Err(AccountCommitError::Stale);
+        }
+        // Waiting for a reservation/source lock can outlast an activity's
+        // deadline without changing its source snapshot. Recheck the approved
+        // private entry at commit time before any formations, duels or fees.
+        let mut recovered_save = current.save.clone();
+        social_activities::recover_activity_save(state, &mut recovered_save, player_id, now);
+        if social_activities::activity_entry_error(&recovered_save, map_id, target_khu, now)
+            .is_some()
         {
             return Err(AccountCommitError::Stale);
         }
@@ -1811,21 +1936,13 @@ async fn transfer_player(
         if let Some(fraction) = revive {
             combat::apply_revive(&mut player, fraction);
         }
+        social_activities::recover_activity_save(state, &mut player.save, player_id, now);
         let save = social_competitions::departure_save(&room, &player, map_id, target_khu, now);
         let committed = state.update_account_durable(user_id, |account| {
             account.map_id = map_id.into();
             account.khu = target_khu;
-            let preserve_position = warp["_preservePosition"] == true && player.map_id == map_id;
-            account.x = if preserve_position {
-                player.x
-            } else {
-                tile_x * 32.0 + 16.0
-            };
-            account.y = if preserve_position {
-                player.y
-            } else {
-                tile_y * 32.0 + 16.0
-            };
+            account.x = entry.x;
+            account.y = entry.y;
             account.save = save;
             account.appearance = player.appearance.clone();
             Ok(account.clone())
@@ -1850,8 +1967,15 @@ async fn transfer_player(
         (player, account, pending)
     };
     let epoch = previous.map_epoch.saturating_add(1);
-    let spawn =
-        spawn_player_into_world(state, &account, tx.clone(), epoch, Some(previous.clone())).await;
+    let spawn = spawn_player_into_world_reserved(
+        state,
+        &account,
+        tx.clone(),
+        epoch,
+        Some(previous.clone()),
+        Some(admission),
+    )
+    .await;
     let (room, initialization_pending) = match spawn {
         Ok(room) => (room, false),
         Err(error) => {
@@ -2123,6 +2247,62 @@ mod audit_tests {
             assert_eq!(correction["x"], x + 1.0);
             ping_fence(&mut client, fence).await;
         }
+        client.close(None).await.unwrap();
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn live_charm_moves_use_fixed_server_anchor_and_stop_inside_public_radius() {
+        let (state, url, task) = network().await;
+        let (mut client, id) = whisper_client(&state, &url, "CharmHeading", "tan_vien").await;
+        let room = state.get_or_create_room("tan_vien", 1);
+        let (x, y, epoch) = {
+            let mut locked = room.write().await;
+            let p = locked.players.get_mut(&id).unwrap();
+            p.save["svCombatStatus"] = json!({"me":{"until":AppState::now_ms()+60_000,"ep":p.map_epoch,"mx":p.x+100.0,"my":p.y}});
+            (p.x, p.y, p.map_epoch)
+        };
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"move","x":x-1.0,"y":y,"ep":epoch,"mx":x-100.0,"my":y}).to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(packet(&mut client, "you").await["x"], x);
+        ping_fence(&mut client, 101).await;
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"move","x":x+1.0,"y":y,"ep":epoch}).to_string(),
+            ))
+            .await
+            .unwrap();
+        ping_fence(&mut client, 102).await;
+        {
+            let mut locked = room.write().await;
+            let p = locked.players.get_mut(&id).unwrap();
+            assert_eq!(p.x, x + 1.0);
+            p.save["svCombatStatus"]["me"]["mx"] = json!(p.x + 18.0);
+        }
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"move","x":x+2.0,"y":y,"ep":epoch}).to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(packet(&mut client, "you").await["x"], x + 1.0);
+        ping_fence(&mut client, 103).await;
+        {
+            let mut locked = room.write().await;
+            locked.players.get_mut(&id).unwrap().save["svCombatStatus"]["me"]["until"] = json!(0);
+        }
+        client
+            .send(ClientMessage::Text(
+                json!({"op":"move","x":x,"y":y,"ep":epoch}).to_string(),
+            ))
+            .await
+            .unwrap();
+        ping_fence(&mut client, 104).await;
+        assert_eq!(room.read().await.players[&id].x, x);
         client.close(None).await.unwrap();
         task.abort();
     }
@@ -3737,6 +3917,47 @@ mod audit_tests {
     }
 
     #[tokio::test]
+    async fn login_projects_owned_relics_and_clears_stale_companion_frames() {
+        let state = test_support::state();
+        let mut account = state.create_or_get_guest("companion-bootstrap", &Default::default());
+        account.has_char = true;
+        account.map_id = "tan_vien".into();
+        account.save["realm"] = json!("truc_co_1");
+        account.save["flags"]["dao"] = json!("ma");
+        account.save["flags"]["honTuDong"] = json!(true);
+        account.save["bag"]["hon_phien"] = json!(1);
+        account.save["bag"]["am_hon"] = json!(3);
+        state
+            .accounts
+            .insert(account.user_id.clone(), account.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        spawn_player_into_world(&state, &account, tx, 1, None)
+            .await
+            .unwrap();
+        let mut packets = Vec::new();
+        while let Ok(packet) = rx.try_recv() {
+            packets.push(serde_json::from_str::<Value>(&packet).unwrap());
+        }
+        let relic = packets
+            .iter()
+            .find(|p| p["op"] == "hon" && p["act"] == "phien")
+            .unwrap();
+        assert_eq!(relic["dao"], "ma");
+        assert_eq!(relic["phien"], 1);
+        assert_eq!(relic["am"], 3);
+        assert_eq!(relic["tuDong"], true);
+        assert!(packets
+            .iter()
+            .any(|p| p["op"] == "hon" && p["act"] == "bay"));
+        assert!(packets
+            .iter()
+            .any(|p| p["op"] == "khoiloi" && p["act"] == "bay" && p["l"] == json!([])));
+        assert!(packets
+            .iter()
+            .any(|p| p["op"] == "khoiloi" && p["act"] == "phien" && p["tran"] == 2));
+    }
+
+    #[tokio::test]
     async fn reconnect_restores_vitals_and_cooldown_instead_of_refilling() {
         let state = test_support::state();
         let mut p = test_support::player(&state);
@@ -4022,6 +4243,68 @@ mod audit_tests {
     }
 }
 
+/// Resolve permission recovery once, before a transfer's durable boundary.
+/// Registry locks precede room locks, including during login recovery.
+async fn resolve_world_entry(state: &Arc<AppState>, player: &mut OnlinePlayer) {
+    let now = AppState::now_ms();
+    if player.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > now {
+        player.map_id = state.world_data["HacThi"]["MAP_LAO"]
+            .as_str()
+            .unwrap_or("bat_quai_thach_phan")
+            .into();
+        player.x = state.world_data["HacThi"]["O_LAO"]["tx"]
+            .as_f64()
+            .unwrap_or(51.0)
+            * 32.0
+            + 16.0;
+        player.y = state.world_data["HacThi"]["O_LAO"]["ty"]
+            .as_f64()
+            .unwrap_or(11.0)
+            * 32.0
+            + 16.0;
+    }
+    if social_competitions::territory_khu_count(&player.map_id) == 40
+        && social_competitions::territory_entry_error(
+            state,
+            player,
+            &player.map_id,
+            player.khu,
+            now,
+        )
+        .await
+        .is_some()
+    {
+        if let Some(suggested) =
+            social_competitions::territory_suggested_khu(state, player, now).await
+        {
+            player.khu = suggested;
+        } else {
+            player.map_id = "tan_vien".into();
+            player.khu = 1;
+        }
+        if let Some(spawn) = state
+            .find_map_def(&player.map_id)
+            .and_then(|map| map.get("spawn").cloned())
+        {
+            player.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
+            player.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
+        }
+    }
+    social_activities::recover_activity_save(state, &mut player.save, &player.id, now);
+    if social_activities::activity_entry_error(&player.save, &player.map_id, player.khu, now)
+        .is_some()
+    {
+        player.map_id = "tan_vien".into();
+        player.khu = 1;
+        let spawn = state
+            .find_map_def(&player.map_id)
+            .and_then(|map| map.get("spawn").cloned())
+            .unwrap_or(json!({"tx":8,"ty":26}));
+        player.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
+        player.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
+    }
+}
+
 async fn spawn_player_into_world(
     state: &Arc<AppState>,
     acc: &AccountRecord,
@@ -4029,9 +4312,21 @@ async fn spawn_player_into_world(
     map_epoch: u32,
     previous: Option<OnlinePlayer>,
 ) -> Result<Arc<RwLock<MapRoom>>, AccountCommitError> {
+    spawn_player_into_world_reserved(state, acc, tx, map_epoch, previous, None).await
+}
+
+async fn spawn_player_into_world_reserved(
+    state: &Arc<AppState>,
+    acc: &AccountRecord,
+    tx: mpsc::UnboundedSender<String>,
+    map_epoch: u32,
+    previous: Option<OnlinePlayer>,
+    admission: Option<room_admission::Reservation>,
+) -> Result<Arc<RwLock<MapRoom>>, AccountCommitError> {
     let source_map_id = previous.as_ref().map(|player| player.map_id.clone());
     let (initialization_tx, mut initialization_packets) = mpsc::unbounded_channel();
-    let jailed = acc.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > AppState::now_ms();
+    let jailed = admission.is_none()
+        && acc.save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > AppState::now_ms();
     let mut map_id = if jailed {
         state.world_data["HacThi"]["MAP_LAO"]
             .as_str()
@@ -4230,54 +4525,10 @@ async fn spawn_player_into_world(
         online_p.sect_name = Some(name);
     }
 
-    if social_competitions::territory_khu_count(&map_id) == 40
-        && social_competitions::territory_entry_error(
-            state,
-            &online_p,
-            &map_id,
-            khu,
-            AppState::now_ms(),
-        )
-        .await
-        .is_some()
-    {
-        if let Some(suggested) =
-            social_competitions::territory_suggested_khu(state, &online_p, AppState::now_ms()).await
-        {
-            khu = suggested;
-        } else {
-            map_id = "tan_vien".into();
-            khu = 1;
-        }
-        online_p.map_id = map_id.clone();
-        online_p.khu = khu;
-        if let Some(spawn) = state
-            .find_map_def(&map_id)
-            .and_then(|m| m.get("spawn").cloned())
-        {
-            online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
-            online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
-        }
-    }
-    social_activities::recover_activity_save(
-        state,
-        &mut online_p.save,
-        &online_p.id,
-        AppState::now_ms(),
-    );
-    if social_activities::activity_entry_error(&online_p.save, &map_id, khu, AppState::now_ms())
-        .is_some()
-    {
-        map_id = "tan_vien".into();
-        khu = 1;
-        online_p.map_id = map_id.clone();
-        online_p.khu = khu;
-        let spawn = state
-            .find_map_def(&map_id)
-            .and_then(|m| m.get("spawn").cloned())
-            .unwrap_or(json!({"tx":8,"ty":26}));
-        online_p.x = spawn["tx"].as_f64().unwrap_or(8.0) * 32.0 + 16.0;
-        online_p.y = spawn["ty"].as_f64().unwrap_or(26.0) * 32.0 + 16.0;
+    if admission.is_none() {
+        resolve_world_entry(state, &mut online_p).await;
+        map_id = online_p.map_id.clone();
+        khu = online_p.khu;
     }
     // Spot-revive quotas are map-local: keep them across reconnects and khu
     // changes, but start a fresh quota after an actual map change.
@@ -4287,6 +4538,14 @@ async fn spawn_player_into_world(
     {
         online_p.revives_used = 0;
     }
+    let room_arc = state.get_or_create_room(&map_id, khu);
+    // A transfer carries its precommit approval; login resolves admission here.
+    // Do not reroute an approved transfer after its location/fee has committed.
+    // The guard is cancellation-safe even across storage I/O.
+    let _admission = match admission {
+        Some(admission) if admission.matches(&room_arc) => admission,
+        _ => room_admission::reserve(state, &room_arc, &online_p.id).await?,
+    };
     state
         .transact_player_state(&mut online_p, |_| (json!({"ok":true}), true))
         .map_err(|error| AccountCommitError::Storage {
@@ -4297,8 +4556,6 @@ async fn spawn_player_into_world(
     while let Ok(packet) = initialization_packets.try_recv() {
         let _ = tx.send(packet);
     }
-    let room_arc = state.get_or_create_room(&map_id, khu);
-
     // 1. Send cs (realm & combat numbers)
     let lc = online_p.save.get("linhCan").and_then(|v| v.as_str());
     let cs_pkt = build_cs_packet(&realm_id, lc);
@@ -4416,6 +4673,17 @@ async fn spawn_player_into_world(
         );
 
         formation::send_initial_state(&state, &room, &online_p, AppState::now_ms());
+        social_activities::hac_thi_sync(state, &online_p, join_now);
+        let _ = tx.send(combat::puppet_snapshot(state, &room, &online_p.id, join_now).to_string());
+        let _ = tx.send(combat::puppet_state_packet(state, &online_p, join_now).to_string());
+        let _ =
+            tx.send(combat::hon_swarm_snapshot(state, &room, &online_p.id, join_now).to_string());
+        for frame in combat::doc_stack_snapshots(state, &room, &online_p.id, join_now) {
+            let _ = tx.send(frame.to_string());
+        }
+        for frame in combat::doc_skill_snapshots(state, &room, &online_p.id, join_now) {
+            let _ = tx.send(frame.to_string());
+        }
 
         let _ = tx.send(
             json!({
@@ -4432,19 +4700,7 @@ async fn spawn_player_into_world(
             .to_string(),
         );
 
-        let _ = tx.send(
-            json!({
-                "op": "hon",
-                "act": "phien",
-                "ttMo": true,
-                "hhMo": true,
-                "nhMo": true,
-                "htMo": true,
-                "dcMo": true,
-                "tnMo": true
-            })
-            .to_string(),
-        );
+        let _ = tx.send(cultivation::hon::snapshot(state, &online_p).to_string());
 
         let pf =
             social_activities::world_players_for(state, &room, &online_p.id, AppState::now_ms());

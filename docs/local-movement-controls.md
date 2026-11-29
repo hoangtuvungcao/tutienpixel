@@ -1,0 +1,9 @@
+# Di chuyển khi bị khống chế
+
+Client public `Player.huongMe`, `Player.ME_GAN` và các nhánh di chuyển trong `07_cutscenes_and_dao_animations.js` cho thấy Mê kéo người chơi về tọa độ được ghi lúc thi triển, rồi dừng trong bán kính 18 pixel. Đây là một điểm cố định, không bám theo vị trí mới của người thi triển. Trói ưu tiên chặn di chuyển; va chạm có thể chặn riêng trục X hoặc Y.
+
+Máy chủ gửi điểm đó bằng `status.mx`/`status.my` từ `svCombatStatus.me`, cùng thời hạn và map epoch của hiệu ứng. Gói `move` không được tự chọn lại điểm hút. Bộ kiểm tra hướng chỉ nhận các bước tiến về điểm hút trên từng trục và đứng yên khi đã ở trong bán kính dừng. Kiểm tra tốc độ, ngân sách quãng đường, bản đồ, va chạm và các khóa hoạt động vẫn chạy như trước. Vì client gửi vị trí đã làm tròn, phần kiểm tra hướng so sánh vị trí pixel đã làm tròn và cho phép trục còn lại đứng yên khi bị vật cản; đây là chính sách xác thực tương thích của bản local.
+
+Sợ Hãi của người chơi đảo hướng bàn phím/đường nhấp trong client trước khi gửi tọa độ tuyệt đối. Máy chủ không đảo tọa độ đó lần thứ hai. Giao thức hiện tại không gửi ý định bàn phím ban đầu, nên không thể suy ra người chơi vừa bấm phím nào từ một đích tuyệt đối. Máy chủ vẫn xác nhận trạng thái, tốc độ, khoảng cách và địa hình; không coi dữ liệu client là bằng chứng cấp hiệu ứng.
+
+Hồi quy phía máy chủ: `charm_heading_uses_server_anchor_rounding_and_independent_collision_axes`, `charm_heading_stops_near_anchor_and_cannot_reuse_absent_coordinates` và `live_charm_moves_use_fixed_server_anchor_and_stop_inside_public_radius`. Bài cuối đi qua WebSocket thật, kiểm tra điểm hút giả trong gói di chuyển không thay được điểm server, hướng ngược bị sửa lại, hướng đúng được nhận, bán kính dừng và hiệu ứng hết hạn. Trạng thái chạy của những bài này được ghi trong báo cáo gate tương ứng, không suy từ việc có mã test.

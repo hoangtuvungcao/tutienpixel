@@ -7,6 +7,39 @@ use crate::systems::combat::{
 };
 use serde_json::{json, Value};
 
+#[path = "social_hac_thi_escort.rs"]
+mod escort;
+pub(super) use escort::handle_sale;
+#[path = "social_hac_thi_raid.rs"]
+mod raid;
+#[path = "social_hac_thi_robbery.rs"]
+mod robbery;
+pub(super) use raid::tick_player;
+pub(super) use robbery::{knockout, pick_loot, pvp};
+#[path = "social_hac_thi_demand.rs"]
+mod demand;
+
+pub(super) fn glow(p: &OnlinePlayer) -> u8 {
+    u8::from(
+        matches!(p.map_id.as_str(), "hac_phong_linh" | "hac_thi")
+            && p.save["hacThi"]["tayNai"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .any(|(_, n)| n.as_u64().unwrap_or(0) > 0),
+    )
+}
+
+/// Socket and map reentry must resend native state even when the durable raid
+/// phase is unchanged. The original value-to-glow thresholds are not public.
+pub(super) fn sync_packets(state: &AppState, p: &OnlinePlayer, now: i64) {
+    crate::systems::combat::send_to_player(
+        p,
+        &json!({"op":"hacthi","act":"kham","kham":raid::snapshot(state,now)}),
+    );
+    crate::systems::combat::send_to_player(p, &json!({"op":"hacthi","act":"sang","bac":glow(p)}));
+}
+
 fn cfg(state: &AppState) -> &Value {
     &state.world_data["HacThi"]
 }
@@ -80,7 +113,7 @@ fn reputation(state: &AppState, save: &Value) -> usize {
 }
 
 // Local prices fill the server-only table absent from the captured client.
-// Each item has 20 purchases and 20 contribution-only units per Vietnam day.
+// Rolling demand and its disclosed local curve live in `demand`.
 fn sale_price(id: &str) -> Option<i64> {
     Some(match id {
         "linh_ngu" => 100,
@@ -97,15 +130,13 @@ fn sale_price(id: &str) -> Option<i64> {
 }
 
 fn sale_board(state: &AppState, save: &Value, now: i64) -> Vec<Value> {
-    let today = (now + 25_200_000).div_euclid(86_400_000);
-    let same = save["hacThi"]["thuMua"]["ngay"].as_i64() == Some(today);
     cfg(state)["THU_MUA"].as_array().into_iter().flatten().filter_map(|row| {
         let id = row["id"].as_str()?;
-        let price = sale_price(id)?;
-        let used = if same { save["hacThi"]["thuMua"]["ban"][id].as_u64().unwrap_or(0) } else {0};
-        let donated = if same { save["hacThi"]["thuMua"]["cong"][id].as_u64().unwrap_or(0) } else {0};
-        Some(json!({"id":id,"gia":price,"bac":row["bac"],"khoa":reputation(state,save)<row["bac"].as_u64().unwrap_or(0) as usize,
-            "co":count(save,id),"con":20u64.saturating_sub(used),"cc":20u64.saturating_sub(donated)}))
+        let base = sale_price(id)?;
+        let jar = demand::jar(save,id,now);
+        let quotes: Vec<_> = (0..=jar.available()).map(|n| if n == 0 {0} else {jar.quote(base,n).unwrap_or(0)}).collect();
+        Some(json!({"id":id,"gia":jar.price(base),"giaLo":quotes,"bac":row["bac"],"khoa":reputation(state,save)<row["bac"].as_u64().unwrap_or(0) as usize,
+            "co":count(save,id),"con":jar.available(),"cc":demand::CAPACITY.saturating_sub(demand::contributed(save,id,now))}))
     }).collect()
 }
 
@@ -136,17 +167,26 @@ fn sell_bundle(
     let Some(qty) = payload["qty"].as_u64().filter(|n| *n > 0 && *n <= 20) else {
         return fail("Số lượng phải từ 1 đến 20.");
     };
+    let jar = demand::jar(&p.save, id, now);
+    if donate && jar.available() > 0 {
+        return fail("Quỷ Nha vẫn nhận hàng; hãy bán trước khi cống.");
+    }
     if count(&p.save, id) < qty as u32
         || row[if donate { "cc" } else { "con" }].as_u64().unwrap_or(0) < qty
     {
-        return fail("Không đủ hàng trong tay nải hoặc đã hết hạn mức hôm nay.");
+        return fail("Không đủ hàng trong tay nải hoặc nhu cầu chưa hồi đủ.");
     }
     let today = (now + 25_200_000).div_euclid(86_400_000);
     if p.save["hacThi"]["thuMua"]["ngay"].as_i64() != Some(today) {
         p.save["hacThi"]["thuMua"] = json!({"ngay":today,"ban":{},"cong":{}});
     }
-    let price = row["gia"].as_i64().unwrap_or(0);
-    let tickets_cents = price.saturating_mul(qty as i64).saturating_mul(4); // 80% / 20 LT per ticket, in hundredths.
+    let base = sale_price(id).unwrap_or(0);
+    let total = if donate {
+        base.saturating_mul(qty as i64)
+    } else {
+        jar.quote(base, qty as u32).unwrap_or(0)
+    };
+    let tickets_cents = total.saturating_mul(4); // 80% / 20 LT per ticket, in hundredths.
     let already = if p.save["hacThi"]["phieuNgay"]["ngay"].as_i64() == Some(today) {
         p.save["hacThi"]["phieuNgay"]["n"].as_f64().unwrap_or(0.0)
     } else {
@@ -164,26 +204,32 @@ fn sell_bundle(
         return fail("Túi đã đầy.");
     }
     take_bundle(&mut p.save, id, qty as u32);
+    // Read the legacy quota before incrementing it. The native counter imports
+    // that quota on first use; importing afterward would count this gift twice.
+    if donate {
+        demand::contribute(&mut p.save, id, qty as u32, now);
+    }
     let field = if donate { "cong" } else { "ban" };
     let used = p.save["hacThi"]["thuMua"][field][id].as_u64().unwrap_or(0);
     p.save["hacThi"]["thuMua"][field][id] = json!(used + qty);
-    let points = price.saturating_mul(qty as i64) / 20;
-    p.save["hacThi"]["danh"] = json!(p.save["hacThi"]["danh"]
-        .as_i64()
-        .unwrap_or(0)
-        .saturating_add(points));
+    let points = total / 20;
     p.save["hacThi"]["duaTop"] = json!(p.save["hacThi"]["duaTop"]
         .as_i64()
         .unwrap_or(0)
         .saturating_add(points));
     if !donate {
-        add_stones(&mut p.save, price.saturating_mul(qty as i64) / 5);
+        jar.consume(&mut p.save, id, qty as u32);
+        let fame = p.save["hacThi"]["danh"].as_f64().unwrap_or(0.0).max(0.0);
+        p.save["hacThi"]["danh"] = json!(((fame * 100.0).round() + tickets_cents as f64) / 100.0);
+        add_stones(&mut p.save, total / 5);
         add_bag_item(&mut p.save, text(state, "HAC_PHIEU"), tickets);
         p.save["hacThi"]["le"] = json!(cents % 100);
         p.save["hacThi"]["phieuNgay"] =
             json!({"ngay":today,"n":already+tickets_cents as f64/100.0});
     }
-    snapshot(state, &p.save, now)
+    let mut result = snapshot(state, &p.save, now);
+    result["sale"] = json!({"n":qty,"total":total,"phieu":if donate {0.0} else {tickets_cents as f64/100.0},"lt":if donate {0} else {total/5},"donated":donate});
+    result
 }
 fn snapshot(state: &AppState, save: &Value, now: i64) -> Value {
     let rank = reputation(state, save);
@@ -202,7 +248,7 @@ fn snapshot(state: &AppState, save: &Value, now: i64) -> Value {
         "phieu":bag_item_count(save,text(state,"HAC_PHIEU")) as f64 + save["hacThi"]["le"].as_u64().unwrap_or(0).min(99) as f64/100.0,
         "phieuNgay":today,"tranNgay":cfg(state)["TRAN_PHIEU_NGAY"],
         "tayNai":save["hacThi"]["tayNai"],"bang":sale_board(state,save,now),
-        "duaTop":save["hacThi"]["duaTop"].as_i64().unwrap_or(0),"kham":null,"cho":null})
+        "duaTop":save["hacThi"]["duaTop"].as_i64().unwrap_or(0),"kham":raid::snapshot(state,now),"cho":escort::pending(save)})
 }
 
 pub(super) fn map_entry_error(
@@ -211,6 +257,9 @@ pub(super) fn map_entry_error(
     map: &str,
     now: i64,
 ) -> Option<String> {
+    if map == text(state, "MAP_CHO") && raid::closed(state, now) {
+        return Some("Chấp Pháp đang khám chợ; hãy chờ Hắc Thị mở lại.".into());
+    }
     if save["hacThi"]["giamDen"].as_i64().unwrap_or(0) > now {
         return Some("Đang bị giam.".into());
     }
@@ -625,7 +674,7 @@ fn handle_uncommitted(
     let fingerprint = json!({"cmd":cmd,"ma":payload["ma"],"nhanh":payload["nhanh"],"itemId":payload["itemId"],"qty":payload["qty"]});
     if matches!(
         cmd,
-        "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong"
+        "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong" | "hacthi.nhan"
     ) {
         if let Some(request) = request {
             if let Some(old) = p.save["svHacThiReceipts"]
@@ -642,10 +691,16 @@ fn handle_uncommitted(
             }
         }
     }
+    if matches!(cmd, "hacthi.ban" | "hacthi.cong") && !raid::snapshot(state, now).is_null() {
+        return Some(fail(
+            "Chấp Pháp sắp khám chợ hoặc đang khám chợ; Quỷ Nha tạm ngừng thu mua.",
+        ));
+    }
     let result = match cmd {
         "hacthi.dongGoi" => package(state, p, payload, false, now),
         "hacthi.goRa" => package(state, p, payload, true, now),
         "hacthi.doi" => exchange(state, p, payload, now),
+        "hacthi.nhan" => escort::claim(state, p, now),
         "hacthi.noi" | "hacthi.amHieu" | "hacthi.giaoChuyen" | "hacthi.giaoSo" => {
             narrative(state, p, cmd, payload, now)
         }
@@ -670,7 +725,7 @@ fn handle_uncommitted(
         if let Some(request) = request.filter(|_| {
             matches!(
                 cmd,
-                "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong"
+                "hacthi.doi" | "hacthi.giaoSo" | "hacthi.ban" | "hacthi.cong" | "hacthi.nhan"
             )
         }) {
             let mut receipts = p.save["svHacThiReceipts"]
@@ -737,6 +792,9 @@ pub(super) fn handle(
         // The same durable jail state is enforced by reconnect initialization.
         result["_serverWarp"] = json!({"map":text(state,"MAP_LAO"),
             "tx":cfg(state)["O_LAO"]["tx"],"ty":cfg(state)["O_LAO"]["ty"]});
+    }
+    if result["ok"] == true || result["applied"] == true {
+        sync_packets(state, p, now);
     }
     Some(result)
 }

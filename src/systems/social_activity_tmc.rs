@@ -2,6 +2,11 @@
 //! retained; same-room all-day matchmaking and disconnect grace are local.
 use super::*;
 
+#[path = "social_activity_tmc_schedule.rs"]
+pub(super) mod schedule;
+#[path = "social_activity_tmc_spectators.rs"]
+mod spectators;
+
 const MIN_GUILD: usize = 3;
 const MAX_GUILD: usize = 10;
 const MEMBER_AGE: i64 = 3 * 60 * 60_000;
@@ -28,6 +33,11 @@ const KEYS: &[&str] = &[
     "winnerSide",
     "heartbeatAt",
     "finishedAt",
+    "scheduledTmc",
+    "eventId",
+    "stagePlan",
+    "matchNo",
+    "tenVong",
 ];
 
 pub(super) fn managed(p: &OnlinePlayer) -> bool {
@@ -149,8 +159,23 @@ pub(super) fn project_save(save: &mut Value, id: &str, session: &Value) {
     if session["guildTeams"] != true || session["kind"] != "tmc" {
         return;
     }
+    if session["scheduledTmc"] == true
+        && session["done"] == true
+        && session["id"].as_str().is_some()
+    {
+        let key = session["id"].as_str().unwrap();
+        save["flags"]["tmcMatchFinals"][key] = session.clone();
+    }
     for key in KEYS {
         save[SAVE][*key] = session[*key].clone();
+    }
+    if save[SAVE]["tmcViewer"] == true {
+        save[SAVE]["spectator"] = json!(true);
+        save[SAVE]["lives"] = json!(0);
+        save[SAVE]["kills"] = json!(0);
+        save[SAVE]["damage"] = json!(0);
+        save[SAVE]["won"] = json!(false);
+        return;
     }
     let Some(m) = member(session, id) else { return };
     let fighter = m["selected"] == true && m["alive"] == true && m["abandoned"] != true;
@@ -193,6 +218,7 @@ fn latest(state: &AppState, room: &MapRoom, p: &OnlinePlayer) -> Value {
         // A personal abandonment may mark only that actor done. It cannot
         // replace the actual still-running shared match for reconnects.
         if candidate["id"] == *id
+            && candidate["tmcViewer"] != true
             && (candidate["done"] != true || candidate["phase"] == "done")
             && candidate["revision"].as_u64().unwrap_or(0)
                 >= result["revision"].as_u64().unwrap_or(0)
@@ -322,6 +348,13 @@ fn finish(session: &mut Value, now: i64) {
     session["stageName"] = json!("Tông Môn Chiến · đã có kết quả ba hiệp");
 }
 
+fn round_count(session: &Value) -> usize {
+    session["stagePlan"]
+        .as_array()
+        .filter(|p| !p.is_empty())
+        .map_or(3, Vec::len)
+}
+
 fn alive_counts(session: &Value) -> [usize; 2] {
     let mut counts = [0; 2];
     for m in session["roster"].as_array().into_iter().flatten() {
@@ -394,7 +427,7 @@ fn forfeit_absent_guild(session: &mut Value, now: i64) {
     } else {
         "b"
     };
-    while session["results"].as_array().unwrap().len() < 3 {
+    while session["results"].as_array().unwrap().len() < round_count(session) {
         session["results"]
             .as_array_mut()
             .unwrap()
@@ -441,6 +474,7 @@ fn start_round(room: &mut MapRoom, session: &mut Value, stage: usize, now: i64) 
         p.save[SAVE]["id"] == session["id"]
             && p.save[SAVE]["active"] == true
             && p.save[SAVE]["abandoned"] != true
+            && p.save[SAVE]["tmcViewer"] != true
     }) {
         if p.downed {
             crate::systems::combat::revive_player(p, 1.0);
@@ -643,6 +677,14 @@ pub(super) fn reward_rows(_state: &AppState, session: &Value) -> Option<Vec<Valu
     if session["guildTeams"] != true || session["kind"] != "tmc" {
         return None;
     }
+    if session["tmcViewer"] == true {
+        return Some(vec![]);
+    }
+    // Scheduled rewards live in their durable per-account inbox, including
+    // disconnected participants and recipients whose inventory is full.
+    if session["scheduledTmc"] == true {
+        return Some(vec![]);
+    }
     let mine = member(session, session["me"].as_str().unwrap_or(""));
     if session["abandoned"] == true || !mine.is_some_and(|m| m["played"] == true) {
         return Some(vec![]);
@@ -658,6 +700,9 @@ pub(super) fn reward_rows(_state: &AppState, session: &Value) -> Option<Vec<Valu
 }
 
 fn settle_result(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
+    if p.save[SAVE]["tmcViewer"] == true {
+        return spectators::leave(state, p, now);
+    }
     let previous = p.save[SAVE]["spectator"].clone();
     if p.save[SAVE]["abandoned"] != true {
         p.save[SAVE]["spectator"] = json!(false);
@@ -754,6 +799,17 @@ pub(super) fn guild_credits_paid(state: &AppState, session: &Value) -> bool {
 }
 
 fn tran(session: &Value, now: i64) -> Value {
+    let native_results = if let Some(plan) = session["stagePlan"].as_array() {
+        let mut rows = vec![Value::Null; 3];
+        for (i, stage) in plan.iter().enumerate() {
+            if let Some(stage) = stage.as_u64().filter(|n| (1..=3).contains(n)) {
+                rows[stage as usize - 1] = session["results"][i].clone();
+            }
+        }
+        json!(rows)
+    } else {
+        session["results"].clone()
+    };
     let side = |side: usize| {
         let ds: Vec<_> = session["roster"].as_array().into_iter().flatten()
             .filter(|m|m["side"] == side && m["selected"] == true)
@@ -763,15 +819,21 @@ fn tran(session: &Value, now: i64) -> Value {
             "dung":ds.iter().filter(|m|m["guc"] != true).count(),
             "mau":ds.iter().filter(|m|m["guc"] != true).filter_map(|m|m["hp"].as_f64()).sum::<f64>(),"ds":ds})
     };
-    json!({"op":"tmc","act":"tran","local":true,"serverNow":now,"capId":session["id"],"id":session["id"],
-        "so":session["stage"],"dsTran":[1,2,3],"a":side(0),"b":side(1),"ketQua":session["results"],
+    json!({"op":"tmc","act":"tran","local":session["scheduledTmc"]!=true,"serverNow":now,"capId":session["id"],"id":session["id"],
+        "ky":session["eventId"],"tenVong":session["tenVong"],
+        "so":session["stage"],"dsTran":session.get("stagePlan").filter(|p|p.is_array()).cloned().unwrap_or_else(||json!([1,2,3])),"a":side(0),"b":side(1),"ketQua":native_results,
         "demNguocLuc":session["readyAt"],"hanVaoLuc":session["entryEnd"],"hetGioLuc":session["roundEnd"],
         "tiepLuc":session["nextAt"],"trangThai":match session["phase"].as_str() {
             Some("entry")=>"CHO_VAO",Some("countdown")=>"DEM_NGUOC",Some("battle")=>"DANG_DAU",
             Some("rest")=>"XONG",_=>"CAP_XONG"}})
 }
 
-fn board(state: &AppState, p: &OnlinePlayer) -> Value {
+fn board(state: &AppState, room: &MapRoom, p: &OnlinePlayer, now: i64) -> Value {
+    if schedule::native_status(state, room, p, now).is_some() {
+        if let Some(board) = schedule::board(state, p, now) {
+            return board;
+        }
+    }
     let guild = sect_id(state, p);
     let mut rows: Vec<_> = state.sects.iter().filter(|s| s.co["tmc"].is_object()).map(|s| {
         json!({"id":s.id,"ten":s.ten,"diem":s.co["tmc"]["diem"].as_u64().unwrap_or(0),
@@ -795,8 +857,11 @@ fn board(state: &AppState, p: &OnlinePlayer) -> Value {
 }
 
 fn native_status(state: &AppState, room: &MapRoom, p: &OnlinePlayer, now: i64) -> Value {
+    if let Some(packet) = schedule::native_status(state, room, p, now) {
+        return packet;
+    }
     let s = &p.save[SAVE];
-    let ours = managed(p);
+    let ours = managed(p) && s["tmcViewer"] != true;
     let current_day = ours && (s["active"] == true || usage(p, "tmc", now) > 0);
     let queued = ours && s["active"] == true && s["phase"] == "queue";
     let admitted = current_day && s["phase"] != "queue" && s["phase"] != "cancelled";
@@ -824,19 +889,22 @@ fn native_status(state: &AppState, room: &MapRoom, p: &OnlinePlayer, now: i64) -
     } else {
         now + QUEUE
     };
+    let caps = spectators::caps(state, room, now);
+    let watching = managed(p) && s["tmcViewer"] == true && s["active"] == true;
+    let can_watch = (!super::super::activity_active(p) || watching) && !caps.is_empty();
     json!({"op":"tmc","act":"state","serverNow":now,"local":true,"localPolicy":"two-guild-same-room",
         "lich":{"id":if current_day{s["id"].clone()}else{json!(format!("local:tmc:{}",day(now)))},"bayGio":now,
             "ngay":"Cục bộ","moDangKyLuc":start,"batDauLuc":start,"ketThucLuc":end,
-            "giaiDoan":if playing{"DANG_DAU"}else if admitted&&s["done"]==true{"XONG"}else{"DANG_KY"},"theThuc":"local"},
-        "chotSo":admitted,"xong":admitted&&s["done"]==true,"xemDuoc":false,"soCap":usize::from(playing),
+            "giaiDoan":if playing||!caps.is_empty(){"DANG_DAU"}else if admitted&&s["done"]==true{"XONG"}else{"DANG_KY"},"theThuc":"local"},
+        "chotSo":admitted||!caps.is_empty(),"xong":admitted&&s["done"]==true,"xemDuoc":can_watch,"soCap":caps.len(),
         "duocGhiDanh":may_enroll(state,room,p,now),"duocHuy":may_enroll(state,room,p,now),"minimumGuild":3,"maximumGuild":10,
         "queue":{"guilds":queue_groups(state,room,now).len(),"gatherMs":GATHER,"expiresMs":QUEUE},
         "toi":guild.map(|guild|json!({"id":guild,"daGhiDanh":queued||admitted,"duTuCach":count,
             "duocTinh":current_day,"capId":if playing{s["id"].clone()}else{Value::Null},"trongSan":inside,
             "trongCho":queued,"xong":admitted&&s["done"]==true,"luot":u64::from(admitted),
             "diem":if admitted{s["scores"][side].clone()}else{json!(0)},"daDung":usage(p,"tmc",now),"toiDa":1})),
-        "xem":if inside && p.save[SAVE]["spectator"] == true {json!({"capId":s["id"]})}else{Value::Null},
-        "caps":if playing{vec![tran(s,now)]}else{vec![]},"tongs":[],"session":current(state,p,now)})
+        "xem":if watching || inside && p.save[SAVE]["spectator"] == true {json!({"capId":s["id"]})}else{Value::Null},
+        "caps":caps,"tongs":[],"session":current(state,p,now)})
 }
 
 fn notify(room: &MapRoom, session: &Value, now: i64) {
@@ -866,6 +934,7 @@ fn current_no_state(p: &OnlinePlayer, now: i64) -> Value {
 }
 
 fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
+    spectators::refresh(state, room, now);
     let mut cancelled = Vec::new();
     for p in room.players.values_mut().filter(|p| {
         managed(p) && p.save[SAVE]["active"] == true && p.save[SAVE]["phase"] == "queue"
@@ -895,7 +964,9 @@ fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
         .players
         .values()
         .filter(|p| {
-            managed(p) && p.save[SAVE]["active"] == true && p.save[SAVE]["phase"] != "queue"
+            managed(p)
+                && p.save[SAVE]["active"] == true
+                && !matches!(p.save[SAVE]["phase"].as_str(), Some("queue" | "waiting"))
         })
         .filter_map(|p| p.save[SAVE]["id"].as_str().map(str::to_owned))
         .collect();
@@ -952,7 +1023,7 @@ fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
         if s["done"] != true {
             if now >= s["end"].as_i64().unwrap_or(0) {
                 resolve_round(&mut s, now, true);
-                while s["results"].as_array().unwrap().len() < 3 {
+                while s["results"].as_array().unwrap().len() < round_count(&s) {
                     s["results"].as_array_mut().unwrap().push(json!("hoa"));
                 }
                 finish(&mut s, now);
@@ -1044,6 +1115,7 @@ fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
 }
 
 pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
+    schedule::tick_rewards(state, room);
     if room.players.values().any(|p| {
         managed(p) && (p.save[SAVE]["active"] == true || !guild_credits_paid(state, &p.save[SAVE]))
     }) {
@@ -1088,7 +1160,7 @@ fn expire_on_rejoin(session: &mut Value, now: i64) {
     }
     forfeit_absent_guild(session, now);
     if session["done"] != true && now >= session["end"].as_i64().unwrap_or(0) {
-        while session["results"].as_array().unwrap().len() < 3 {
+        while session["results"].as_array().unwrap().len() < round_count(session) {
             session["results"]
                 .as_array_mut()
                 .unwrap()
@@ -1103,9 +1175,30 @@ fn handle_inner(
     room: &mut MapRoom,
     player: &str,
     action: &str,
+    payload: &Value,
     now: i64,
 ) -> Value {
+    if let Some(result) = schedule::command(state, room, player, action, now) {
+        return result;
+    }
     let p = &room.players[player];
+    if action == "xemTran" {
+        return spectators::watch(state, room, player, payload, now);
+    }
+    if managed(p)
+        && p.save[SAVE]["tmcViewer"] == true
+        && (p.save[SAVE]["active"] == true
+            || matches!(action, "roi" | "huy" | "thoiXem" | "nhan" | "nhanThuong"))
+    {
+        if matches!(action, "roi" | "huy" | "thoiXem" | "nhan" | "nhanThuong") {
+            return spectators::leave(state, room.players.get_mut(player).unwrap(), now);
+        }
+        if matches!(action, "vao" | "mo") {
+            let args = json!({"capId":p.save[SAVE]["id"]});
+            return spectators::watch(state, room, player, &args, now);
+        }
+        return fail("Hãy rời chế độ xem trước khi ghi danh chiến đấu.");
+    }
     if matches!(
         action,
         "vao" | "mo" | "ghiDanh" | "tim" | "chapNhan" | "thachDau"
@@ -1248,9 +1341,21 @@ pub(super) fn handle(
     ) {
         return Some(
             json!({"ok":true,"serverNow":now,"tmc":native_status(state,room,&room.players[player],now),
-            "activity":current(state,&room.players[player],now),"bang":board(state,&room.players[player])}),
+            "activity":current(state,&room.players[player],now),"bang":board(state,room,&room.players[player],now)}),
         );
     }
+    // Keep the capacity check and its durable publication serialized even
+    // when viewers enter from different rooms.
+    let _viewer_guard = if action == "xemTran"
+        || matches!(action, "vao" | "mo") && room.players[player].save[SAVE]["tmcViewer"] == true
+    {
+        match state.activity_spectator_lock.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(_) => return Some(fail("Đang nhận người xem; hãy thử lại.")),
+        }
+    } else {
+        None
+    };
     if !crate::systems::combat::flush_pending_combat(state, room) {
         return Some(fail("Đang đồng bộ lượt trước."));
     }
@@ -1258,6 +1363,12 @@ pub(super) fn handle(
         Ok(r) => r,
         Err(reply) => return Some(reply),
     };
+    if action == "xemTran" && room.players[player].save[SAVE]["active"] != true {
+        let retained = super::retain_before_replace(state, room, player);
+        if retained["ok"] != true {
+            return Some(retained);
+        }
+    }
     if matches!(
         action,
         "vao" | "mo" | "ghiDanh" | "tim" | "chapNhan" | "thachDau"
@@ -1282,7 +1393,7 @@ pub(super) fn handle(
         }
     }
     let mut draft = crate::systems::combat::CombatDraft::new(room);
-    let result = handle_inner(state, &mut draft.room, player, action, now);
+    let result = handle_inner(state, &mut draft.room, player, action, payload, now);
     if result["ok"] != true {
         return Some(result);
     }

@@ -35,7 +35,7 @@ echo "================================================================"
 echo " 2. Building Release Rust Backend + PostgreSQL 16 Layer         "
 echo "================================================================"
 cd "${ROOT_DIR}"
-CARGO_TARGET_DIR="${TARGET_DIR}" cargo build --locked --release --bins
+CARGO_TARGET_DIR="${TARGET_DIR}" cargo build --locked --release --bin tutienpixel-server
 mkdir -p "${ROOT_DIR}/dist/backend"
 cp -f "${TARGET_DIR}/release/tutienpixel-server" "${ROOT_DIR}/dist/backend/tutienpixel-server"
 

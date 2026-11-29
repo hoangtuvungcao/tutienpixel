@@ -76,6 +76,55 @@ test('each item and command has a separate pending action', () => {
   assert.equal(f.send('hop.mo', { itemId: 'hop_qua_tan_thu' }), box);
 });
 
+test('alchemy retries preserve the receipt for each recipe and batch size', () => {
+  const f = fixture();
+  const first = f.send('brew', { recipeId: 'ghep_yeu_dan' });
+  f.reply({ ok: false, pending: true });
+  assert.equal(f.send('brew', { recipeId: 'ghep_yeu_dan' }), first);
+  assert.notEqual(f.send('brew', { recipeId: 'ghep_yeu_dan_phu' }), first);
+  assert.notEqual(f.send('brew', { recipeId: 'ghep_yeu_dan', n: 2 }), first);
+  assert.equal(f.send('brew', { recipeId: 'ghep_yeu_dan', n: 1 }), first);
+  f.reply({ ok: true, success: false, n: 0 });
+  assert.notEqual(f.send('brew', { recipeId: 'ghep_yeu_dan' }), first,
+    'an authoritative failed fusion is complete and the next craft spends another batch');
+});
+
+test('puppet summon retries cannot charge SP again and recalls use separate receipts', () => {
+  const f = fixture();
+  const payload = { id: 'khoi_loi_bich_moc' };
+  const summon = f.send('khoiloi.goi', payload);
+  f.reply({ ok: false, pending: true });
+  assert.equal(f.send('khoiloi.goi', payload), summon);
+  assert.notEqual(f.send('khoiloi.thu', payload), summon);
+  assert.notEqual(f.send('khoiloi.goi', { id: 'khoi_loi_huyen_thiet' }), summon);
+  assert.equal(f.send('khoiloi.goi', payload), summon);
+  f.reply({ ok: true });
+  assert.notEqual(f.send('khoiloi.goi', payload), summon);
+});
+
+test('TamLo quantity exchanges retain distinct receipts for each offer and quantity', () => {
+  const f = fixture();
+  const first = f.send('tamlo.doi', { id: 'manh_yeu_dan_cap_3', n: 3 });
+  f.reply({ ok: false, pending: true });
+  assert.equal(f.send('tamlo.doi', { id: 'manh_yeu_dan_cap_3', n: 3 }), first);
+  assert.notEqual(f.send('tamlo.doi', { id: 'manh_yeu_dan_cap_3', n: 1 }), first);
+  assert.equal(f.send('tamlo.doi', { id: 'manh_yeu_dan_cap_3' }), f.sent.at(-2).rid);
+  assert.notEqual(f.send('tamlo.doi', { id: 'tu_khi_dan', n: 3 }), first);
+});
+
+test('hon training, acquisition, return and dao switching retry the same complete intent', () => {
+  const f = fixture();
+  for (const [command, payload] of [['hon.luyen', { loai: 'phien', n: 5 }], ['hon.thinhPhien', {}], ['hon.traVat', {}], ['hon.doiDao', { sang: 'chinh' }], ['hon.tuDong', { bat: 1 }], ['nghiep.cung', { diem: 10 }], ['nghiep.uongDan', {}]]) {
+    const rid = f.send(command, payload); f.reply({ ok: false, retryable: true });
+    assert.equal(f.send(command, payload), rid);
+    f.reply({ ok: true }); assert.notEqual(f.send(command, payload), rid); f.reply({ ok: true });
+  }
+  const first = f.send('hon.doiDao', { sang: 'ma' });
+  assert.notEqual(f.send('hon.doiDao', { sang: 'chinh' }), first);
+  assert.notEqual(f.send('hon.luyen', { loai: 'phien' }), f.send('hon.luyen', { loai: 'hap' }));
+  assert.notEqual(f.send('hon.tuDong', { bat: 0 }), f.send('hon.tuDong', { bat: 1 }));
+});
+
 test('scope changes discard old socket and account receipts and ignore their late callbacks', () => {
   const f = fixture();
   const oldRid = f.send();

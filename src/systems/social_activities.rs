@@ -43,6 +43,7 @@ mod public_rules;
 mod rank;
 
 pub(crate) async fn tick_rankings(state: &Arc<AppState>, now: i64) {
+    encounters::tick_tmc_calendar(state,now).await;
     rank::tick_settlement(state, now).await;
 }
 
@@ -103,6 +104,11 @@ pub use tam_ma::TamMaRegistry;
 pub fn save_for_client(save: &Value) -> std::borrow::Cow<'_, Value> {
     let activity = &save["svActivity"];
     if activity["nativeRift"] != true
+        && activity["nativeYenLang"] != true
+        && activity["nativeHuyetXich"] != true
+        && activity["nativeLinhThu"] != true
+        && activity["nativeTamLo"] != true
+        && activity["nativeLamLang"] != true
         && !(activity["kind"] == "huthien" && activity["human"] == true)
     {
         return std::borrow::Cow::Borrowed(save);
@@ -113,6 +119,13 @@ pub fn save_for_client(save: &Value) -> std::borrow::Cow<'_, Value> {
             matches!(
                 key.as_str(),
                 "id" | "kind"
+                    | "nativeLinhThu"
+                    | "nativeTamLo"
+                    | "nativeLamLang"
+                    | "human"
+                    | "phase"
+                    | "side"
+                    | "scores"
                     | "map"
                     | "khu"
                     | "start"
@@ -187,7 +200,9 @@ pub fn enemy_visible(
 }
 
 pub fn tam_ma_world_player(room: &MapRoom, p: &crate::state::OnlinePlayer) -> Value {
-    tam_ma::world_player(room, p)
+    let mut packet = tam_ma::world_player(room, p);
+    packet["tn"] = json!(hac_thi::glow(p));
+    packet
 }
 
 pub fn tam_ma_cut_tiles(room: &MapRoom, id: &str) -> Vec<(usize, usize)> {
@@ -237,6 +252,17 @@ pub(crate) fn activity_pvp(room: &MapRoom, attacker: &str, target: &str, now: i6
     encounters::activity_pvp(room, attacker, target, now)
 }
 
+pub(crate) fn tam_lo_outgoing(p:&crate::state::OnlinePlayer,damage:f64,now:i64)->f64 { encounters::tam_lo_outgoing(p,damage,now) }
+pub(crate) fn lam_lang_exp_multiplier(state:&AppState,p:&crate::state::OnlinePlayer,now:i64)->f64{encounters::lam_lang_exp_multiplier(state,p,now)}
+pub(crate) fn lam_lang_loot_multiplier(state:&AppState,p:&crate::state::OnlinePlayer,now:i64)->f64{encounters::lam_lang_loot_multiplier(state,p,now)}
+pub(crate) fn linh_thu_incoming(room:&MapRoom,target:&str,damage:f64,now:i64)->f64{encounters::linh_thu_incoming(room,target,damage,now)}
+pub(crate) fn linh_thu_absorb(p:&mut crate::state::OnlinePlayer,damage:f64,now:i64)->f64{encounters::linh_thu_absorb(p,damage,now)}
+pub(crate) fn linh_thu_record_damage(state:&AppState,room:&mut MapRoom,a:&str,b:&str,dealt:f64,killed:bool,now:i64)->bool{encounters::linh_thu_record_damage(state,room,a,b,dealt,killed,now)}
+pub(crate) fn tam_lo_incoming(p:&crate::state::OnlinePlayer,damage:f64,now:i64)->f64 { encounters::tam_lo_incoming(p,damage,now) }
+pub(crate) fn tam_lo_movement(p:&crate::state::OnlinePlayer,now:i64)->f64 { encounters::tam_lo_movement(p,now) }
+pub(crate) fn tam_lo_actions_blocked(p:&crate::state::OnlinePlayer,now:i64)->bool { encounters::tam_lo_actions_blocked(p,now) }
+pub(crate) fn activity_enemy_snapshot(room:&MapRoom,enemy:&crate::state::EnemyInstance,now:i64)->Value { encounters::activity_enemy_snapshot(room,enemy,now) }
+
 pub(crate) fn activity_allied(
     a: &crate::state::OnlinePlayer,
     b: &crate::state::OnlinePlayer,
@@ -272,8 +298,14 @@ pub(crate) fn start_party_activity(
     players: &mut [crate::state::OnlinePlayer],
     now: i64,
 ) -> Value {
-    encounters::start(state, room, players, "huyetsac", now)
+    encounters::start_party_huyet_xich(state, room, players, now)
 }
+
+pub(crate) fn party_recruitment_error(state:&AppState,p:&crate::state::OnlinePlayer,dungeon:&str,now:i64)->Option<&'static str>{encounters::party_recruitment_error(state,p,dungeon,now)}
+pub(crate) fn start_yen_lang_party(state:&AppState,players:&mut [crate::state::OnlinePlayer],caller:&str,leader:&str,now:i64)->Value{encounters::start_yen_lang_party(state,players,caller,leader,now)}
+pub(crate) fn party_dungeon_action(state:&AppState,room:&mut MapRoom,id:&str,act:&str,payload:&Value,now:i64)->Value{encounters::party_dungeon_action(state,room,id,act,payload,now)}
+pub(crate) fn native_huyet_xich(p:&crate::state::OnlinePlayer)->bool{p.save["svActivity"]["nativeHuyetXich"]==true&&p.save["svActivity"]["active"]==true}
+pub(crate) fn huyet_xich_portal(state:&AppState,room:&mut MapRoom,id:&str,dest:&str,now:i64)->Value{encounters::huyet_xich_portal(state,room,id,dest,now)}
 
 pub fn companion_owner_hurt(player: &mut crate::state::OnlinePlayer, damage: f64, now: i64) {
     companions::on_hurt(player, damage, now);
@@ -284,6 +316,9 @@ pub fn activity_active(player: &crate::state::OnlinePlayer) -> bool {
 }
 
 pub fn pending_activity_warp(player: &crate::state::OnlinePlayer) -> Option<Value> {
+    if player.save["hacThi"]["raidWarp"].is_object() {
+        return Some(player.save["hacThi"]["raidWarp"].clone());
+    }
     player.save["svActivity"]["pendingWarp"]
         .as_object()
         .map(|_| player.save["svActivity"]["pendingWarp"].clone())
@@ -292,13 +327,17 @@ pub fn pending_activity_warp(player: &crate::state::OnlinePlayer) -> Option<Valu
 // The transport compares the queued warp and commits this mutation with the
 // destination position in its player transaction.
 pub fn ack_activity_warp(player: &mut crate::state::OnlinePlayer) {
+    if player.save["hacThi"]["raidWarp"].is_object() {
+        player.save["hacThi"].as_object_mut().map(|h| h.remove("raidWarp"));
+        return;
+    }
     if let Some(object) = player.save["svActivity"].as_object_mut() {
         object.remove("pendingWarp");
     }
 }
 
-pub fn activity_entry_error(save: &Value, map: &str, khu: u32, now: i64) -> Option<String> {
-    let private = khu >= 1_000_000
+pub(crate) fn private_activity_room(map: &str, khu: u32) -> bool {
+    khu >= 1_000_000
         || [
             "chien_truong",
             "tam_lo",
@@ -315,8 +354,11 @@ pub fn activity_entry_error(save: &Value, map: &str, khu: u32, now: i64) -> Opti
             "dam_lay_boss",
             "yen_lang_son",
         ]
-        .contains(&map);
-    if private
+        .contains(&map)
+}
+
+pub fn activity_entry_error(save: &Value, map: &str, khu: u32, now: i64) -> Option<String> {
+    if private_activity_room(map, khu)
         && (save["svActivity"]["active"] != true
             || save["svActivity"]["map"] != map
             || save["svActivity"]["khu"].as_u64() != Some(khu as u64)
@@ -338,6 +380,22 @@ pub fn active_title(state: &AppState, save: &Value, now: i64) -> Option<String> 
 
 pub fn record_enemy_kill(state: &AppState, save: &mut Value, kind: &str) {
     hac_thi::record_enemy_kill(state, save, kind);
+}
+
+pub fn hac_thi_pvp(state: &AppState, room: &MapRoom, attacker: &str, target: &str, now: i64) -> Option<bool> {
+    hac_thi::pvp(state, room, attacker, target, now)
+}
+
+pub fn hac_thi_knockout(state: &AppState, room: &mut MapRoom, attacker: &str, target: &str, now: i64) {
+    hac_thi::knockout(state, room, attacker, target, now);
+}
+
+pub fn hac_thi_sync(state: &AppState, player: &crate::state::OnlinePlayer, now: i64) {
+    hac_thi::sync_packets(state,player,now);
+}
+
+pub fn hac_thi_pick_loot(state: &AppState, room: &mut MapRoom, player: &str, payload: &Value, now: i64) -> Option<Value> {
+    hac_thi::pick_loot(state, room, player, payload, now)
 }
 
 pub fn map_entry_error(state: &AppState, save: &Value, map: &str, now: i64) -> Option<String> {
@@ -381,7 +439,8 @@ pub fn tick_player(state: &AppState, player: &mut crate::state::OnlinePlayer, no
     let changed = title != player.danh_hieu;
     player.danh_hieu = title;
     let seasonal = public_events::mark_presence(state, player, now);
-    hac_thi::release_prison(state, player, now) || changed || seasonal
+    let raid = hac_thi::tick_player(state, player, now);
+    hac_thi::release_prison(state, player, now) || changed || seasonal || raid
 }
 
 pub fn sect_invites(state: &AppState, player_id: &str) -> Vec<Value> {
@@ -592,12 +651,16 @@ pub async fn handle_social_cmd(
     if cmd.starts_with("sect.") {
         return sect::handle(state, room_arc, player_id, cmd, payload).await;
     }
+    if cmd == "hacthi.ban" {
+        return Some(hac_thi::handle_sale(state, room_arc, player_id, payload, AppState::now_ms()).await);
+    }
     // Always take the shared market lock before a room lock. Trades involving
     // players in different rooms then observe one authoritative escrow state.
     let _market_guard = if cmd.starts_with("market.")
         || cmd == "lamlang.doi"
         || auction::handles(cmd)
         || cmd.starts_with("tanNien.")
+        || cmd == "tamlo.xemTran"
     {
         Some(state.market_lock.lock().await)
     } else {
@@ -612,6 +675,10 @@ pub async fn handle_social_cmd(
     if let Some(result) = encounters::handle(state, &mut room, player_id, cmd, payload, now) {
         return Some(if cmd.starts_with("huthien.") {
             encounters::legacy_enrich(state, &room, player_id, result, now)
+        } else if cmd.starts_with("lamlang.") {
+            encounters::lam_lang_enrich(state, &room, player_id, result, now)
+        } else if cmd.starts_with("tamlo.") {
+            encounters::tam_lo_enrich(state, &room, player_id, cmd, result, now)
         } else {
             result
         });
@@ -709,13 +776,15 @@ mod tests {
 
     #[test]
     fn native_event_save_projection_never_publishes_hidden_journals() {
-        for (kind, native_rift) in [("huthien", false), ("vetnut", true)] {
+        for (kind, native_rift) in [("huthien", false), ("vetnut", true),("linhthu",false),("tamlo",false),("lamlang",false)] {
             let save = json!({"stones":123,"bag":{"owned":1},"svActivity":{
                 "id":"event","kind":kind,"human":true,"nativeRift":native_rift,
+                "nativeLinhThu":kind=="linhthu","nativeTamLo":kind=="tamlo","nativeLamLang":kind=="lamlang",
                 "active":true,"stage":2,"damage":45,"lives":3,"revision":7,
                 "roster":[{"id":"other","ipHash":"private"}],
                 "raidLoot":[{"item":"hidden"}],"riftLoot":[{"item":"hidden"}],
                 "raidFloors":[{"mobs":["hidden"]}],"trueLane":4,"return":{"map":"home"}
+                ,"ltBattle":{"traps":["hidden"]},"tlBattle":{"paths":["hidden"]},"llBattle":{"targets":["hidden"]},"mobs":[{"id":"hidden"}]
             }});
             let before = save.clone();
             let public = save_for_client(&save);
@@ -732,6 +801,7 @@ mod tests {
                 "raidFloors",
                 "trueLane",
                 "return",
+                "ltBattle","tlBattle","llBattle","mobs",
             ] {
                 assert!(
                     public["svActivity"].get(private).is_none(),

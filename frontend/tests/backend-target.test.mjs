@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { loadConfigFromFile, preview } from 'vite';
-import { DEFAULT_BACKEND, isPixelBackend, resolveBackendTarget } from '../build/backendTarget.mjs';
+import { DEFAULT_BACKEND, isPixelBackend, resolveBackendTarget } from '../tooling/backend-target.mjs';
 
 const configFile = fileURLToPath(new URL('../vite.config.ts', import.meta.url));
 const composeBackend = 'http://127.0.0.1:3101';

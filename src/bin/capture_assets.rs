@@ -41,8 +41,27 @@ fn extract_json_object_keys(text: &str, marker: &str, targets: &mut HashSet<Stri
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let base_dir = PathBuf::from("/home/vantrong/Downloads/game2/tutienpixel");
+    if let Some(argument) = std::env::args().nth(1) {
+        if argument == "--help" || argument == "-h" {
+            println!("Usage: capture-assets\n\nHistorical asset capture from tutienpixel.online.\nRun from the repository root, or set GAME_BASE_DIR to a directory containing web/.\nRequires DATABASE_URL and network access; never run as part of a production build.");
+            return Ok(());
+        }
+        anyhow::bail!("Unknown argument: {argument}. Use --help for usage.");
+    }
+    let base_dir = match std::env::var_os("GAME_BASE_DIR") {
+        Some(path) => PathBuf::from(path),
+        None => std::env::current_dir()?,
+    };
     let web_dir = base_dir.join("web");
+    if !web_dir.is_dir() {
+        anyhow::bail!(
+            "Missing web directory: {}. Run from the repository root or set GAME_BASE_DIR.",
+            web_dir.display()
+        );
+    }
+
+    // Validate required local configuration before making a network request.
+    let database_url = std::env::var("DATABASE_URL")?;
 
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36")
@@ -143,7 +162,6 @@ async fn main() -> Result<()> {
         }
     }
 
-    let database_url = std::env::var("DATABASE_URL")?;
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect(&database_url)
         .await?;
@@ -250,5 +268,10 @@ async fn main() -> Result<()> {
         total,
         web_dir.display()
     );
+    if ok_count.load(Ordering::Relaxed) != total {
+        anyhow::bail!(
+            "Asset capture incomplete; inspect failed requests before using these files."
+        );
+    }
     Ok(())
 }

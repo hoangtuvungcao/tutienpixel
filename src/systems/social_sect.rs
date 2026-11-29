@@ -111,9 +111,40 @@ fn valid_realm(save: &Value) -> bool {
     )
 }
 
+fn history_stones(amount: i64) -> String {
+    let digits = amount.unsigned_abs().to_string();
+    let mut text = String::new();
+    if amount < 0 {
+        text.push('-');
+    }
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 fn history_text(state: &AppState, s: &SectRecord, event: &Value) -> String {
     let who = event["ai"].as_str().unwrap_or("Ai đó");
     let target = event["dich"].as_str().unwrap_or("");
+    let result = match event["kq"].as_str().unwrap_or("") {
+        "thang" => "thắng",
+        "thua" => "thua",
+        _ => "hoà",
+    };
+    let opponent = if target.is_empty() {
+        "đối thủ"
+    } else {
+        target
+    };
+    let stones = event["so"].as_i64().unwrap_or(0);
+    let treasury = if stones > 0 {
+        format!(", quỹ +{} Linh Thạch.", history_stones(stones))
+    } else {
+        ".".into()
+    };
     match event["viec"].as_str().unwrap_or("") {
         "lap" => format!("{who} lập tông môn."),
         "vao" => format!("{target} gia nhập tông môn."),
@@ -140,6 +171,64 @@ fn history_text(state: &AppState, s: &SectRecord, event: &Value) -> String {
             "{target} hoàn thành nhiệm vụ {} (+{} Cống Hiến).",
             event["ten"].as_str().unwrap_or("tông môn"),
             event["so"].as_i64().unwrap_or(0)
+        ),
+        "tmc" => format!(
+            "Tông Môn Chiến: {result} {opponent} (+{} điểm){treasury}",
+            event["diem"].as_i64().unwrap_or(0)
+        ),
+        "phong_dia" => match event["kq"].as_str().unwrap_or("") {
+            "ghi" => format!(
+                "Phong Địa: {} ghi danh Khu {}.",
+                event["ai"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("trưởng lão"),
+                event["khu"].as_i64().unwrap_or(0)
+            ),
+            "huy" => format!(
+                "Phong Địa: rút Khu {}, hoàn cọc.",
+                event["khu"].as_i64().unwrap_or(0)
+            ),
+            "thang" => format!(
+                "Phong Địa: giành được Khu {}.",
+                event["khu"].as_i64().unwrap_or(0)
+            ),
+            _ => format!(
+                "Phong Địa: thua Khu {}, hoàn {} Linh Thạch.",
+                event["khu"].as_i64().unwrap_or(0),
+                history_stones(stones)
+            ),
+        },
+        "tran_mach" => match event["kq"].as_str().unwrap_or("") {
+            "mat" => format!(
+                "Trụ Trấn Mạch: mất trụ vào tay {}.",
+                if target.is_empty() {
+                    "tông khác"
+                } else {
+                    target
+                }
+            ),
+            "het_han" => "Trụ Trấn Mạch: giữ đủ 48 giờ, trụ về vô chủ.".into(),
+            _ if target.is_empty() => "Trụ Trấn Mạch: chiếm trụ.".into(),
+            _ => format!("Trụ Trấn Mạch: chiếm trụ từ {target}."),
+        },
+        "linh_thu" => format!(
+            "Tranh Đoạt Linh Thụ: {result} {opponent} {} – {}{treasury}",
+            event["diem"].as_i64().unwrap_or(0),
+            event["diemDich"].as_i64().unwrap_or(0)
+        ),
+        "lam_lang" => format!(
+            "Bí Cảnh Lãm Làng: {}{}.",
+            if event["kq"] == "thang" {
+                "giữ trọn Linh Mạch"
+            } else {
+                "thất thủ"
+            },
+            if stones > 0 {
+                format!(" ({stones} đồng môn)")
+            } else {
+                String::new()
+            }
         ),
         _ => "Một việc của tông môn.".into(),
     }
@@ -647,6 +736,12 @@ fn application(state: &AppState, id: &str) -> Option<Value> {
     })
 }
 
+fn ban_until(p: &OnlinePlayer, now: i64) -> Option<i64> {
+    p.save["flags"]["sect_ban_until"]
+        .as_i64()
+        .filter(|until| *until > now)
+}
+
 fn outside(state: &AppState, p: &OnlinePlayer) -> Value {
     let token = rules(state)["YEU_CAU_LENH"].as_bool().unwrap_or(true);
     let cost = if token {
@@ -665,12 +760,7 @@ fn outside(state: &AppState, p: &OnlinePlayer) -> Value {
         json!({"ma":"lenh","ten":"Tông Môn Lệnh","can":needed,"co":bag_item_count(&p.save,"tong_mon_lenh"),"du":bag_item_count(&p.save,"tong_mon_lenh")>=needed}),
         json!({"ma":"linh_thach","ten":"Linh Thạch","can":cost,"co":p.save["stones"],"du":p.save["stones"].as_i64().unwrap_or(0)>=cost}),
     ];
-    let banned = p
-        .save
-        .get("flags")
-        .and_then(|f| f.get("sect_ban_until"))
-        .and_then(Value::as_i64)
-        .filter(|until| *until > AppState::now_ms());
+    let banned = ban_until(p, AppState::now_ms());
     json!({"ok":true,"tong":null,"chat":[],"phe":phe_list(state),"donCuaToi":application(state,&p.id),"camDen":banned,
         "lap":{"dong":lines,"du":lines.iter().all(|v|v["du"]==true),"gia":{"linhThach":cost,"lenh":needed},"dauDaDung":state.sects.iter().map(|s|stamp(state,s.value())).collect::<Vec<_>>()}})
 }
@@ -732,7 +822,7 @@ fn execute(
                 .filter(|s|payload.get("conCho").and_then(Value::as_bool)!=Some(true)||s.thanh_vien.len()<capacity(state,s.value())).map(|s|json!({"id":s.id,"ten":s.ten,"phe":s.phe,"pheTen":rules(state)["PHE"][&s.phe]["ten"],"cap":s.cap,
                     "capTen":rules(state)["CAP"][s.cap.clamp(1,3) as usize]["ten"],"bieuTuong":stamp(state,s.value()),"so":s.thanh_vien.len(),"tran":capacity(state,s.value()),"slogan":s.co.get("slogan").and_then(Value::as_str).unwrap_or(""),"daGuiDon":s.don_xin.iter().any(|d|d["userId"]==p.id && d["luc"].as_i64().unwrap_or(0)+86_400_000>now)})).collect();
             list.sort_by(|a, b| a["ten"].as_str().cmp(&b["ten"].as_str()));
-            json!({"ok":true,"ds":list,"phe":phe_list(state),"donCuaToi":application(state,&p.id)})
+            json!({"ok":true,"ds":list,"phe":phe_list(state),"donCuaToi":application(state,&p.id),"camDen":ban_until(p,now)})
         }
         "sect.muaLenh" => {
             let price = rules(state)["GIA_LENH"].as_i64().unwrap_or(10000);
@@ -1588,6 +1678,180 @@ mod tests {
         state.online_users.insert(id.clone(), (map.into(), 1));
         room.write().await.players.insert(id.clone(), p);
         (room, id, rx)
+    }
+
+    #[tokio::test]
+    async fn expelled_player_search_preserves_the_join_ban_and_clears_it_on_expiry() {
+        let (state, leader_room, leader, sid) = mission_player().await;
+        let (student_room, student, _rx) = player(&state, "Expelled", "tan_vien").await;
+        let applied = handle(
+            &state,
+            &student_room,
+            &student,
+            "sect.xinVao",
+            &json!({"sectId":sid}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(applied["ok"], true);
+        let application = state.sects.get(&sid).unwrap().don_xin[0]["id"].clone();
+        for (command, payload) in [
+            ("sect.duyet", json!({"donId":application,"nhan":true})),
+            ("sect.duoi", json!({"targetId":student})),
+        ] {
+            assert_eq!(
+                handle(&state, &leader_room, &leader, command, &payload)
+                    .await
+                    .unwrap()["ok"],
+                true
+            );
+        }
+        let saved = state.accounts.get(&student).unwrap().save.clone();
+        let until = saved["flags"]["sect_ban_until"].as_i64().unwrap();
+        assert!(until > AppState::now_ms());
+        for command in ["sect.xem", "sect.danhSach"] {
+            let view = handle(&state, &student_room, &student, command, &json!({}))
+                .await
+                .unwrap();
+            assert_eq!(view["ok"], true);
+            assert_eq!(
+                view["camDen"], until,
+                "{command} must keep the join countdown"
+            );
+            if command == "sect.danhSach" {
+                assert_eq!(view["ds"][0]["id"], sid);
+            }
+        }
+        assert_eq!(
+            handle(
+                &state,
+                &student_room,
+                &student,
+                "sect.xinVao",
+                &json!({"sectId":sid})
+            )
+            .await
+            .unwrap()["ok"],
+            false,
+            "the countdown must reflect the enforced admission rule"
+        );
+        assert_eq!(state.accounts.get(&student).unwrap().save, saved);
+        {
+            let mut room = student_room.write().await;
+            let player = room.players.get_mut(&student).unwrap();
+            assert_eq!(ban_until(player, until - 1), Some(until));
+            assert_eq!(ban_until(player, until), None);
+            player.save["flags"]["sect_ban_until"] = json!(AppState::now_ms() - 1);
+        }
+        for command in ["sect.xem", "sect.danhSach"] {
+            let view = handle(&state, &student_room, &student, command, &json!({}))
+                .await
+                .unwrap();
+            assert!(
+                view["camDen"].is_null(),
+                "expired bans must leave the search usable"
+            );
+        }
+        assert_eq!(state.accounts.get(&student).unwrap().save, saved);
+    }
+
+    #[tokio::test]
+    async fn activity_history_packets_describe_results_without_changing_saved_events() {
+        let (state, room, leader, sid) = mission_player().await;
+        let cases = [
+            (
+                json!({"viec":"tmc","kq":"thang","dich":"Thanh Son","diem":3,"so":10_000}),
+                "Tông Môn Chiến: thắng Thanh Son (+3 điểm), quỹ +10.000 Linh Thạch.",
+            ),
+            (
+                json!({"viec":"tmc","kq":"thua","dich":"Thanh Son","diem":0}),
+                "Tông Môn Chiến: thua Thanh Son (+0 điểm).",
+            ),
+            (
+                json!({"viec":"tmc","kq":"hoa","diem":1,"so":5_000}),
+                "Tông Môn Chiến: hoà đối thủ (+1 điểm), quỹ +5.000 Linh Thạch.",
+            ),
+            (
+                json!({"viec":"phong_dia","kq":"ghi","ai":"Minh","khu":4}),
+                "Phong Địa: Minh ghi danh Khu 4.",
+            ),
+            (
+                json!({"viec":"phong_dia","kq":"ghi","khu":4}),
+                "Phong Địa: trưởng lão ghi danh Khu 4.",
+            ),
+            (
+                json!({"viec":"phong_dia","kq":"huy","khu":4}),
+                "Phong Địa: rút Khu 4, hoàn cọc.",
+            ),
+            (
+                json!({"viec":"phong_dia","kq":"thang","khu":4}),
+                "Phong Địa: giành được Khu 4.",
+            ),
+            (
+                json!({"viec":"phong_dia","kq":"thua","khu":4,"so":125_000}),
+                "Phong Địa: thua Khu 4, hoàn 125.000 Linh Thạch.",
+            ),
+            (
+                json!({"viec":"tran_mach","kq":"mat","dich":"Thanh Son"}),
+                "Trụ Trấn Mạch: mất trụ vào tay Thanh Son.",
+            ),
+            (
+                json!({"viec":"tran_mach","kq":"mat"}),
+                "Trụ Trấn Mạch: mất trụ vào tay tông khác.",
+            ),
+            (
+                json!({"viec":"tran_mach","kq":"het_han"}),
+                "Trụ Trấn Mạch: giữ đủ 48 giờ, trụ về vô chủ.",
+            ),
+            (
+                json!({"viec":"tran_mach","kq":"chiem","dich":"Thanh Son"}),
+                "Trụ Trấn Mạch: chiếm trụ từ Thanh Son.",
+            ),
+            (
+                json!({"viec":"tran_mach","kq":"chiem"}),
+                "Trụ Trấn Mạch: chiếm trụ.",
+            ),
+            (
+                json!({"viec":"linh_thu","kq":"thang","dich":"Thanh Son","diem":600,"diemDich":420,"so":50_000}),
+                "Tranh Đoạt Linh Thụ: thắng Thanh Son 600 – 420, quỹ +50.000 Linh Thạch.",
+            ),
+            (
+                json!({"viec":"linh_thu","kq":"thua","diem":420,"diemDich":600}),
+                "Tranh Đoạt Linh Thụ: thua đối thủ 420 – 600.",
+            ),
+            (
+                json!({"viec":"linh_thu","kq":"hoa","diem":420,"diemDich":420}),
+                "Tranh Đoạt Linh Thụ: hoà đối thủ 420 – 420.",
+            ),
+            (
+                json!({"viec":"lam_lang","kq":"thang","so":3}),
+                "Bí Cảnh Lãm Làng: giữ trọn Linh Mạch (3 đồng môn).",
+            ),
+            (
+                json!({"viec":"lam_lang","kq":"thua"}),
+                "Bí Cảnh Lãm Làng: thất thủ.",
+            ),
+            (json!({"viec":"future_event"}), "Một việc của tông môn."),
+        ];
+        let events: Vec<_> = cases.iter().map(|(event, _)| event.clone()).collect();
+        state.sects.get_mut(&sid).unwrap().co["lichSu"] = json!(events);
+
+        let view = handle(&state, &room, &leader, "sect.xem", &json!({}))
+            .await
+            .unwrap();
+
+        let rows = view["tong"]["lichSu"].as_array().unwrap();
+        assert_eq!(rows.len(), cases.len());
+        for (row, (event, expected)) in rows.iter().zip(cases) {
+            assert_eq!(row["text"], expected, "{event}");
+            let mut original = row.clone();
+            original.as_object_mut().unwrap().remove("text");
+            assert_eq!(
+                original, event,
+                "history projection must preserve event metadata"
+            );
+        }
+        assert_eq!(state.sects.get(&sid).unwrap().co["lichSu"], json!(events));
     }
 
     #[tokio::test]

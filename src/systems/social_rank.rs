@@ -64,6 +64,13 @@ fn reputation(state: &AppState, s: &SectRecord, own: bool) -> Value {
         "ct":{"kn":kn,"tmc":tmc,"haSat":hasat,"linhThu":linhthu,"phongDia":phongdia,"diem":points}})
 }
 
+/// Use the same authoritative Uy Danh order as the public guild board.
+pub(super) fn sect_rank(state:&AppState,id:&str)->Option<usize>{
+    let mut rows:Vec<_>=state.sects.iter().map(|s|reputation(state,&s,false)).collect();
+    rows.sort_by(|a,b|number(b,"uyDanh").cmp(&number(a,"uyDanh")).then_with(||a["ten"].as_str().cmp(&b["ten"].as_str())).then_with(||a["id"].as_str().cmp(&b["id"].as_str())));
+    rows.iter().position(|r|r["id"]==id).map(|i|i+1)
+}
+
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
 const WEEK: i64 = 7 * DAY;

@@ -13,6 +13,8 @@ use std::sync::Arc;
 pub(crate) mod bi_tich;
 #[path = "cultivation_hau_ky.rs"]
 pub(crate) mod hau_ky;
+#[path = "cultivation_hon.rs"]
+pub(crate) mod hon;
 
 /// Apply an already validated breakthrough inside the caller's transaction.
 pub(crate) fn advance_realm(
@@ -791,6 +793,7 @@ pub fn handle_cultivation_cmd(
             | "hon.thinhChau"
             | "hon.thinhHoLo"
             | "hon.thinhNiemChau"
+            | "hon.luyen"
             | "hon.traVat"
             | "hon.tuDong"
             | "nghiep.cung"
@@ -813,6 +816,22 @@ pub fn handle_cultivation_cmd(
         return execute_cultivation_cmd(state, p, cmd, payload);
     }
 
+    let request = match hon::request(state, p, cmd, payload) {
+        Ok(request) => request,
+        Err(result) => return Some(result),
+    };
+    if let Some(mut result) = request
+        .as_ref()
+        .and_then(|request| hon::receipt(&p.save, request))
+    {
+        if result["ok"] == true {
+            push_player_state(p, cmd, None);
+            hon::send_snapshot(state, p);
+            result["hon"] = hon::snapshot(state, p);
+        }
+        return Some(result);
+    }
+
     // Existing command logic builds several ordered packets. Keep them off
     // the socket until the complete player mutation has committed.
     let (buffer_tx, mut packets) = tokio::sync::mpsc::unbounded_channel();
@@ -822,6 +841,9 @@ pub fn handle_cultivation_cmd(
             .unwrap_or_else(|| json!({"ok":false,"why":"Lệnh tu luyện không hợp lệ."}));
         if result["ok"] == true {
             crate::ws::refresh_public_appearance(state, p);
+            if let Some(request) = &request {
+                hon::remember(&mut p.save, request, &result);
+            }
         }
         p.tx = socket;
         let changed = result["ok"] == true;
@@ -1322,149 +1344,10 @@ fn execute_cultivation_cmd(
             Some(bi_tich::handle(state, p, cmd, payload))
         }
 
-        "hon.doiDao" => {
-            let sang = payload
-                .get("sang")
-                .and_then(|v| v.as_str())
-                .unwrap_or("chinh");
-            if !["chinh", "ma", "the", "hop", "nho", "huyet", "doc", "thien"].contains(&sang) {
-                return fail("Đạo lộ không hợp lệ.");
-            }
-            let now = AppState::now_ms();
-            if p.save
-                .get("flags")
-                .and_then(|f| f.get("doiDaoLuc"))
-                .and_then(Value::as_i64)
-                .map(|last| now - last < 86_400_000)
-                .unwrap_or(false)
-            {
-                return fail("Chưa hết thời gian chờ chuyển đạo.");
-            }
-            if !remove_bag_item(&mut p.save, "chuyen_dao_dan", 1) {
-                return fail("Cần Chuyển Đạo Đan.");
-            }
-            if p.save.get("flags").and_then(|v| v.as_object()).is_none() {
-                p.save["flags"] = json!({});
-            }
-            p.save["flags"]["dao"] = json!(sang);
-            p.save["flags"]["doiDaoLuc"] = json!(now);
-            push_player_state(p, "hon.doiDao", None);
-            send_to_player(
-                p,
-                &json!({
-                    "op": "hon",
-                    "act": "dao",
-                    "dao": sang
-                }),
-            );
-            Some(json!({
-                "ok": true,
-                "dao": sang,
-                "toast": "Đã chuyển đổi Đạo Lộ!"
-            }))
-        }
-
-        "hon.thinhHap" | "hon.thinhPhien" | "hon.thinhHoan" | "hon.thinhKet" | "hon.thinhThu"
-        | "hon.thinhChau" | "hon.thinhHoLo" | "hon.thinhNiemChau" => {
-            let (relic_id, dao_id) = match cmd {
-                "hon.thinhHap" => ("kiem_hap", "chinh"),
-                "hon.thinhPhien" => ("hon_phien", "ma"),
-                "hon.thinhHoan" => ("thiet_hoan", "the"),
-                "hon.thinhKet" => ("hong_loan_ket", "hop"),
-                "hon.thinhThu" => ("van_khuc_thu", "nho"),
-                "hon.thinhChau" => ("huyet_phach_chau", "huyet"),
-                "hon.thinhHoLo" => ("van_doc_ho_lo", "doc"),
-                _ => ("bo_de_niem_chau", "thien"),
-            };
-            let realm = p
-                .save
-                .get("realm")
-                .and_then(Value::as_str)
-                .unwrap_or("pham_nhan");
-            if !crate::systems::inventory::realm_at_least(realm, "truc_co_1")
-                || p.save.get("stage").and_then(Value::as_i64).unwrap_or(0) < 23
-            {
-                return fail("Cần Trúc Cơ và hoàn thành nhiệm vụ chính.");
-            }
-            if let Some(relics) = state
-                .world_data
-                .get("ChinhDao")
-                .and_then(|d| d.get("TIN_VAT_DAO"))
-                .and_then(Value::as_object)
-            {
-                if relics
-                    .values()
-                    .filter_map(Value::as_str)
-                    .any(|id| bag_item_count(&p.save, id) > 0)
-                {
-                    return fail("Đã mang tín vật đạo, cần trả tín vật trước.");
-                }
-            }
-            if bag_item_count(&p.save, relic_id) > 0 {
-                return fail("Đã có tín vật này.");
-            }
-            if stones_of(&p.save) < 4444 {
-                return fail("Cần 4.444 Linh Thạch.");
-            }
-            add_stones(&mut p.save, -4444);
-            add_bag_item(&mut p.save, relic_id, 1);
-            if p.save.get("flags").and_then(|v| v.as_object()).is_none() {
-                p.save["flags"] = json!({});
-            }
-            p.save["flags"]["dao"] = json!(dao_id);
-            push_player_state(p, cmd, None);
-            Some(json!({
-                "ok": true,
-                "itemId": relic_id,
-                "toast": "Đã thỉnh Tín Vật Đạo!"
-            }))
-        }
-
-        "hon.traVat" | "hon.tuDong" | "nghiep.cung" | "nghiep.uongDan" => {
-            if cmd == "hon.traVat" {
-                if let Some(relics) = state
-                    .world_data
-                    .get("ChinhDao")
-                    .and_then(|d| d.get("TIN_VAT_DAO"))
-                    .and_then(Value::as_object)
-                {
-                    for id in relics.values().filter_map(Value::as_str) {
-                        let qty = bag_item_count(&p.save, id);
-                        if qty > 0 {
-                            remove_bag_item(&mut p.save, id, qty);
-                        }
-                    }
-                }
-                if let Some(flags) = p.save.get_mut("flags").and_then(Value::as_object_mut) {
-                    flags.remove("dao");
-                }
-            } else if cmd == "nghiep.cung" || cmd == "nghiep.uongDan" {
-                let reduction = if cmd == "nghiep.cung" {
-                    if stones_of(&p.save) < 500 {
-                        return fail("Cần 500 Linh Thạch.");
-                    }
-                    add_stones(&mut p.save, -500);
-                    10
-                } else {
-                    if !remove_bag_item(&mut p.save, "tay_tam_dan", 1) {
-                        return fail("Không có Tẩy Tâm Đan.");
-                    }
-                    100
-                };
-                let debt = p
-                    .save
-                    .get("satNghiep")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0)
-                    .saturating_sub(reduction)
-                    .max(0);
-                p.save["satNghiep"] = json!(debt);
-                if debt < 80 {
-                    p.save["coDen"] = json!(false);
-                }
-            }
-            push_player_state(p, cmd, None);
-            Some(json!({ "ok": true }))
+        "hon.doiDao" | "hon.thinhHap" | "hon.thinhPhien" | "hon.thinhHoan" | "hon.thinhKet"
+        | "hon.thinhThu" | "hon.thinhChau" | "hon.thinhHoLo" | "hon.thinhNiemChau"
+        | "hon.luyen" | "hon.traVat" | "hon.tuDong" | "nghiep.cung" | "nghiep.uongDan" => {
+            Some(hon::execute(state, p, cmd, payload))
         }
 
         "dao.muaDan" => {
@@ -1681,7 +1564,7 @@ mod audit_tests {
                 p.y = 12.0 * 32.0 + 16.0;
             }
             p.save["bag"] = json!({
-                "tay_linh_can_dan":1,"bi_tich_hoa_cau":1,"chuyen_dao_dan":1,"tay_tam_dan":1,
+                "tay_linh_can_dan":1,"bi_tich_hoa_cau":1,"chuyen_dao_dan":1,"tay_tam_dan":1,"kiem_hap":1,
                 "manh_bi_tich_thuong":1,"manh_bi_tich_ha":1,
                 "truc_co_thao":3,"dia_linh_qua":3,"co_bich_moc":3,"linh_ngu":3
             });
@@ -2206,7 +2089,7 @@ mod audit_tests {
             handle_cultivation_cmd(&state, &mut p, "nghiep.cung", &json!({})).unwrap()["ok"],
             true
         );
-        assert_eq!(p.save["satNghiep"], 240);
+        assert_eq!(p.save["satNghiep"], 249);
         assert_eq!(p.save["stones"], 0);
         assert_eq!(
             handle_cultivation_cmd(&state, &mut p, "nghiep.cung", &json!({})).unwrap()["ok"],

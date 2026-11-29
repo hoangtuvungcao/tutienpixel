@@ -41,6 +41,7 @@ Chạy lại seed giữ runtime, catalog và cấu hình đang có. Sao lưu dat
 
 - `src/`: server Rust, REST/WebSocket và các hệ thống gameplay.
 - `frontend/`: React/TypeScript, test frontend và engine JavaScript trong `frontend/src/engine/`.
+- `frontend/tooling/`: mã nguồn hỗ trợ Vite; không phải output/cache để dọn. Helper proxy hiện ở `backend-target.mjs`.
 - `web/`: tài nguyên web được server phân phối; build frontend cập nhật output.
 - `database.sql`: schema `pixel`, seed catalog và cấu hình mặc định của game. SQL được nhúng vào binary khi build và áp dụng trong giao dịch khi server khởi động.
 - `data/vetnut_public.json`: dữ liệu tĩnh công khai của năm bản đồ Vết Nứt, được nhúng vào binary khi build; Docker chỉ đưa riêng catalog này vào build context. Đây không phải dữ liệu người chơi hoặc kho lưu runtime.
@@ -72,7 +73,14 @@ docker compose --env-file .env ps
 
 Lệnh tạo khóa từ chối ghi đè file đã có; giữ nguyên khóa PostgreSQL khi dùng lại volume. Thư mục `0700` bảo vệ khóa trên host, còn file `0444` cho phép UID không đặc quyền trong container đọc Compose secret.
 
-Sửa `CORS_ALLOWED_ORIGINS` trong `.env` thành origin HTTPS thật. Đặt `WS_MAX_CONNECTIONS` sau khi đo đúng release, PostgreSQL Pixel riêng và VPS đích; chưa có phép đo đó thì chưa mở production. Compose đặt project mặc định `tutienpixel`, chỉ publish game server lên `127.0.0.1:3001`; database, network, volume và secret riêng với H5. Đặt reverse proxy TLS phía trước, giữ PostgreSQL trên mạng nội bộ và không đưa `.env`/`.secrets/` vào Git. Sao lưu PostgreSQL bằng `pg_dump` và thử khôi phục; volume không thay thế backup off-host. `pixel-runtime-data` là thư mục bổ trợ tương thích cho asset/tooling, không chứa trạng thái game. Khi bind-mount thư mục bổ trợ thay cho named volume, cấp quyền ghi cho UID/GID `10001`. Dùng `docker compose down` để dừng; không xóa volumes nếu cần giữ dữ liệu.
+Sửa `CORS_ALLOWED_ORIGINS` trong `.env` thành origin HTTPS thật. Đặt `WS_MAX_CONNECTIONS` sau khi đo đúng release, PostgreSQL Pixel riêng và VPS đích; chưa có phép đo đó thì chưa mở production. Compose đặt project mặc định `tutienpixel`, chỉ publish game server lên `127.0.0.1:3001`; database, network, volume và secret riêng với H5. Đặt reverse proxy TLS phía trước, giữ PostgreSQL trên mạng nội bộ và không đưa `.env`/`.secrets/` vào Git. Backup PostgreSQL bằng archive custom-format và diễn tập restore cách ly; volume không thay thế backup off-host. Chạy từ thư mục repo, với PostgreSQL Compose đang chạy:
+
+```sh
+./scripts/backup-compose-db.sh /secure/backups/pixel-2026-11-29.dump
+./scripts/restore-rehearsal.sh /secure/backups/pixel-2026-11-29.dump
+```
+
+Backup từ chối ghi đè, tạo file mode `0600`, kiểm tra archive rồi mới công bố và in SHA-256. Archive chứa thông tin người chơi; lưu ở nơi hạn chế truy cập, mã hóa khi chuyển/lưu off-host và không commit vào Git. Restore rehearsal dùng một PostgreSQL 16 mới, `--network none`, không publish port/volume và chỉ khôi phục vào database mới trong container tạm; nó không đọc `.env`/Compose hay kết nối production. Nó kiểm tra archive và sự hiện diện của bảng ứng dụng nhưng không thay thế một cuộc diễn tập phục hồi production/staging hoặc xác nhận backup off-host. Không khôi phục đè lên database đang phục vụ người chơi. `pixel-runtime-data` là thư mục bổ trợ tương thích cho asset/tooling, không chứa trạng thái game. Khi bind-mount thư mục bổ trợ thay cho named volume, cấp quyền ghi cho UID/GID `10001`. Dùng `docker compose down` để dừng; không xóa volumes nếu cần giữ dữ liệu.
 
 Nếu hai game cùng chạy trên VPS **2 vCPU / 2 GiB**, có thể áp dụng ngân sách riêng bằng `docker compose -f compose.yaml -f compose.vps-small.yaml up --detach --wait`. Mỗi game giới hạn 0,75 CPU/512 MiB và PostgreSQL riêng 0,25 CPU/256 MiB, không swap; tổng hai stack là 2 CPU/1.536 MiB, còn 512 MiB dự trù cho host và TLS. [Workload đồng thời ngày 29/11](docs/capacity-dual-2026-11-29.md) đã đạt 5 H5 + 10 Pixel trong 180 giây trên đúng release; chưa chứng minh trần CCU hoặc phần dự trù host trên VPS đích. Build image trên máy build/CI rồi chuyển lên VPS nhỏ; chọn giới hạn người chơi sau khi đo trên cấu hình vận hành thực tế.
 
@@ -84,6 +92,7 @@ Compose là cấu hình single-instance tham khảo, không tự cung cấp TLS,
 
 ```sh
 make build-bundles     # web, backend và gói staging PC/mobile
+make release-backend  # riêng server release, Cargo.lock cố định
 make build-all         # thêm Linux AppImage và Android debug APK
 make build-desktop-win # Windows NSIS installer
 make ios-open          # chỉ trên macOS có Xcode; mở project để archive/ký
@@ -91,7 +100,20 @@ make ios-open          # chỉ trên macOS có Xcode; mở project để archive
 
 `build-all` chưa gọi target Windows, nên cần chạy `build-desktop-win` riêng. Các vỏ Electron/Capacitor kết nối tới máy chủ game, không đóng gói backend. Capacitor dùng URL emulator làm mặc định development; với máy chủ thật, đặt `GAME_SERVER_URL=https://...` và `APP_ENV=production` khi chạy bước build/sync native — thiếu URL hoặc dùng HTTP sẽ bị từ chối. APK hiện là debug; ký Android/iOS release, kiểm thử thiết bị và phát hành vẫn cần chứng chỉ/cấu hình riêng.
 
+`build-backend` giữ profile debug cho phát triển; `release-backend` và `build-bundles` dùng profile release. Các target này đều khóa dependency bằng `--locked` và chỉ biên dịch binary `tutienpixel-server`. Xem [ranh giới source, runtime và output](docs/build-layout.md) trước khi đổi tên hoặc dọn build/cache.
+
 Android dùng Capacitor 7, JDK 21 và Android SDK 35; hỗ trợ từ Android 6 (API 23). Gradle 8.11.1 được tải qua wrapper trong repo. Bộ công cụ desktop/mobile yêu cầu Node.js từ 22.12.
+
+APK/AAB release phải được ký bằng keystore do chủ sở hữu phát hành quản lý; không tạo key mặc định và không commit keystore hoặc mật khẩu vào repo. Gradle đọc `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` và `ANDROID_KEY_PASSWORD` từ môi trường. Thiếu bất kỳ giá trị nào, `assembleRelease`/`bundleRelease` sẽ dừng trước khi tạo artifact; build/sync debug vẫn dùng được không cần các biến này. Tạo và sao lưu keystore bằng quy trình bảo mật của nhà phát hành; trong CI dùng secret store của nền tảng và không in các giá trị ra log. Ví dụ build AAB sau khi đã cấu hình URL HTTPS production và bốn secret:
+
+```sh
+cd mobile
+APP_ENV=production GAME_SERVER_URL=https://game.example.com npm run sync
+cd android
+./gradlew bundleRelease
+```
+
+Artifact AAB sẽ nằm dưới `mobile/android/app/build/outputs/bundle/release/`. Không phân phối cho người chơi trước khi xác minh chữ ký, phiên bản, URL server và cài/chạy thử trên thiết bị thật.
 
 GitHub Actions tự chạy test, build và kiểm tra PostgreSQL dùng một lần khi push/PR (`.github/workflows/ci.yml`). Workflow này không đo tải production. Workflow thủ công **iOS build** chạy trên runner macOS: tạo repository secret `GAME_SERVER_URL` (HTTPS), vào **Actions → iOS build → Run workflow**; artifact trả về là app iOS Simulator chưa ký. IPA cho thiết bị/TestFlight vẫn cần Apple certificate và provisioning profile.
 

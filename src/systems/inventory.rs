@@ -10,8 +10,10 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod alchemy_rules;
 #[path = "inventory_boxes.rs"]
 mod boxes;
+mod disposal_rules;
 mod fishing_rules;
 mod quest_rules;
 mod seed_rules;
@@ -766,13 +768,16 @@ pub fn tick_food(p: &mut OnlinePlayer, state: &AppState, dt: f64, now_ms: i64) -
         p.save["food"] = Value::Object(cleaned);
     }
     if p.hp < p.hp_max {
-        p.hp = (p.hp + p.hp_max * hp / 100.0 * dt).min(p.hp_max);
+        p.hp = (p.hp
+            + p.hp_max * hp / 100.0 * dt * crate::systems::combat::healing_multiplier(p, now_ms))
+        .min(p.hp_max);
     }
     if p.mp_max > 0.0 {
         p.mp = (p.mp + mp * dt).min(p.mp_max);
     }
     p.sp = (p.sp + sp * dt).min(p.sp_max);
-    p.bp = (p.bp + bp * dt).min(p.bp_max);
+    p.bp = (p.bp + bp * dt * crate::systems::combat::shield_healing_multiplier(p, now_ms))
+        .min(p.bp_max);
     changed || hp > 0.0 || mp > 0.0 || sp > 0.0 || bp > 0.0
 }
 
@@ -1037,6 +1042,23 @@ fn execute_inventory_cmd(
         return Some(talisman_rules::use_talisman(
             state, room, player_id, payload,
         ));
+    }
+    if matches!(cmd, "khoiloi.goi" | "khoiloi.thu") {
+        return Some(crate::systems::combat::puppet_command(
+            state,
+            room,
+            player_id,
+            cmd,
+            payload,
+            AppState::now_ms(),
+        ));
+    }
+    if cmd == "loot.pick" {
+        if let Some(reply) = crate::systems::social_activities::hac_thi_pick_loot(
+            state, room, player_id, payload, AppState::now_ms(),
+        ) {
+            return Some(reply);
+        }
     }
     let p = room.players.get_mut(player_id)?;
     if let Some(result) = seed_rules::handle(state, p, cmd, payload, AppState::now_ms()) {
@@ -1311,6 +1333,9 @@ fn execute_inventory_cmd(
             let Some(qty) = requested_qty(payload, "qty") else {
                 return fail("Số lượng không hợp lệ.");
             };
+            if !disposal_rules::can_discard(state, &p.save, item_id) {
+                return fail("Vật phẩm này cần giữ cho tiến trình, không thể vứt bỏ.");
+            }
             if !remove_bag_item(&mut p.save, item_id, qty) {
                 return fail("Không có vật phẩm trong túi.");
             }
@@ -1399,9 +1424,7 @@ fn execute_inventory_cmd(
             Some(json!({ "ok": true, "toast": "Đã mở thêm ô hành trang!" }))
         }
 
-        "bag.useItem" => {
-            fail("Vật phẩm này phải được dùng qua chức năng tương ứng; mở hộp chưa hỗ trợ.")
-        }
+        "bag.useItem" => fail("Hãy dùng vật phẩm qua chức năng tương ứng."),
 
         "loot.pick" => {
             let loot_id = payload
@@ -1472,12 +1495,13 @@ fn execute_inventory_cmd(
                 .or_else(|| payload.get("id"))
                 .or_else(|| payload.get("itemId"))
                 .and_then(|v| v.as_str())
-                .unwrap_or("tay_tuy_thang");
-            let qty = payload
-                .get("n")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(1)
-                .clamp(1, 99) as u32;
+                .unwrap_or("");
+            let Some(qty) = requested_qty(payload, "n").filter(|qty| *qty <= 99) else {
+                return fail("Số lượng không hợp lệ.");
+            };
+            if !alchemy_rules::near_cauldron(state, p) {
+                return fail("Phải đứng gần Đan Lô để luyện đan hoặc chế phù.");
+            }
             if recipe_id == "dinh_co_dan" {
                 let result = crate::systems::cultivation::hau_ky::brew(state, p, qty);
                 if result["ok"] == true {
@@ -1485,32 +1509,11 @@ fn execute_inventory_cmd(
                 }
                 return Some(result);
             }
-            let recipe = match brew_recipe(recipe_id) {
-                Some(r) => r,
-                None => return fail("Không có đan phương này."),
-            };
-            if let Some((miss, need)) = recipe
-                .iter()
-                .find(|(id, n)| bag_item_count(&p.save, id) < n * qty)
-            {
-                return Some(
-                    json!({ "ok": false, "why": format!("Thiếu nguyên liệu: {} (cần {})", miss, need * qty) }),
-                );
+            let result = alchemy_rules::brew(state, p, recipe_id, qty, rand::random::<f64>);
+            if result["ok"] == true {
+                push_player_state(p, "brew", None);
             }
-            for (id, n) in recipe {
-                remove_bag_item(&mut p.save, id, n * qty);
-            }
-            add_bag_item(&mut p.save, recipe_id, qty);
-            if p.save.get("flags").and_then(|v| v.as_object()).is_none() {
-                p.save["flags"] = json!({});
-            }
-            p.save["flags"][format!("brewed_{}", recipe_id)] = json!(true);
-            push_player_state(p, "brew", None);
-            Some(json!({
-                "ok": true,
-                "itemId": recipe_id,
-                "toast": "Luyện đan thành công!"
-            }))
+            Some(result)
         }
 
         "talisman.buy" | "formation.buy" | "food.buy" => {
@@ -2202,7 +2205,7 @@ mod tests {
     use crate::state::{test_support, GroundLoot};
     use tokio::sync::RwLock;
 
-    async fn fixture() -> (Arc<AppState>, Arc<RwLock<MapRoom>>) {
+    pub(super) async fn fixture() -> (Arc<AppState>, Arc<RwLock<MapRoom>>) {
         let state = test_support::state();
         let room = state.get_or_create_room("tan_vien", 1);
         let player = test_support::player(&state);
@@ -2234,7 +2237,7 @@ mod tests {
             .insert("test-player".into(), player);
         (state, room)
     }
-    async fn call(
+    pub(super) async fn call(
         state: &Arc<AppState>,
         room: &Arc<RwLock<MapRoom>>,
         cmd: &str,

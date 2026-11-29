@@ -16,6 +16,7 @@ try {
 !function (n) {
     "use strict";
     var e = n.Game = { scene: null, running: !1, time: 0, paused: !1, crashed: !1, dem: { raf: 0, ve: 0, msCn: 0, msVe: 0 } }, t = 0, i = null, r = 0, o = !1, sceneChange = 0, sceneTimer = null, a = n.Probe || { on: !1, KIND: {}, now: function () { return 0; }, time: function () { }, sample: function () { }, count: function () { }, warn: function () { } };
+    var startupPresented = !1;
     function c(t, i) { e.scene && e.scene.exit && e.scene.exit(), n.Input.resetAll(), e.scene = t, t && t.enter && t.enter(i || {}); }
     function u() { !o && e.running && (o = !0, requestAnimationFrame(p)); }
     e.init = function () { return i = document.getElementById("fade"), e; }, e.changeScene = function (n, e, t) {
@@ -62,6 +63,10 @@ try {
                 else
                     e.time += s * l;
                 n.Renderer.present(), r = 0;
+                if (!startupPresented && e.scene === n.SceneWorld && n.StartupPerformance && (!n.LoadingScreen || !n.LoadingScreen.visible)) {
+                    startupPresented = !0;
+                    n.StartupPerformance.mark("first-playable");
+                }
                 var x = performance.now();
                 if (e.dem.ve++, e.dem.msCn += y - v, e.dem.msVe += x - y, a.on) {
                     var T = a.now();
@@ -124,6 +129,7 @@ try {
         if (optional && !n[name]) return;
         initializeOnce(name, function () { n[name].init(canvas); });
     }
+    function markStartup(stage) { n.StartupPerformance && n.StartupPerformance.mark(stage); }
     function initializeAuth() {
         if (!authPromise) authPromise = Promise.resolve().then(function () { return n.Auth.init(); }).catch(function (error) {
             authPromise = null;
@@ -177,6 +183,7 @@ try {
     function e() {
         if (bootPromise) return bootPromise;
         bootPromise = Promise.resolve().then(function () {
+            markStartup("init-start");
             var canvas = document.getElementById("game-canvas");
             initializeModule("LoadingScreen");
             initializeModule("Audio");
@@ -189,8 +196,12 @@ try {
             ["BiTichLuc", "WorldMap", "Hotbar", "TalismanBar", "FormationUI", "QuickSlots", "DownedUI", "Chat", "DaiHoiUI"].forEach(function (name) { initializeModule(name); });
             ["TongMonChienUI", "ChienTruongUI", "TamLoUI", "InspectUI"].forEach(function (name) { initializeModule(name, void 0, !0); });
             initializeOnce("world-theme", function () { n.Palette.setWorldTheme(n.Utils.store.get(n.CONFIG.THEME_KEY, "moc")); n.Tileset.build(); });
+            markStartup("init-ready");
             n.LoadingScreen.show("Đang khai mở Tiên Đồ…");
-            if (!coreReady) return n.Assets.loadCore(n.LoadingScreen.phase("Đang khai mở Tiên Đồ…", 0, .45)).then(function () { n.Tileset.build(); coreReady = !0; });
+            if (!coreReady) {
+                markStartup("core-assets-start");
+                return n.Assets.loadCore(n.LoadingScreen.phase("Đang khai mở Tiên Đồ…", 0, .45)).then(function () { n.Tileset.build(); coreReady = !0; markStartup("core-assets-ready"); });
+            }
         }).then(function () {
             initializeOnce("Game.start", function () { n.Game.start(); });
             return selectEntry();
@@ -220,7 +231,7 @@ try {
     function l() { return n.CloudSave.pull().then(function (e) { if (e.error) throw new Error(e.error); n.CloudSave.start(); return enterSelected(e.found, !1); }); }
     function h(e) { if (!n.__daXemTienTruyen && n.ScenePrologue && "undefined" != typeof location && /(?:^|[?&])tientruyen=1(?:&|$)/.test(location.search || ""))
         return n.__daXemTienTruyen = !0, n.LoadingScreen.hide(), void n.Game.changeScene(n.ScenePrologue, { cfg: n.Utils.store.get(n.CONFIG.STORAGE_KEY, null) || n.DEFAULT_CHARACTER, onDone: function () { h(e); } }, !0); if (!e)
-        return n.LoadingScreen.hide(), n.Game.changeScene(n.SceneCharCreate, null, !0), void n.Assets.idle(function () { n.Assets.ensureMap(n.SceneWorld.startMapData()); }); var t = n.SceneWorld.startMapData(); n.LoadingScreen.show(); var i = n.LoadingScreen.phase("Đang tới " + (t.name || "thế giới") + "…", .45, 1); return n.Assets.ensureMap(t, i, !0).then(function () { return n.SceneWorld.nuongNenDau(t); }).then(function () {
+        return n.LoadingScreen.hide(), n.Game.changeScene(n.SceneCharCreate, null, !0), void n.Assets.idle(function () { n.Assets.ensureMap(n.SceneWorld.startMapData()); }); markStartup("world-requested"); var t = n.SceneWorld.startMapData(); n.LoadingScreen.show(); var i = n.LoadingScreen.phase("Đang tới " + (t.name || "thế giới") + "…", .45, 1); return n.Assets.ensureMap(t, i, !0).then(function () { markStartup("world-assets-ready"); return n.SceneWorld.nuongNenDau(t); }).then(function () {
             // A reconnect can replace the queued server map while its images
             // are loading. SceneWorld.enter reads that newest destination too.
             var latest = n.SceneWorld.startMapData();

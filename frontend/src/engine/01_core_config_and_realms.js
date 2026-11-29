@@ -5659,9 +5659,12 @@ try {
 // ============================================================================
 !function (e) {
     "use strict";
-    var t = e.ASSET_MANIFEST || null, n = e.ASSET_VERSIONS || null, s = e.Assets = { images: {}, missing: [], pending: 0, ready: !1, TIMEOUT_MS: 15e3, HEAVY_BYTES: 65536, BUDGET_BYTES: 25165824, MAX_PARALLEL: 6, GUESS_BYTES: 24576, REQUEST_COST: 6144 }, a = s.PRIO = { CRITICAL: 0, NORMAL: 1, PREFETCH: 2 }, r = [[], [], []], i = {}, o = 0;
+    var t = e.ASSET_MANIFEST || null, n = e.ASSET_VERSIONS || null, s = e.Assets = { images: {}, missing: [], pending: 0, ready: !1, TIMEOUT_MS: 15e3, HEAVY_BYTES: 65536, BUDGET_BYTES: 25165824, MAX_PARALLEL: 6, PREFETCH_PARALLEL: 2, GUESS_BYTES: 24576, REQUEST_COST: 6144 }, a = s.PRIO = { CRITICAL: 0, NORMAL: 1, PREFETCH: 2 }, r = [[], [], []], i = {}, o = 0;
     function u() { for (var e = 0; e < r.length; e++)
         for (; r[e].length;) {
+            // Neighbor-map warming must leave download slots available for a
+            // newly entered map or an effect requested by active gameplay.
+            if (e === a.PREFETCH && o >= Math.max(1, Math.min(s.PREFETCH_PARALLEL, s.MAX_PARALLEL - 1))) return null;
             var t = r[e].shift();
             if (t.lane === e && !t.started)
                 return t;
@@ -5697,7 +5700,7 @@ try {
                 return c(e), void n(null);
             var a = i[e];
             if (a)
-                return o < a.lane && !a.started && (a.lane = o, r[o].push(a)), void a.waiting.push(n);
+                return o < a.lane && !a.started && (a.lane = o, r[o].push(a), p()), void a.waiting.push(n);
             a = i[e] = { path: e, lane: o, started: !1, waiting: [n] }, s.pending++, r[o].push(a), p();
         }
     else

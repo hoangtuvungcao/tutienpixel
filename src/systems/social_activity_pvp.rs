@@ -379,6 +379,98 @@ fn sync(room: &mut MapRoom, session: &Value) {
     }
 }
 
+fn war_ghost(p: &OnlinePlayer, session: &Value) -> bool {
+    managed(p)
+        && session["kind"] == "chientruong"
+        && session["done"] != true
+        && p.save[SAVE]["id"] == session["id"]
+        && p.save[SAVE]["active"] == true
+        && p.save[SAVE]["abandoned"] != true
+        && p.save[SAVE]["done"] != true
+        && participant(session, &p.id)
+            .is_some_and(|m| m["lives"].as_u64() == Some(0) && m["abandoned"] != true)
+}
+
+/// An eliminated participant remains in the same match as a harmless camera.
+/// The target is personal state: shared roster updates must never replace it.
+fn refresh_war_ghosts(room: &mut MapRoom, session: &Value, now: i64, rotate: Option<(&str, i64)>) {
+    if session["kind"] != "chientruong" || session["done"] == true {
+        return;
+    }
+    let candidates: Vec<_> = session["roster"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["lives"].as_u64().unwrap_or(0) > 0 && m["abandoned"] != true)
+        .filter_map(|m| {
+            let p = room.players.get(m["id"].as_str()?)?;
+            (p.save[SAVE]["id"] == session["id"]
+                && p.save[SAVE]["active"] == true
+                && p.map_id == room.map_id
+                && p.khu == room.khu
+                && p.id == p.user_id
+                && !p.downed
+                && p.hp > 0.0
+                && p.x.is_finite()
+                && p.y.is_finite())
+            .then(|| json!({"id":p.id,"ten":p.name,"x":p.x,"y":p.y}))
+        })
+        .collect();
+    let living = session["roster"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["lives"].as_u64().unwrap_or(0) > 0 && m["abandoned"] != true)
+        .count();
+    for p in room.players.values_mut().filter(|p| war_ghost(p, session)) {
+        if p.map_id != room.map_id || p.khu != room.khu {
+            continue;
+        }
+        let current = candidates
+            .iter()
+            .position(|m| m["id"] == p.save[SAVE]["watch"]["id"]);
+        let next = match (current, rotate.filter(|(id, _)| *id == p.id)) {
+            (Some(index), Some((_, direction))) if !candidates.is_empty() => {
+                (index as i64 + direction.signum()).rem_euclid(candidates.len() as i64) as usize
+            }
+            (Some(index), _) => index,
+            _ => 0,
+        };
+        let watch = candidates
+            .get(next)
+            .cloned()
+            .unwrap_or_else(|| json!({"id":null,"ten":"Đang chờ người chơi hồi sinh"}));
+        p.save[SAVE]["watch"] = watch.clone();
+        p.save[SAVE]["channel"] = Value::Null;
+        if let Some((x, y)) = watch["x"].as_f64().zip(watch["y"].as_f64()) {
+            p.x = x;
+            p.y = y;
+        }
+        if p.save[SAVE]["ghostEntered"] != true {
+            p.save[SAVE]["ghostEntered"] = json!(true);
+            send_to_player(
+                p,
+                &json!({"op":"chientruong","act":"loai","serverNow":now,
+                "hang":living+1,"soNguoi":session["roster"].as_array().map(Vec::len).unwrap_or(0),
+                "haSat":p.save[SAVE]["kills"]}),
+            );
+        }
+        send_war_ghost(p, now);
+    }
+}
+
+fn send_war_ghost(p: &OnlinePlayer, now: i64) {
+    send_to_player(p, &json!({"op":"chientruong","act":"bong","serverNow":now}));
+    let mut packet = p.save[SAVE]["watch"].clone();
+    if !packet.is_object() {
+        packet = json!({"id":null,"ten":"Đang tìm người chơi để xem"});
+    }
+    packet["op"] = json!("chientruong");
+    packet["act"] = json!("xem");
+    packet["serverNow"] = json!(now);
+    send_to_player(p, &packet);
+}
+
 fn finish(session: &mut Value, winner: Option<String>, now: i64) {
     if session["done"] == true {
         return;
@@ -584,6 +676,7 @@ pub(in super::super) fn record_activity_damage(
     last_survivor(&mut session, now);
     session["revision"] = json!(session["revision"].as_u64().unwrap_or(0) + 1);
     sync(room, &session);
+    refresh_war_ghosts(room, &session, now, None);
 }
 
 pub(in super::super) fn record_enemy_damage(session: &mut Value, attacker: &str, loss: f64) {
@@ -766,6 +859,9 @@ fn send_entry(p: &OnlinePlayer, now: i64) {
             "t0":s["start"],"r0":1920,"tam":{"x":2048,"y":2048},
             "ds":RINGS.iter().map(|(_,_,_,factor,_)|json!({"x":2048,"y":2048,"r":1920.0*factor})).collect::<Vec<_>>()}),
         );
+        if s["spectator"] == true && s["active"] == true && s["done"] != true {
+            send_war_ghost(p, now);
+        }
     } else {
         send_to_player(
             p,
@@ -993,6 +1089,9 @@ fn tick_inner(state: &AppState, room: &mut MapRoom, now: i64) {
             session["revision"] = json!(session["revision"].as_u64().unwrap_or(0) + 1);
         }
         sync(room, &session);
+        if due || session != previous {
+            refresh_war_ghosts(room, &session, now, None);
+        }
         if session["done"] != true {
             load_stage(state, room, &session);
         }
@@ -1086,6 +1185,7 @@ fn handle_inner(
                 project(p, &session);
                 p.save[SAVE]["pendingWarp"] = destination;
                 send_entry(p, now);
+                refresh_war_ghosts(room, &session, now, None);
             }
             return json!({"ok":true,"queued":room.players[player].save[SAVE]["phase"]=="queue"});
         }
@@ -1106,6 +1206,27 @@ fn handle_inner(
     }
     if !managed(p) || p.save[SAVE]["kind"] != kind {
         return fail("Chưa tham gia hoạt động này.");
+    }
+    if action == "theoDoi" {
+        let session = shared_from(state, p);
+        if kind != "chientruong"
+            || !war_ghost(p, &session)
+            || now >= session["end"].as_i64().unwrap_or(0)
+            || p.map_id != room.map_id
+            || p.khu != room.khu
+            || p.map_id != session["map"].as_str().unwrap_or("")
+            || session["khu"].as_u64() != Some(p.khu as u64)
+        {
+            return fail("Chỉ người đã bị loại trong trận này được theo dõi.");
+        }
+        sync(room, &session);
+        refresh_war_ghosts(
+            room,
+            &session,
+            now,
+            Some((player, payload["huong"].as_i64().unwrap_or(1))),
+        );
+        return json!({"ok":true,"watch":room.players[player].save[SAVE]["watch"]});
     }
     if matches!(action, "roi" | "huy" | "thoiXem" | "dauHang") {
         if p.save[SAVE]["phase"] == "queue" {
@@ -1206,6 +1327,15 @@ pub(in super::super) fn handle(
         action,
         "xem" | "bang" | "bxh" | "quay" | "xemDau" | "dsTran"
     ) {
+        let p = &room.players[player];
+        if kind == "chientruong"
+            && managed(p)
+            && p.save[SAVE]["active"] == true
+            && p.save[SAVE]["phase"] != "queue"
+            && p.save[SAVE]["done"] != true
+        {
+            send_entry(p, now);
+        }
         return Some(status(state, room, &room.players[player], kind, now));
     }
     if action == "muaVe" {
@@ -1332,3 +1462,7 @@ pub(super) fn remember_command(p: &mut OnlinePlayer, receipt: CommandReceipt, re
 #[cfg(test)]
 #[path = "social_activity_pvp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "social_activity_pvp_spectator_tests.rs"]
+mod spectator_tests;

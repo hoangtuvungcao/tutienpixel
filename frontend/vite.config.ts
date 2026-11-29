@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'node:fs';
 import { validateWebBundle } from '../scripts/package-web.mjs';
-import { resolveBackendTarget } from './build/backendTarget.mjs';
+import { resolveBackendTarget } from './tooling/backend-target.mjs';
+import { frontendReleasePlugin } from '../scripts/frontend-release.mjs';
 
 export default defineConfig(async ({ command }) => {
   const backend = await resolveBackendTarget({
@@ -22,7 +23,7 @@ export default defineConfig(async ({ command }) => {
     }
   };
   return {
-  plugins: [react(), {
+  plugins: [react(), frontendReleasePlugin({ extraPaths: ['styles', 'manifest.webmanifest'] }), {
     name: 'serve-local-game-styles',
     configureServer(server) {
       const styleRoot = path.resolve(__dirname, '../web/styles');
@@ -49,14 +50,18 @@ export default defineConfig(async ({ command }) => {
     apply: 'build',
     // CSS and art remain server-owned files in web/. Check them after Vite
     // writes its chunks so missing runtime files still make the build fail.
-    closeBundle() { validateWebBundle(path.resolve(__dirname, '../web')); }
+    closeBundle() { validateWebBundle(path.resolve(__dirname, '../web'), { requireReleaseManifest: true }); }
   }],
   publicDir: false,
+  worker: {
+    format: 'es',
+    rollupOptions: { output: { hashCharacters: 'hex', entryFileNames: 'js/workers/[name]-[hash].js', chunkFileNames: 'js/workers/[name]-[hash].js' } }
+  },
   build: {
     outDir: path.resolve(__dirname, '../web'),
     emptyOutDir: false,
     // Production output should not ship the readable development bundle.
-    // Keep filenames and asset layout stable so server/mobile packaging stays unchanged.
+    // Keep public entrypoints stable; internal hashed URLs pin the build's bytes.
     minify: true,
     sourcemap: false,
     chunkSizeWarningLimit: 20000,
@@ -66,9 +71,10 @@ export default defineConfig(async ({ command }) => {
         admin: path.resolve(__dirname, 'admin.html'),
       },
       output: {
+        hashCharacters: 'hex',
         entryFileNames: (chunk) => chunk.name === 'game' ? 'js/app.js' : 'js/[name].js',
-        chunkFileNames: 'js/[name].js',
-        assetFileNames: 'assets/[name].[ext]',
+        chunkFileNames: 'js/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
         manualChunks(id) {
           if (id.includes('node_modules')) {
             return 'react-vendor';

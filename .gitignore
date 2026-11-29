@@ -8,12 +8,17 @@ node_modules/
 /desktop/release/
 /desktop/dist/
 /frontend/dist/
+/frontend/.cache/
 /mobile/www/
 /mobile/android/.gradle/
 /mobile/android/build/
 /mobile/android/app/build/
 /mobile/android/local.properties
 /mobile/native-validation-*/
+
+# Generated delivery sidecars; web/styles/*.css originals remain source/runtime.
+/web/styles/**/*.css.br
+/web/styles/**/*.css.gz
 
 # Logs & temporary files
 *.log

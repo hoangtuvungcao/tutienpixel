@@ -45,7 +45,9 @@ pub fn tick_talisman_status(p: &mut OnlinePlayer, dt: f64, now_ms: i64) -> bool 
                 let live_end = now_ms.min(regen_until);
                 let live = live_end.saturating_sub(live_start).max(0) as f64 / 1000.0;
                 let regen = num(shield, "regen");
-                let hp = (num(shield, "hp") + regen * live).min(num(shield, "cap"));
+                let hp = (num(shield, "hp")
+                    + regen * live * crate::systems::combat::shield_healing_multiplier(p, now_ms))
+                .min(num(shield, "cap"));
                 shield["hp"] = json!(hp);
                 // A static shield, or a completed regeneration interval, has
                 // no timing progress left to persist. Keep advancing the exact
@@ -285,6 +287,8 @@ pub(super) fn use_talisman(
             } else {
                 num(def, "shield")
             };
+            let shield =
+                (shield * crate::systems::combat::shield_healing_multiplier(p, now)).round();
             let regen = if long {
                 (p.skill_power
                     * def
@@ -325,9 +329,9 @@ pub(super) fn use_talisman(
     );
     push_player_state(p, "talisman.use", None);
     if let Some(plan) = map_plan {
-        fx = crate::systems::combat::commit_talisman(room, player_id, plan, now);
+        fx = crate::systems::combat::commit_talisman(Some(state), room, player_id, plan, now);
     } else {
-        crate::systems::combat::effect_fx(room, player_id, fx.clone());
+        crate::systems::combat::effect_fx(Some(state), room, player_id, fx.clone(), &[], now);
     }
     let p = room.players.get_mut(player_id).expect("validated player");
     let response = json!({"ok":true,"id":id,"itemId":item,"sp":p.sp,"mp":p.mp,"fx":fx});

@@ -7,6 +7,7 @@ pub(crate) enum AccountCommitError {
     Stale,
     DeletionBlocked(&'static str),
     AccountOnline,
+    RoomFull,
     Storage { published: bool, error: String },
 }
 

@@ -75,6 +75,13 @@ function fixture(selfId = 'self', { realEnemies = false, realBuffer = false, rea
     vm.runInNewContext(source.slice(bufferStart, bufferEnd), globals);
   }
   if (realEnemies) {
+    const helpersStart = source.indexOf('    P.linhThuCloneDefinition =');
+    const helpersEnd = source.indexOf('\n    var D =', helpersStart);
+    const drawStart = source.indexOf('P.draw = function (e, n, t, r, h)');
+    const drawEnd = source.indexOf('\n    var K =', drawStart);
+    assert.ok(helpersStart >= 0 && helpersEnd > helpersStart && drawStart >= 0 && drawEnd > drawStart);
+    vm.runInNewContext(source.slice(helpersStart, helpersEnd) + '\n' + source.slice(drawStart, drawEnd),
+      { P: namespace.Enemy, a: namespace });
     const enemyStart = source.indexOf('    function we(n, t)');
     const enemyEnd = source.indexOf('\n    function Fe(', enemyStart);
     assert.ok(enemyStart >= 0 && enemyEnd > enemyStart);
@@ -297,6 +304,74 @@ test('server mutation snapshots toggle real variants and never confuse burn DPS 
   assert.equal(enemy.burnT, 5);
   f.receive({ op: 'snap', p: [], e: [{ ...mob, mu: false, bn: 5, bd: 25 }] });
   assert.equal(enemy.bienDi, false, 'nonzero burn damage must not activate mutant art or stats');
+});
+
+test('native Linh Thu snapshots create targetable clone enemies with lazy real-account visuals', () => {
+  const f = fixture('self', { realEnemies: true, realRemote: true });
+  const clone = { id: 'ltc:owner', t: 'lt_phan_than', nativeLinhThu: true, pt: true, owner: 'owner',
+    name: 'Đồng môn', appearance: { outfit: 'guild-owner', weapon: 'sword' }, side: 1,
+    x: 300, y: 420, dir: 2, st: 'idle', hp: 60, hm: 120, d: false };
+  f.receive({ op: 'snap2', full: true, sq: 1, pf: [], ef: [clone,
+    { ...clone, id: 'unknown', t: 'unrecognized' },
+    { ...clone, id: 'not-native', nativeLinhThu: false },
+    { ...clone, id: 'bad-appearance', appearance: [] }] });
+  const enemy = f.namespace.SceneWorld.enemies[0];
+  assert.equal(f.namespace.SceneWorld.enemies.length, 1);
+  assert.equal(enemy.type, 'lt_phan_than');
+  assert.deepEqual([enemy.id, enemy.owner, enemy.side, enemy.hp, enemy.hpMax], ['ltc:owner', 'owner', 1, 60, 120]);
+  assert.equal(enemy.cloneVisual, undefined, 'offscreen admission never requests a player sheet');
+  assert.equal(f.spriteRequests.length, 0);
+  f.namespace.Enemy.draw(enemy, {}, 10, 20, 1);
+  const visual = enemy.cloneVisual;
+  assert.equal(visual.phanThan, true);
+  assert.deepEqual([visual.name, visual.cfg.outfit, visual.hp, visual.x, visual.y, visual.dir], ['Đồng môn', 'guild-owner', .5, 300, 420, 2]);
+  assert.equal(visual.sheetKey, 'guild-owner');
+  assert.equal(f.spriteRequests.length, 1);
+  assert.equal(Object.keys(f.gateway.remotes).length, 0);
+  assert.equal(Object.keys(f.gateway.roster).length, 0, 'visual clone proxies never become online players');
+
+  f.receive({ op: 'snap2', full: false, sq: 2, e: [{ id: clone.id, name: 'Đổi tên', appearance: { outfit: 'new-owner' }, x: 350, hp: 30 }] });
+  assert.equal(f.namespace.SceneWorld.enemies[0], enemy);
+  assert.equal(enemy.cloneVisual, visual);
+  assert.equal(visual.sheetKey, null, 'a changed account appearance invalidates the previous sheet');
+  enemy.x = 325; // Actual interpolated Enemy position, distinct from the latest network target.
+  f.namespace.Enemy.draw(enemy, {}, 10, 20, 1.1);
+  assert.deepEqual([visual.name, visual.cfg.outfit, visual.hp, visual.x, visual.y], ['Đổi tên', 'new-owner', .25, 325, 420]);
+  assert.equal(f.spriteRequests.length, 2);
+  f.namespace.LinhThuUI = { tran: { doi: 0 } };
+  assert.equal(f.namespace.RemotePlayer.tagStyle(visual).doiThu, true);
+  f.namespace.LinhThuUI.tran.doi = 1;
+  assert.equal(f.namespace.RemotePlayer.tagStyle(visual).doiThu, false);
+});
+
+test('clone death and AOI removal suppress drawing and reentry preserves the same enemy', () => {
+  const f = fixture('self', { realEnemies: true, realRemote: true });
+  const clone = { id: 'ltc:owner', t: 'lt_phan_than', nativeLinhThu: true, pt: true, owner: 'owner',
+    name: 'Đồng môn', appearance: { outfit: 'guild-owner' }, side: 0, x: 20, y: 30, dir: 1, st: 'idle', hp: 100, hm: 100, d: false };
+  f.receive({ op: 'snap2', full: true, sq: 1, pf: [], ef: [clone] });
+  const enemy = f.namespace.SceneWorld.enemies[0];
+  let draws = 0;
+  f.namespace.RemotePlayer.draw = () => { draws++; };
+  f.namespace.Enemy.draw(enemy, {}, 0, 0, 1);
+  assert.equal(draws, 1);
+  f.receive({ op: 'snap2', full: false, sq: 2, e: [{ id: clone.id, d: true, hp: 0 }] });
+  f.namespace.Enemy.draw(enemy, {}, 0, 0, 2);
+  assert.equal(draws, 1);
+  f.receive({ op: 'snap2', full: true, sq: 3, pf: [], ef: [] });
+  assert.equal(enemy.netSeen, false);
+  f.namespace.Enemy.draw(enemy, {}, 0, 0, 3);
+  assert.equal(draws, 1);
+  f.receive({ op: 'snap2', full: true, sq: 4, pf: [], ef: [{ ...clone, x: 80, y: 90 }] });
+  f.namespace.Enemy.draw(enemy, {}, 0, 0, 4);
+  assert.equal(draws, 2);
+  assert.equal(f.namespace.SceneWorld.enemies.length, 1);
+  assert.equal(f.namespace.SceneWorld.enemies[0], enemy);
+  assert.deepEqual([enemy.cloneVisual.x, enemy.cloneVisual.y], [80, 90]);
+  f.receive({ op: 'snap2', full: true, sq: 5, pf: [], ef: [] });
+  assert.equal(enemy.xa, true, 'a living clone leaving visibility is hidden without simulating death');
+  f.namespace.Enemy.draw(enemy, {}, 0, 0, 5);
+  assert.equal(draws, 2);
+  assert.equal(Object.keys(f.gateway.remotes).length, 0);
 });
 
 test('a stationary settling snapshot stops extrapolation before quiet idle', () => {

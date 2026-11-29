@@ -114,6 +114,332 @@ fn next_round(state: &AppState, room: &mut MapRoom, id: &str) -> i64 {
     ready
 }
 
+fn outsider(state: &Arc<AppState>, room: &mut MapRoom, name: &str) -> String {
+    let mut p = test_support::player(state);
+    p.id = name.into();
+    p.user_id = p.id.clone();
+    p.name = name.into();
+    p.sect_id = None;
+    p.map_id = room.map_id.clone();
+    p.khu = room.khu;
+    p.save[SAVE] = Value::Null;
+    p.save["stones"] = json!(1234);
+    p.hp = p.hp_max;
+    p.downed = false;
+    p.invuln_until_ms = 0;
+    super::super::super::transactions::enroll(state, &p);
+    let id = p.id.clone();
+    room.players.insert(id.clone(), p);
+    id
+}
+
+fn watch(state: &AppState, room: &mut MapRoom, id: &str, cap: &Value, now: i64) -> Value {
+    super::handle(
+        state,
+        room,
+        id,
+        "tmc",
+        "xemTran",
+        &json!({"capId":cap}),
+        now,
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_discover_real_matches_and_admit_atomically_without_a_guild() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let roster = arena.players[&sides[0][0]].save[SAVE]["roster"].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let id = outsider(&state, &mut source, "tmc-observer");
+    let status = native_status(&state, &source, &source.players[&id], ready);
+    assert_eq!(status["xemDuoc"], true);
+    assert_eq!(status["lich"]["giaiDoan"], "DANG_DAU");
+    assert_eq!(status["caps"][0]["id"], cap);
+    let before = source.players[&id].save.clone();
+    test_support::fail_writes(&state, true);
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], false);
+    assert_eq!(source.players[&id].save, before);
+    assert_eq!(state.accounts.get(&id).unwrap().save[SAVE], Value::Null);
+    test_support::fail_writes(&state, false);
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+    let p = &source.players[&id];
+    assert_eq!(p.save[SAVE]["tmcViewer"], true);
+    assert_eq!(p.save[SAVE]["spectator"], true);
+    assert_eq!(p.save[SAVE]["pendingWarp"]["mapId"], "san_dau_vip");
+    assert_eq!(p.save["stones"], 1234);
+    assert_eq!(usage(p, "tmc", ready), 0);
+    assert_eq!(p.save[SAVE]["kills"], 0);
+    assert_eq!(p.save[SAVE]["roster"], roster);
+    assert!(crate::systems::tournament::is_spectator(p));
+    let mut watcher = source.players.remove(&id).unwrap();
+    watcher.map_id = arena.map_id.clone();
+    watcher.khu = arena.khu;
+    arena.players.insert(id.clone(), watcher);
+    assert_eq!(activity_pvp(&arena, &id, &sides[0][0], ready), Some(false));
+    assert_eq!(activity_pvp(&arena, &sides[0][0], &id, ready), Some(false));
+    assert_eq!(
+        crate::systems::combat::damage_player_with_passives(
+            &state,
+            &mut arena,
+            &id,
+            &sides[0][0],
+            99999.0,
+            ready,
+            false
+        ),
+        0.0
+    );
+    assert_eq!(
+        crate::systems::combat::damage_player_with_passives(
+            &state,
+            &mut arena,
+            &sides[0][0],
+            &id,
+            99999.0,
+            ready,
+            true
+        ),
+        0.0
+    );
+    assert_eq!(arena.players[&sides[0][0]].save[SAVE]["roster"], roster);
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_leave_and_claim_never_abandon_roster_or_award_rewards() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let id = outsider(&state, &mut source, "tmc-observer-leave");
+    let roster = arena.players[&sides[0][0]].save[SAVE]["roster"].clone();
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+    let back = source.players[&id].save[SAVE]["return"].clone();
+    test_support::fail_writes(&state, true);
+    assert_eq!(
+        super::handle(
+            &state,
+            &mut source,
+            &id,
+            "tmc",
+            "thoiXem",
+            &json!({}),
+            ready + 1
+        )
+        .unwrap()["ok"],
+        false
+    );
+    assert_eq!(source.players[&id].save[SAVE]["active"], true);
+    test_support::fail_writes(&state, false);
+    for action in ["thoiXem", "nhanThuong", "thoiXem"] {
+        let reply = super::handle(
+            &state,
+            &mut source,
+            &id,
+            "tmc",
+            action,
+            &json!({}),
+            ready + 2,
+        )
+        .unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(reply["qua"], json!([]));
+    }
+    let p = &source.players[&id];
+    assert_eq!(p.save[SAVE]["pendingWarp"], back);
+    assert_eq!(p.save[SAVE]["active"], false);
+    assert_eq!(p.save["stones"], 1234);
+    assert_eq!(
+        crate::systems::combat::bag_item_count(&p.save, "chien_huan"),
+        0
+    );
+    assert_eq!(usage(p, "tmc", ready), 0);
+    assert_eq!(arena.players[&sides[0][0]].save[SAVE]["roster"], roster);
+    assert_eq!(state.sects.get("tmc-real-guild-0").unwrap().quy, 0);
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_capacity_counts_unique_durable_seats_with_disconnect_grace() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let session = arena.players[&sides[0][0]].save[SAVE].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let mut seats = vec![];
+    for n in 0..30 {
+        let id = outsider(&state, &mut source, &format!("tmc-seat-{n}"));
+        let p = source.players.get_mut(&id).unwrap();
+        p.save[SAVE] = session.clone();
+        p.save[SAVE]["tmcViewer"] = json!(true);
+        p.save[SAVE]["spectator"] = json!(true);
+        p.save[SAVE]["watchSeenAt"] = json!(ready);
+        p.save[SAVE]["return"] = json!({"mapId":"tan_vien","khu":1,"tx":8,"ty":8});
+        seats.push(p.clone());
+    }
+    state
+        .transact_players_state(&mut seats, |_| (json!({"ok":true}), true))
+        .unwrap();
+    source.players.clear();
+    let id = outsider(&state, &mut source, "tmc-seat-31");
+    assert_eq!(spectators::caps(&state, &source, ready)[0]["xem"], 30);
+    assert_eq!(
+        watch(&state, &mut source, &id, &session["id"], ready)["ok"],
+        false
+    );
+    assert_eq!(source.players[&id].save[SAVE], Value::Null);
+    assert_eq!(
+        watch(&state, &mut source, &id, &session["id"], ready + ABSENT + 1)["ok"],
+        true
+    );
+    assert_eq!(
+        spectators::caps(&state, &source, ready + ABSENT + 1)[0]["xem"],
+        1
+    );
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_restart_rejoin_retains_return_and_never_selects_fighter() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let id = outsider(&state, &mut source, "tmc-observer-rejoin");
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+    let before = source.players[&id].save[SAVE]["return"].clone();
+    let restart = test_support::restart(&state);
+    let mut p = source.players.remove(&id).unwrap();
+    p.save = restart.accounts.get(&id).unwrap().save.clone();
+    source.players.insert(id.clone(), p);
+    assert_eq!(
+        super::handle(
+            &restart,
+            &mut source,
+            &id,
+            "tmc",
+            "vao",
+            &json!({}),
+            ready + 1
+        )
+        .unwrap()["ok"],
+        true
+    );
+    assert_eq!(source.players[&id].save[SAVE]["return"], before);
+    assert_eq!(source.players[&id].save[SAVE]["spectator"], true);
+    assert!(member(&source.players[&id].save[SAVE], &id).is_none());
+    let mut advanced = arena.players[&sides[0][0]].save[SAVE].clone();
+    advanced["stage"] = json!(2);
+    advanced["phase"] = json!("battle");
+    advanced["revision"] = json!(advanced["revision"].as_u64().unwrap() + 1);
+    let mut projected = source.players[&id].save.clone();
+    project_save(&mut projected, &id, &advanced);
+    assert_eq!(projected[SAVE]["spectator"], true);
+    assert_eq!(projected[SAVE]["lives"], 0);
+    assert_eq!(projected[SAVE]["won"], false);
+    assert_eq!(reward_rows(&restart, &projected[SAVE]), Some(vec![]));
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_stale_seat_and_parallel_admission_require_new_reservation() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let id = outsider(&state, &mut source, "tmc-observer-seat-renewal");
+    let lock = state.activity_spectator_lock.lock().unwrap();
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], false);
+    assert_eq!(source.players[&id].save[SAVE], Value::Null);
+    drop(lock);
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+    super::tick(&state, &mut source, ready + ABSENT + 1);
+    assert_eq!(source.players[&id].save[SAVE]["active"], false);
+    assert_eq!(source.players[&id].save[SAVE]["rewards"], json!([]));
+    assert_eq!(
+        watch(&state, &mut source, &id, &cap, ready + ABSENT + 2)["ok"],
+        true
+    );
+    assert_eq!(usage(&source.players[&id], "tmc", ready), 0);
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_match_end_and_expired_reconnect_force_return_without_rewards() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let mut source = state.get_or_create_room("tan_vien", 1).read().await.clone();
+    let id = outsider(&state, &mut source, "tmc-observer-end");
+    assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+    let mut draft = crate::systems::combat::CombatDraft::new(&arena);
+    let mut s = draft.room.players[&sides[0][0]].save[SAVE].clone();
+    finish(&mut s, ready + 1);
+    s["revision"] = json!(s["revision"].as_u64().unwrap() + 1);
+    sync(&mut draft.room, &s);
+    assert!(draft.publish(&state, &mut arena, "test.tmc.finish"));
+    super::tick(&state, &mut source, ready + 2);
+    assert_eq!(source.players[&id].save[SAVE]["active"], false);
+    assert_eq!(source.players[&id].save[SAVE]["rewards"], json!([]));
+    assert_eq!(
+        source.players[&id].save[SAVE]["pendingWarp"]["mapId"],
+        "tan_vien"
+    );
+    assert_eq!(source.players[&id].save["stones"], 1234);
+    assert_eq!(
+        watch(&state, &mut source, &id, &cap, ready + 3)["ok"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn human_tmc_spectators_pending_warp_really_transfers_and_returns_through_ws() {
+    let (state, mut arena, sides) = fixture(3).await;
+    let ready = battle(&state, &mut arena, &sides);
+    let cap = arena.players[&sides[0][0]].save[SAVE]["id"].clone();
+    let arena_arc = state.get_or_create_room("san_dau_vip", arena.khu);
+    *arena_arc.write().await = arena;
+    let source_arc = state.get_or_create_room("tan_vien", 1);
+    let (id, warp, tx) = {
+        let mut source = source_arc.write().await;
+        let id = outsider(&state, &mut source, "tmc-observer-travel");
+        assert_eq!(watch(&state, &mut source, &id, &cap, ready)["ok"], true);
+        let p = &source.players[&id];
+        (id, p.save[SAVE]["pendingWarp"].clone(), p.tx.clone())
+    };
+    let admitted =
+        crate::ws::transfer_after_command(&state, &source_arc, &id, &id, &warp, tx.clone())
+            .await
+            .unwrap()
+            .expect("spectator admission must travel, not just queue a pointer");
+    drop(admitted);
+    assert!(!source_arc.read().await.players.contains_key(&id));
+    let back = {
+        let mut room = arena_arc.write().await;
+        assert_eq!(room.map_id, "san_dau_vip");
+        assert_eq!(room.players[&id].save[SAVE]["spectator"], true);
+        let r = super::handle(
+            &state,
+            &mut room,
+            &id,
+            "tmc",
+            "thoiXem",
+            &json!({}),
+            ready + 1,
+        )
+        .unwrap();
+        assert_eq!(r["ok"], true);
+        room.players[&id].save[SAVE]["pendingWarp"].clone()
+    };
+    let returned = crate::ws::transfer_after_command(&state, &arena_arc, &id, &id, &back, tx)
+        .await
+        .unwrap()
+        .expect("spectator exit must return to the original map");
+    drop(returned);
+    let room = source_arc.read().await;
+    assert_eq!(room.map_id, "tan_vien");
+    assert_eq!(room.players[&id].save[SAVE]["active"], false);
+    assert_eq!(room.players[&id].save["stones"], 1234);
+    assert_eq!(state.accounts.get(&id).unwrap().map_id, "tan_vien");
+}
+
 #[tokio::test]
 async fn human_tmc_requires_two_real_aged_guild_rosters_and_privileged_queue_is_free() {
     let (state, mut room, sides) = fixture(3).await;

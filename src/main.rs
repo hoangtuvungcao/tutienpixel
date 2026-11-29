@@ -79,6 +79,11 @@ fn account_commit_error(error: AccountCommitError) -> Response {
             "account_online",
             "Hãy ngắt kết nối nhân vật trước khi xóa tài khoản.",
         ),
+        AccountCommitError::RoomFull => (
+            StatusCode::CONFLICT,
+            "room_full",
+            "Khu vực đã đủ người. Vui lòng chọn khu khác hoặc thử lại sau.",
+        ),
         AccountCommitError::Storage { published, error } => {
             tracing::error!(published, %error, "Account operation could not confirm persistence");
             (
@@ -712,7 +717,10 @@ async fn main() -> anyhow::Result<()> {
 
     let cors = deployment::cors_layer(app_env.as_deref(), cors_allowed_origins.as_deref())?;
 
-    let serve_dir = ServeDir::new(&state.web_dir).append_index_html_on_directories(true);
+    let serve_dir = ServeDir::new(&state.web_dir)
+        .append_index_html_on_directories(true)
+        .precompressed_br()
+        .precompressed_gzip();
 
     let app = Router::new()
         .route("/", get(root_or_ws_handler))

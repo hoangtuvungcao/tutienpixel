@@ -1,5 +1,20 @@
 apply plugin: 'com.android.application'
 
+// Release signing material is supplied by the operator/CI environment only;
+// no keystore or credential is stored in this repository.
+def androidReleaseSigning = [
+    storeFile: System.getenv('ANDROID_KEYSTORE_PATH'),
+    storePassword: System.getenv('ANDROID_KEYSTORE_PASSWORD'),
+    keyAlias: System.getenv('ANDROID_KEY_ALIAS'),
+    keyPassword: System.getenv('ANDROID_KEY_PASSWORD'),
+]
+def androidReleaseSigningConfigured = androidReleaseSigning.values().every { value ->
+    value != null && !value.isEmpty()
+}
+if (androidReleaseSigningConfigured && !file(androidReleaseSigning.storeFile).isFile()) {
+    throw new GradleException('ANDROID_KEYSTORE_PATH must point to an existing keystore file.')
+}
+
 android {
     namespace "vn.tutienpixel.online"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,11 +31,37 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (androidReleaseSigningConfigured) {
+                storeFile file(androidReleaseSigning.storeFile)
+                storePassword androidReleaseSigning.storePassword
+                keyAlias androidReleaseSigning.keyAlias
+                keyPassword androidReleaseSigning.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (androidReleaseSigningConfigured) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+// Android Gradle can otherwise silently emit an unsigned release APK/AAB.
+// Allow project sync and debug builds without credentials, but guard every
+// release artifact task before it executes.
+gradle.taskGraph.whenReady { taskGraph ->
+    def releaseArtifactTask = taskGraph.allTasks.any { task ->
+        def taskName = task.name.toLowerCase(Locale.ROOT)
+        (taskName.startsWith('assemble') || taskName.startsWith('bundle') || taskName.startsWith('package')) && taskName.contains('release')
+    }
+    if (releaseArtifactTask && !androidReleaseSigningConfigured) {
+        throw new GradleException('Android Release packaging requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.')
     }
 }
 

@@ -127,3 +127,39 @@ test('local TMC queue and match results show two real guilds and own withdrawal'
   assert.match(f.body.textContent, /Hiệp 1: Tông A/);
   assert.match(f.body.textContent, /không được đánh hay hỗ trợ/);
 });
+
+test('Lam Lang trial displays shared fate and sends real vow choices before boss lock', () => {
+  const activity = { active: true, id: 'lam-lang-trial', kind: 'lamlang', name: 'Lãm Làng',
+    stage: 1, stageName: 'Cứu phàm dân', end: Date.now() + 60000, lives: 3, menh: 72.5, oath: 'xuan' };
+  const f = fixture(false, { ok: true, activities: [], activity });
+  f.ns.LocalActivityUI.open();
+  assert.match(f.body.textContent, /Tông Mệnh: 72\.5%/);
+  assert.match(f.body.textContent, /Hồi Xuân ✓/);
+  button(f.body, /^Hộ Mệnh/).click();
+  assert.equal(f.sent.at(-1).cmd, 'lamlang.the');
+  assert.equal(f.sent.at(-1).payload.id, 'menh');
+  f.ns.LocalActivityUI.receive({ activity: { ...activity, stage: 3, stageName: 'Quyết chiến Tà Soái' } });
+  for (const label of [/^Liệt Kiếm/, /^Hồi Xuân/, /^Hộ Mệnh/]) assert.equal(button(f.body, label).disabled, true);
+});
+
+test('native Lam Lang discovery renders actual local trial rules and routes current progress', () => {
+  const dialogs = [], sent = [];
+  let opened = 0;
+  const local = { local: true, coTong: true, duCanhGioi: true, daDuHomNay: false,
+    rules: 'Thử luyện cục bộ · không phát buff tông hoặc Cống Hiến.' };
+  const ns = { LamLang: { MAP: 'lam_lang', CHIEN_HUAN: 'chien_huan' }, Inventory: { count: () => 3 },
+    HUD: { openDialog: (...args) => dialogs.push(args), closeDialog() {}, setCaption() {} },
+    LocalActivityUI: { open: () => opened++ },
+    Gateway: { ready: true, cmd(command, payload, callback) { sent.push({ command, payload }); callback?.({ ok: true, ll: local }); } } };
+  vm.runInNewContext(moduleSource(534), { __ns_: ns, Date, Math, setInterval: () => 1, setTimeout: () => 1 });
+  ns.LamLangUI.ngoai = local;
+  ns.LamLangUI.moBang();
+  assert.match(dialogs.at(-1)[1], /không phát buff tông/);
+  assert.doesNotMatch(dialogs.at(-1)[1], /01:00|24 giờ|Cống Hiến mỗi người/);
+  dialogs.at(-1)[2].choices[0].onChoose();
+  assert.equal(sent.at(-1).command, 'lamlang.mo');
+  ns.LamLangUI.ngoai = { ...local, run: { laThanhVien: true } };
+  ns.LamLangUI.moBang();
+  dialogs.at(-1)[2].choices[0].onChoose();
+  assert.equal(opened, 1);
+});

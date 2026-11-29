@@ -180,6 +180,61 @@ pub(super) fn apply_sect_credits(sects: &mut [SectRecord], staged: Option<&Value
         if sect.co["combatRewardReceipts"][receipt] == true {
             continue;
         }
+        if let Some(linh) = credit.get("linhThu") {
+            ensure!(linh.is_object(),"Invalid Linh Thu guild settlement");
+            ensure!(linh["priority"].is_null()||linh["priority"].is_boolean(),"Invalid Linh Thu priority");
+            ensure!(linh["result"].is_null()||matches!(linh["result"].as_str(),Some("thang"|"hoa"|"thua")),"Invalid Linh Thu result");
+            ensure!(matches!(stones,0|5000|10000),"Invalid Linh Thu treasury reward");
+            let next=sect.quy.checked_add(stones).filter(|n|(0..=MAX_SAFE).contains(n)).context("Linh Thu guild treasury overflow")?;
+            if sect.co.is_null(){sect.co=json!({});}
+            ensure!(sect.co.is_object(),"Invalid guild metadata");
+            for key in ["combatRewardReceipts","linhThu"] {
+                if sect.co[key].is_null(){sect.co[key]=json!({});}
+                ensure!(sect.co[key].is_object(),"Invalid Linh Thu guild ledger");
+            }
+            if let Some(priority)=linh["priority"].as_bool(){sect.co["linhThu"]["uuTien"]=json!(priority);}
+            if let Some(result)=linh["result"].as_str(){let n=sect.co["linhThu"][result].as_i64().unwrap_or(0).checked_add(1).filter(|n|(0..=MAX_SAFE).contains(n)).context("Linh Thu result counter overflow")?;sect.co["linhThu"][result]=json!(n);}
+            if let Some(event)=linh.get("history"){
+                ensure!(event.is_object()&&event["viec"]=="linh_thu"&&event["kq"]==linh["result"],"Invalid Linh Thu guild history");
+                let mut history=sect.co["lichSu"].as_array().cloned().unwrap_or_default();history.push(event.clone());if history.len()>100{history.drain(..history.len()-100);}sect.co["lichSu"]=json!(history);
+            }
+            sect.quy=next;
+            sect.co["combatRewardReceipts"][receipt]=json!(true);
+            continue;
+        }
+        if let Some(lam) = credit.get("lamLang") {
+            let day=lam["day"].as_i64().filter(|n|*n>=0).context("Invalid Lãm Làng day")?;
+            let until=lam["buffDen"].as_i64().filter(|n|(0..=MAX_SAFE).contains(n)).context("Invalid Lãm Làng buff expiry")?;
+            let members=lam["members"].as_array().context("Invalid Lãm Làng contribution batch")?;
+            ensure!(members.len()<=15,"Too many Lãm Làng guild members");
+            if sect.co.is_null(){sect.co=json!({});}
+            ensure!(sect.co.is_object(),"Invalid guild metadata");
+            for key in ["combatRewardReceipts","lamLang"] {
+                if sect.co[key].is_null(){sect.co[key]=json!({});}
+                ensure!(sect.co[key].is_object(),"Invalid Lãm Làng guild ledger");
+            }
+            let mut seen=std::collections::HashSet::new();
+            let mut total=0_i64;
+            for row in members {
+                let id=row["id"].as_str().filter(|id|!id.is_empty()).context("Invalid Lãm Làng contribution owner")?;
+                ensure!(seen.insert(id),"Duplicate Lãm Làng contribution owner");
+                let amount=row["n"].as_i64().filter(|n|matches!(*n,15|60)).context("Invalid Lãm Làng contribution amount")?;
+                // Removed members cannot transfer this run's contribution to
+                // another guild, and a dissolved guild is never recreated.
+                let Some(member)=sect.thanh_vien.iter_mut().find(|m|m["id"]==id)else{continue};
+                let old=member["congHien"].as_i64().unwrap_or(0);
+                let next=old.checked_add(amount).filter(|n|(0..=MAX_SAFE).contains(n)).context("Lãm Làng personal contribution overflow")?;
+                member["congHien"]=json!(next);
+                total=total.checked_add(amount).context("Lãm Làng contribution overflow")?;
+            }
+            let old=sect.co["congHien"].as_i64().unwrap_or(0);
+            sect.co["congHien"]=json!(old.checked_add(total).filter(|n|(0..=MAX_SAFE).contains(n)).context("Lãm Làng guild contribution overflow")?);
+            sect.co["lamLang"]["day"]=json!(day);
+            let old=sect.co["lamLang"]["buffDen"].as_i64().unwrap_or(0);
+            sect.co["lamLang"]["buffDen"]=json!(old.max(until));
+            sect.co["combatRewardReceipts"][receipt]=json!(true);
+            continue;
+        }
         let next = sect
             .quy
             .checked_add(stones)

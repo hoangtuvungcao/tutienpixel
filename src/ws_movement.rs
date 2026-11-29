@@ -16,6 +16,40 @@ const EPSILON: f64 = 1e-7;
 const MAX_ROUTE_TILES: usize = 4096;
 const MAX_ROUTE_VERTICES: usize = 128;
 
+/// Public Mê moves toward its fixed cast-time anchor and stops within 18 px.
+/// Reports are rounded and X/Y collision can block one axis independently, so
+/// validate each reported axis rather than demanding a straight-line chord.
+pub(super) fn control_heading_allowed(p: &OnlinePlayer, x: f64, y: f64, now: i64) -> bool {
+    if !crate::systems::combat::status_active(p, "me", now) {
+        return true;
+    }
+    if !(x.is_finite() && y.is_finite()) {
+        return false;
+    }
+    let dx = x.round() - p.x.round();
+    let dy = y.round() - p.y.round();
+    if dx.abs() <= EPSILON && dy.abs() <= EPSILON {
+        return true;
+    }
+    let status = &p.save["svCombatStatus"]["me"];
+    let Some((mx, my)) = status["mx"]
+        .as_f64()
+        .zip(status["my"].as_f64())
+        .filter(|(mx, my)| mx.is_finite() && my.is_finite())
+    else {
+        return false;
+    };
+    let ax = mx - p.x;
+    let ay = my - p.y;
+    if ax.hypot(ay) <= 18.0 {
+        return false;
+    }
+    [(dx, ax), (dy, ay)].into_iter().all(|(step, toward)| {
+        step.abs() <= EPSILON
+            || (step * toward > 0.0 && step.abs() <= toward.abs() + 2.0 * ROUNDING)
+    })
+}
+
 fn map_definition<'a>(state: &'a AppState, id: &str) -> Option<Cow<'a, Value>> {
     state
         .world_data
@@ -616,6 +650,43 @@ impl MovementGeometry {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn charm_heading_uses_server_anchor_rounding_and_independent_collision_axes() {
+        let state = crate::state::test_support::state();
+        let mut p = crate::state::test_support::player(&state);
+        p.x = 100.4;
+        p.y = 100.6;
+        p.save["svCombatStatus"] = json!({"me":{"until":2000,"ep":p.map_epoch,"mx":200,"my":200}});
+        assert!(control_heading_allowed(&p, 110.0, 111.0, 1000));
+        assert!(control_heading_allowed(&p, 110.0, 101.0, 1000));
+        assert!(control_heading_allowed(&p, 100.0, 111.0, 1000));
+        assert!(control_heading_allowed(&p, 100.0, 101.0, 1000));
+        assert!(!control_heading_allowed(&p, 99.0, 110.0, 1000));
+        assert!(!control_heading_allowed(&p, 110.0, 100.0, 1000));
+        assert!(!control_heading_allowed(&p, 201.5, 111.0, 1000));
+        assert!(control_heading_allowed(&p, 99.0, 99.0, 2000));
+        p.map_epoch += 1;
+        assert!(control_heading_allowed(&p, 99.0, 99.0, 1000));
+    }
+
+    #[test]
+    fn charm_heading_stops_near_anchor_and_cannot_reuse_absent_coordinates() {
+        let state = crate::state::test_support::state();
+        let mut p = crate::state::test_support::player(&state);
+        p.x = 100.0;
+        p.y = 100.0;
+        p.save["svCombatStatus"] = json!({"me":{"until":2000,"ep":p.map_epoch,"mx":118,"my":100}});
+        assert!(control_heading_allowed(&p, 100.0, 100.0, 1000));
+        assert!(!control_heading_allowed(&p, 101.0, 100.0, 1000));
+        p.save["svCombatStatus"]["me"]["mx"] = Value::Null;
+        assert!(!control_heading_allowed(&p, 101.0, 100.0, 1000));
+        p.save["svCombatStatus"] = json!({"fear":{"until":2000,"ep":p.map_epoch}});
+        assert!(
+            control_heading_allowed(&p, 99.0, 100.0, 1000),
+            "native fear input is already inverted before absolute position reporting"
+        );
+    }
 
     fn map(rows: &[&str]) -> Value {
         json!({

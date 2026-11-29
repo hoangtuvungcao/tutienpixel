@@ -68,6 +68,7 @@ pub(crate) mod test_support {
             sects: DashMap::new(),
             market: DashMap::new(),
             market_lock: tokio::sync::Mutex::new(()),
+            activity_spectator_lock: std::sync::Mutex::new(()),
             parties: tokio::sync::Mutex::new(Default::default()),
             tournament: tokio::sync::Mutex::new(Default::default()),
             ladder: tokio::sync::Mutex::new(Default::default()),
@@ -869,6 +870,8 @@ impl GroundLoot {
             "item": self.item_id,
             "qty": self.qty,
             "n": self.qty,
+            "owner": self.owner_id,
+            "tm": if self.item_id == "tui_mu_tru_vat" { 1 } else { 0 },
             "x": self.x.round() as i32,
             "y": self.y.round() as i32
         })
@@ -882,6 +885,9 @@ pub struct MapRoom {
     pub snap_sq: u64,
     pub(crate) snapshot_cache: crate::snapshot_delta::SnapshotCache,
     pub players: HashMap<String, OnlinePlayer>,
+    /// Slots held between destination admission and durable room insertion.
+    /// Kept outside the async room lock so cancelled travel releases its slot.
+    pub(crate) admission_reservations: Arc<std::sync::Mutex<HashMap<String, usize>>>,
     pub enemies: HashMap<String, EnemyInstance>,
     pub loot: HashMap<String, GroundLoot>,
     pub formations: HashMap<String, Value>,
@@ -959,6 +965,7 @@ pub struct AppState {
     pub sects: DashMap<String, SectRecord>, // sect_id -> SectRecord
     pub market: DashMap<String, MarketListing>, // listing_id -> MarketListing
     pub market_lock: tokio::sync::Mutex<()>,
+    pub(crate) activity_spectator_lock: std::sync::Mutex<()>,
     pub parties: tokio::sync::Mutex<crate::systems::multiplayer::PartyRegistry>,
     pub tournament: tokio::sync::Mutex<crate::systems::tournament::TournamentRegistry>,
     pub ladder: tokio::sync::Mutex<crate::systems::social_competitions::LadderRegistry>,
@@ -1101,6 +1108,7 @@ impl AppState {
             sects: DashMap::new(),
             market: DashMap::new(),
             market_lock: tokio::sync::Mutex::new(()),
+            activity_spectator_lock: std::sync::Mutex::new(()),
             parties: tokio::sync::Mutex::new(Default::default()),
             tournament: tokio::sync::Mutex::new(tournament),
             ladder: tokio::sync::Mutex::new(ladder),
@@ -1680,6 +1688,7 @@ impl AppState {
             snap_sq: 0,
             snapshot_cache: Default::default(),
             players: HashMap::new(),
+            admission_reservations: Default::default(),
             enemies,
             loot: HashMap::new(),
             formations: HashMap::new(),

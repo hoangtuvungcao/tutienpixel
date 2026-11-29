@@ -23,6 +23,7 @@ function fixture() {
   const responses = [];
   const captions = [];
   const snapshots = [];
+  const timers = [];
   const auth = { user: { id: 'account-a' } };
   const ui = {};
   const view = { el: { root: { isConnected: true } } };
@@ -30,10 +31,10 @@ function fixture() {
     sent.push({ command, payload });
     callbacks.push(callback);
   } };
-  const globals = { n: { Auth: auth }, t: ui, y: view, l: 0,
+  const globals = { n: { Auth: auth }, t: ui, y: view, l: 0, setTimeout: (callback, delay) => timers.push({ callback, delay }),
     g: () => gateway, d: (caption) => captions.push(caption), C: (snapshot) => snapshots.push(snapshot) };
   vm.runInNewContext(commandSource + '\nglobalThis.sendLamLangCommand = T;', globals);
-  return { sent, callbacks, responses, captions, snapshots, auth, ui, view, gateway,
+  return { sent, callbacks, responses, captions, snapshots, timers, auth, ui, view, gateway,
     close() { view.el.root.isConnected = false; },
     reopen() { view.el = { root: { isConnected: true } }; },
     send(command, payload) { globals.sendLamLangCommand(command, payload, (reply) => responses.push(reply)); } };
@@ -163,4 +164,39 @@ test('the wrapper supplies a missing shop ID and leaves other commands intact', 
   const query = { requestId: 'query-is-not-an-exchange' };
   f.send('lamlang.xem', query);
   assert.equal(f.sent.at(-1).payload, query);
+});
+
+test('the native cage click completes the server channel with a separate finish command', () => {
+  const f = fixture();
+  f.ui.st = { runId: 'trial-a', trongBiCanh: true, gd: 'song_tuyen' };
+  f.send('lamlang.moLao', { propId: 'll_lao_1' });
+  f.callbacks.shift()({ ok: true, channel: 2000 });
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.timers[0].delay, 2120);
+  f.timers.shift().callback();
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent[1].command, 'lamlang.moLao');
+  assert.equal(f.sent[1].payload.propId, 'll_lao_1');
+  assert.equal(f.sent[1].payload.phase, 'finish');
+  f.callbacks.shift()({ ok: true });
+  assert.equal(f.timers.length, 0, 'finishing a channel cannot start another timer');
+});
+
+test('cage channel completion stops when account, socket or trial changes', () => {
+  for (const change of [
+    f => { f.auth.user = { id: 'other-account' }; },
+    f => { f.gateway.socket = {}; },
+    f => { f.ui.st.runId = 'trial-b'; },
+    f => { f.ui.st.trongBiCanh = false; },
+    f => { f.ui.st.gd = 'xong'; },
+    f => { f.gateway.ready = false; },
+  ]) {
+    const f = fixture();
+    f.ui.st = { runId: 'trial-a', trongBiCanh: true, gd: 'song_tuyen' };
+    f.send('lamlang.moLao', { propId: 'll_lao_2' });
+    f.callbacks.shift()({ ok: true, channel: 2000 });
+    change(f);
+    f.timers.shift().callback();
+    assert.equal(f.sent.length, 1);
+  }
 });

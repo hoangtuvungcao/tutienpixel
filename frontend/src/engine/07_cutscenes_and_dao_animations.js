@@ -33312,7 +33312,38 @@ try {
         throw new Error("Bảng số kín quái: CHUNG." + a + " không có trong src/"); }), Object.keys(y.QUAI || {}).forEach(function (e) { if (!Object.prototype.hasOwnProperty.call(a.ENEMY_DEFS, e))
         throw new Error("Bảng số kín quái có loài lạ " + e); })), a.CONFIG && a.CONFIG.ENEMY && w(a.CONFIG.ENEMY, b("CONFIG_ENEMY"), "CONFIG.ENEMY", null, v, _), a.BossTactics && w(a.BossTactics, b("BOSS_TACTICS"), "BossTactics", null, v, _), w(h, _ && y.CHUNG ? y.CHUNG.POUNCE_HUYET_SAC : void 0, "CHUNG.POUNCE_HUYET_SAC", null, v, _), Object.keys(a.ENEMY_DEFS).forEach(function (e) { var n = a.ENEMY_DEFS[e]; w(n, _ && y.QUAI ? y.QUAI[e] : void 0, e, n, v, _); }), Object.keys(x).forEach(function (e) { a[x[e]] && S(a[x[e]], e); });
     var P = a.Enemy = {};
-    P.create = function (e) { var n = a.ENEMY_DEFS[e.type], t = n; return e.noRespawn && !e.huyetSac && ((t = Object.create(n)).respawnSec = 0), e.huyetSac && ((t = Object.create(n)).respawnSec = 0, n.isBoss && (t.hp = 2 * n.hp, t.contactDmg = 2 * n.contactDmg, n.pounce && (t.aggro = Math.max(n.aggro || 0, 360), t.leashRange = 4e3), n.fireNova && (t.fireNova = Object.create(n.fireNova), "number" == typeof n.fireNova.dmg && (t.fireNova.dmg = 2 * n.fireNova.dmg), "number" == typeof n.fireNova.burnDps && (t.fireNova.burnDps = 2 * n.fireNova.burnDps)))), { id: e.id, type: e.type, def: t, stoneChance: e.stoneChance, mapId: e.mapId, nuoc: 0 | e.nuoc, nuocKetT: 0, hp: t.hp, hpMax: t.hp, homeX: e.x, homeY: e.y, x: e.x, y: e.y, dir: 1, state: "idle", animTime: 6 * Math.random(), wanderTx: e.x, wanderTy: e.y, wanderTimer: 1.5 * Math.random(), hitTimer: 0, flinchUntil: -99, flinchX: 0, flinchY: 0, attackState: "none", atkVariant: 0, ttlGiay: null, bkCd: 0, bkSeq: 0, novaCd: 0, novaWind: 0, novaX: 0, novaY: 0, novaSeq: 0, tcWind: 0, tcX: 0, tcY: 0, tcSeq: 0, stuckT: 0, pounceCd: 0, pounceWind: 0, pounceX: 0, pounceY: 0, pounceSeq: 0, returnStuckT: 0, telegraphT: 0, fleeT: 0, fleeSeq: 0, lastMoveX: 0, lastMoveY: 1, burnT: 0, burnDps: 0, burnTick: 1, poisonT: 0, poisonDps: 0, poisonTick: 1, slowT: 0, slowMult: 1, stunT: 0, freezeT: 0, fearT: 0, meT: 0, meX: 0, meY: 0, nguT: 0, nguNen: 0, dead: !1, respawnAt: 0, bienDi: !1, defGoc: null }; };
+    // Clones remain authoritative combat enemies. Their player-shaped visual
+    // never joins Gateway.remotes or the online-player roster.
+    P.linhThuCloneDefinition = function (s) {
+        if (!s || s.t !== "lt_phan_than" || s.nativeLinhThu !== !0 || s.pt !== !0 || typeof s.owner !== "string" || !s.owner || !s.appearance || typeof s.appearance !== "object" || Array.isArray(s.appearance)) return null;
+        return { name: String(s.name || "Phân thân đồng môn"), hp: Math.max(1, +s.hm || +s.hp || 1), hitRadius: 12, barY: 54, respawnSec: 0, speed: 0, contactDmg: 0, exp: 0, stones: 0 };
+    };
+    P.syncLinhThuClone = function (enemy, snap) {
+        if (!P.linhThuCloneDefinition(snap)) return;
+        enemy.nativeLinhThu = !0, enemy.owner = snap.owner, enemy.side = 0 | snap.side;
+        enemy.cloneIdentity = { name: String(snap.name || "Phân thân đồng môn"), cfg: snap.appearance, phanThan: !0 };
+        enemy.def.name = enemy.cloneIdentity.name;
+        enemy.cloneVisual && a.RemotePlayer && a.RemotePlayer.setIdentity(enemy.cloneVisual, enemy.cloneIdentity);
+    };
+    P.drawLinhThuClone = function (enemy, canvas, camX, camY, time) {
+        if (!enemy.nativeLinhThu) return !1;
+        if (enemy.dead || enemy.xa || !a.RemotePlayer || !enemy.cloneIdentity) return !0;
+        var visual = enemy.cloneVisual || (enemy.cloneVisual = a.RemotePlayer.create(enemy.id, enemy.cloneIdentity));
+        var now = Number.isFinite(time) ? time : Number(a.Game && a.Game.time) || 0;
+        var dt = Math.max(0, Math.min(.1, now - (enemy.cloneDrawAt == null ? now : enemy.cloneDrawAt)));
+        enemy.cloneDrawAt = now;
+        var moving = visual.seen && Math.abs(visual.x - enemy.x) + Math.abs(visual.y - enemy.y) > .05;
+        var state = enemy.attackState === "telegraph" ? "attack" : /^(chase|return|walk)$/.test(enemy.state) || moving ? "walk" : "idle";
+        var flags = (enemy.burnT > 0 ? 1 : 0) | (enemy.burnMa ? 2 : 0) | (enemy.stunT > 0 ? 4 : 0) | (enemy.slowT > 0 ? 8 : 0) | (enemy.poisonT > 0 ? 16 : 0) | (enemy.woundT > 0 ? 32 : 0) | (enemy.rootT > 0 ? 256 : 0) | (enemy.fearT > 0 ? 2048 : 0) | (enemy.meT > 0 ? 4096 : 0) | (enemy.nguT > 0 ? 8192 : 0);
+        visual.nativeLinhThu = !0, visual.side = enemy.side, visual.owner = enemy.owner;
+        a.RemotePlayer.setTarget(visual, { x: enemy.x, y: enemy.y, dir: enemy.dir, state: state, hp: 100 * Math.max(0, enemy.hp || 0) / Math.max(1, enemy.hpMax || 1), sx: flags, fz: enemy.freezeT > 0, sn: enemy.senHien || 0 });
+        a.RemotePlayer.update(visual, dt);
+        // The enemy's interpolation is the sole source of its combat position.
+        visual.x = visual.tx = enemy.x, visual.y = visual.ty = enemy.y;
+        a.RemotePlayer.draw(visual, canvas, camX, camY, time);
+        return !0;
+    };
+    P.create = function (e) { var n = P.linhThuCloneDefinition(e.nativeLinhThu) || a.ENEMY_DEFS[e.type], t = n; return e.noRespawn && !e.huyetSac && ((t = Object.create(n)).respawnSec = 0), e.huyetSac && ((t = Object.create(n)).respawnSec = 0, n.isBoss && (t.hp = 2 * n.hp, t.contactDmg = 2 * n.contactDmg, n.pounce && (t.aggro = Math.max(n.aggro || 0, 360), t.leashRange = 4e3), n.fireNova && (t.fireNova = Object.create(n.fireNova), "number" == typeof n.fireNova.dmg && (t.fireNova.dmg = 2 * n.fireNova.dmg), "number" == typeof n.fireNova.burnDps && (t.fireNova.burnDps = 2 * n.fireNova.burnDps)))), { id: e.id, type: e.type, def: t, stoneChance: e.stoneChance, mapId: e.mapId, nuoc: 0 | e.nuoc, nuocKetT: 0, hp: t.hp, hpMax: t.hp, homeX: e.x, homeY: e.y, x: e.x, y: e.y, dir: 1, state: "idle", animTime: 6 * Math.random(), wanderTx: e.x, wanderTy: e.y, wanderTimer: 1.5 * Math.random(), hitTimer: 0, flinchUntil: -99, flinchX: 0, flinchY: 0, attackState: "none", atkVariant: 0, ttlGiay: null, bkCd: 0, bkSeq: 0, novaCd: 0, novaWind: 0, novaX: 0, novaY: 0, novaSeq: 0, tcWind: 0, tcX: 0, tcY: 0, tcSeq: 0, stuckT: 0, pounceCd: 0, pounceWind: 0, pounceX: 0, pounceY: 0, pounceSeq: 0, returnStuckT: 0, telegraphT: 0, fleeT: 0, fleeSeq: 0, lastMoveX: 0, lastMoveY: 1, burnT: 0, burnDps: 0, burnTick: 1, poisonT: 0, poisonDps: 0, poisonTick: 1, slowT: 0, slowMult: 1, stunT: 0, freezeT: 0, fearT: 0, meT: 0, meX: 0, meY: 0, nguT: 0, nguNen: 0, dead: !1, respawnAt: 0, bienDi: !1, defGoc: null }; };
     var D = [];
     P.datBienDi = function (a, e) { var n = a.defGoc || a.def; return !(!n || !n.bienDi || (e ? (a.defGoc = n, a.def = function (a) { for (var e = 0; e < D.length; e++)
         if (D[e].goc === a)
@@ -33499,7 +33530,7 @@ try {
     } }
     P.KHIEU_SEC = 8, P.hit = function (e, n, t) { if (e.dead)
         return !1; if (n > 0 && null != t && (e.aggroUntil = t + 8), e.hp -= n, e.hp > 0)
-        return !1; e.dead = !0; var o = e.def.respawnSec; return null == o && (o = a.CONFIG.ENEMY.RESPAWN_SEC), e.respawnAt = o > 0 ? t + o : 1 / 0, !0; }, P.bossLabel = function (a) { var e = String(a && a.name || "Boss"), n = e.match(/^(.*?)\s*[·|]\s*(Yêu Thú Cấp\s*\d+)\s*$/); return n ? { ten: n[1].replace(/\s*·\s*/g, " · ").trim(), cap: n[2] } : { ten: e.split("·")[0].trim(), cap: null }; }, P.draw = function (e, n, t, r, h) { if (!e.xa || e.def.tamLo) {
+        return !1; e.dead = !0; var o = e.def.respawnSec; return null == o && (o = a.CONFIG.ENEMY.RESPAWN_SEC), e.respawnAt = o > 0 ? t + o : 1 / 0, !0; }, P.bossLabel = function (a) { var e = String(a && a.name || "Boss"), n = e.match(/^(.*?)\s*[·|]\s*(Yêu Thú Cấp\s*\d+)\s*$/); return n ? { ten: n[1].replace(/\s*·\s*/g, " · ").trim(), cap: n[2] } : { ten: e.split("·")[0].trim(), cap: null }; }, P.draw = function (e, n, t, r, h) { if (P.drawLinhThuClone(e, n, t, r, h)) return; if (!e.xa || e.def.tamLo) {
         var l = e.def.tamLo;
         if (l && a.TamLoVe) {
             if (e.xa)
@@ -34597,7 +34628,11 @@ try {
         !u && e.VFX && e.VFX.drawPlayerStatus && e.VFX.drawPlayerStatus(t, g, m - f, n, n.animTime, "front"), n.tuiSang > 0 && e.TuiMuFX && e.TuiMuFX.veNguoi(t, g, m - f, n, n.tuiSang, n.animTime, "front", u), n.freezeT > 0 && e.VFX && e.VFX.drawPlayerFrozen && e.VFX.drawPlayerFrozen(t, g, m - f, n, n.animTime), v(n, t, g, m - f);
     } };
     var s = [[0, 1], [-1, 0], [1, 0], [0, -1]];
-    i.offscreen = function (a) { a.sheet && e.Player && e.Player.phiKiemPose && e.Player.phiKiemPose(a); }, i.tagStyle = function (a) { var i = e.TamLoUI && e.TamLoUI.tagStyle ? e.TamLoUI.tagStyle(a) : null; if (i)
+    i.offscreen = function (a) { a.sheet && e.Player && e.Player.phiKiemPose && e.Player.phiKiemPose(a); }, i.tagStyle = function (a) { if (a.nativeLinhThu) {
+        var ownSide = e.LinhThuUI && e.LinhThuUI.tran && e.LinhThuUI.tran.doi;
+        var opponent = typeof ownSide === "number" && ownSide !== a.side;
+        return { doiThu: opponent, doSat: !1, coDich: opponent, bar: !0, barW: 24, frame: opponent ? "#3a0f0c" : "#10271e", nameColor: opponent ? "#ff6b5b" : "#a6e8c2" };
+    } var i = e.TamLoUI && e.TamLoUI.tagStyle ? e.TamLoUI.tagStyle(a) : null; if (i)
         return i; var n = e.DaiHoiUI && e.DaiHoiUI.tagStyle ? e.DaiHoiUI.tagStyle(a) : null; if (n)
         return n; var r = e.TamMaUI && e.TamMaUI.tagStyle ? e.TamMaUI.tagStyle(a) : null; if (r)
         return r; var t = e.Gateway, l = !(!t || !(t.duel && t.duel.id === a.id || t.tmcLaDich && t.tmcLaDich(a.id))) || !!(e.PhongDiaUI && e.PhongDiaUI.laDichNguoi && e.PhongDiaUI.laDichNguoi(a)), o = !!a.doSat, h = !o && !!(e.Gateway && e.Gateway.honNghiep && e.Gateway.honNghiep[a.id]), u = !!(e.Targeting && e.Targeting.coDich && e.Targeting.coDich(a)), f = e.Gateway && e.Gateway.daoCua && e.Gateway.daoCua[a.id] || "", d = !!(f && e.Targeting && e.Targeting.daoDich && e.Targeting.daoDich(a)); return { doiThu: l, doSat: o, coDich: u || d, bar: l || o || u || d || a.hp < 1 || a.downed, barW: l || o ? 24 : 18, frame: o ? "#4a0806" : l ? "#3a0f0c" : "#1a1410", nameColor: o ? "#ff2d1a" : l ? "#ff5b4d" : a.downed ? "#9aa3ad" : h ? "#a8323c" : f && e.ChinhDao && e.ChinhDao.MAU_TEN[f] || "#bfe0ff" }; };
@@ -35516,7 +35551,21 @@ try {
         var e = Math.round(G * (.5 + .5 * Math.random()));
         j = setTimeout(function () { j = null, n.connect(); }, e), G = Math.min(15e3, Math.round(1.7 * G));
     } }
-    function fe(e) { return !(!n.socket || 1 !== n.socket.readyState || !Z && "hello" !== e.op && "ping" !== e.op || (n.socket.send(JSON.stringify(e)), 0)); }
+    // Movement is sampled again by update(); leave its sequence/last-sent
+    // state untouched while the browser's socket queue is congested. Keeping
+    // no separate pending packet also prevents replay into a newer map epoch.
+    var transportStats = n.transportStats = { movementDeferred: 0, maxBufferedBytes: 0 };
+    function fe(e) {
+        if (!n.socket || 1 !== n.socket.readyState || !Z && "hello" !== e.op && "ping" !== e.op) return !1;
+        var buffered = Number(n.socket.bufferedAmount) || 0;
+        transportStats.maxBufferedBytes = Math.max(transportStats.maxBufferedBytes, buffered);
+        if ("move" === e.op && buffered >= 65536) {
+            transportStats.movementDeferred++;
+            return !1;
+        }
+        try { n.socket.send(JSON.stringify(e)); return !0; }
+        catch (error) { return !1; }
+    }
     function me(e) { n.daoKhoa = Object.create(null); for (var t = 0; e && t < e.length; t++)
         n.daoKhoa[e[t]] = 1; }
     function ye(t) { n.honNghiep = Object.create(null); for (var a = t.ac || [], o = 0; o < a.length; o++)
@@ -35598,10 +35647,12 @@ try {
         for (var o = 0; o < n.length; o++) {
             var i = n[o], r = hn(a, i.id);
             if (!r) {
-                if (!e.ENEMY_DEFS[i.t])
+                var clone = e.Enemy.linhThuCloneDefinition && e.Enemy.linhThuCloneDefinition(i);
+                if (!e.ENEMY_DEFS[i.t] && !clone)
                     continue;
-                (r = e.Enemy.create({ id: i.id, type: i.t, x: i.x, y: i.y })).netSeen = !1, a.enemies.push(r);
+                (r = e.Enemy.create({ id: i.id, type: i.t, x: i.x, y: i.y, nativeLinhThu: clone ? i : null })).netSeen = !1, a.enemies.push(r);
             }
+            e.Enemy.syncLinhThuClone && e.Enemy.syncLinhThuClone(r, i);
             if (r.tuMay = !1, r.def.tamLo && e.TamLoVe ? (r.xa = !1, e.TamLoVe.onSnap(r, i)) : r.xa && (r.xa = !1), ne[i.id] = { x: i.x, y: i.y }, t && y(i.id, t, i.x, i.y), r.dir = i.dir, r.state = i.st, r.netSeen && i.hp < r.hp && !i.d && e.Enemy.flinch(r, e.Game.time), void 0 !== i.mu && !!i.mu != !!r.bienDi && e.Enemy.datBienDi && e.Enemy.datBienDi(r, !!i.mu), r.hp = i.hp, i.hm && (r.hpMax = i.hm), r.dongSan = +i.ds || 0, null != i.dh) {
                 if (r.netSeen && i.dh !== r.dongSeq && i.dv > 0 && e.VFX && e.VFX.spawnText) {
                     var u = r.y - (r.def && r.def.barY || 16) - 30;
@@ -36165,7 +36216,7 @@ try {
     n.cmd = function (command, payload, onReply) {
         var message = payload ? Object.assign({}, payload) : {};
         message.op = "cmd", message.cmd = command;
-        var inventoryCommand = "item.tayNiem" === command || "hop.mo" === command;
+        var inventoryCommand = "item.tayNiem" === command || "hop.mo" === command || "brew" === command || "khoiloi.goi" === command || "khoiloi.thu" === command || "tamlo.doi" === command || 0 === command.indexOf("hon.") || "nghiep.cung" === command || "nghiep.uongDan" === command;
         if (!inventoryCommand) {
             message.rid = ++K, onReply && (E[message.rid] = onReply);
             return void (!fe(message) && onReply && (delete E[message.rid], onReply({ ok: !1, why: "mất kết nối" })));
@@ -36179,7 +36230,11 @@ try {
                 Object.keys(pending.entries).forEach(function (key) { delete E[pending.entries[key].rid]; });
             pending = n._pendingInventoryCommands = { owner: owner, socket: socket, entries: Object.create(null) };
         }
-        var key = JSON.stringify([command, message.itemId]), entry = pending.entries[key];
+        var key = JSON.stringify("brew" === command
+            ? [command, message.recipeId || message.id || message.itemId, null == message.n ? 1 : message.n]
+            : "tamlo.doi" === command ? [command, message.id || message.ma, null == message.n ? 1 : message.n]
+            : 0 === command.indexOf("hon.") || 0 === command.indexOf("nghiep.") ? [command, Object.keys(message).filter(function (name) { return !/^(op|cmd|rid|requestId|session|sessionId)$/.test(name); }).sort().map(function (name) { return [name, message[name]]; })]
+            : [command, message.itemId || message.id]), entry = pending.entries[key];
         if (!entry || entry.done)
             entry = pending.entries[key] = { rid: ++K, done: !1 };
         message.rid = entry.rid;

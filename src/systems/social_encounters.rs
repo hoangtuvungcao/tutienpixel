@@ -15,9 +15,38 @@ mod pvp;
 mod rift;
 #[path = "social_activity_tmc.rs"]
 mod tmc;
+#[path = "social_activity_lam_lang.rs"]
+mod lam_lang;
+#[path = "social_activity_lam_lang_native.rs"]
+mod lam_lang_native;
+#[path = "social_activity_linh_thu_native.rs"]
+mod linh_thu_native;
+#[path = "social_activity_tam_lo.rs"]
+mod tam_lo;
+#[path = "social_activity_tam_lo_human.rs"]
+mod tam_lo_human;
+#[path = "social_activity_yen_lang.rs"]
+mod yen_lang;
+#[path = "social_activity_huyet_xich.rs"]
+mod huyet_xich;
+
+pub(super) fn party_recruitment_error(state:&AppState,p:&OnlinePlayer,dungeon:&str,now:i64)->Option<&'static str>{
+    if dungeon=="yen_lang_son" {return yen_lang::entry_error(state,p,now);}
+    if dungeon!="rung_mang_xa" {return Some("Không có bí cảnh này.");}
+    huyet_xich::entry_error(state,p,now)
+}
+pub(super) fn huyet_xich_portal(state:&AppState,room:&mut MapRoom,id:&str,dest:&str,now:i64)->Value{huyet_xich::portal(state,room,id,dest,now)}
+pub(super) fn party_dungeon_action(state:&AppState,room:&mut MapRoom,id:&str,act:&str,payload:&Value,now:i64)->Value{
+    if act=="huyet_status"||room.players.get(id).is_some_and(huyet_xich::managed){huyet_xich::action(state,room,id,act,payload,now)}else{yen_lang::action(state,room,id,act,payload,now)}
+}
+pub(super) fn start_yen_lang_party(state:&AppState,players:&mut [OnlinePlayer],caller:&str,leader:&str,now:i64)->Value{
+    let result=yen_lang::start(state,players,caller,leader,now);
+    if result["ok"]==true||result["applied"]==true {for p in players.iter(){if p.id==caller{yen_lang::rules_notice(p);}}}
+    result
+}
 
 fn human_managed(p: &OnlinePlayer) -> bool {
-    rift::managed(p) || pvp::managed(p) || tmc::managed(p) || hu_thien::managed(p)
+    rift::managed(p) || pvp::managed(p) || tmc::managed(p) || hu_thien::managed(p) || tam_lo_human::managed(p) || lam_lang_native::managed(p) || linh_thu_native::managed(p)
 }
 
 fn project_human_save(save: &mut Value, id: &str, session: &Value) {
@@ -26,6 +55,9 @@ fn project_human_save(save: &mut Value, id: &str, session: &Value) {
         return;
     }
     match session["kind"].as_str() {
+        Some("lamlang") if session["nativeLamLang"]==true => lam_lang_native::project_save(save,id,session),
+        Some("linhthu") if session["nativeLinhThu"]==true => linh_thu_native::project_save(save,id,session),
+        Some("tamlo") => tam_lo_human::project_save(save, id, session),
         Some("tmc") => tmc::project_save(save, id, session),
         Some("huthien") => hu_thien::project_save(save, id, session),
         _ => pvp::project_save(save, id, session),
@@ -37,6 +69,10 @@ fn project_human(p: &mut OnlinePlayer, session: &Value) {
 }
 
 pub(super) fn activity_allied(a: &OnlinePlayer, b: &OnlinePlayer) -> Option<bool> {
+    if let Some(allied) = linh_thu_native::allied(a,b) { return Some(allied); }
+    if [a,b].iter().any(|p|lam_lang_native::managed(p)&&p.save[SAVE]["active"]==true){return Some(a.id==b.id||(lam_lang_native::managed(a)&&lam_lang_native::managed(b)&&a.save[SAVE]["id"]==b.save[SAVE]["id"]));}
+    if let Some(allied) = tam_lo_human::allied(a,b) { return Some(allied); }
+    if [a,b].iter().any(|p|p.save[SAVE]["kind"]=="tamlo"&&p.save[SAVE]["active"]==true) { return Some(false); }
     tmc::activity_allied(a, b)
         .or_else(|| hu_thien::activity_allied(a, b))
         .or_else(|| rift::activity_allied(a, b))
@@ -44,10 +80,31 @@ pub(super) fn activity_allied(a: &OnlinePlayer, b: &OnlinePlayer) -> Option<bool
 }
 
 pub(super) fn activity_pvp(room: &MapRoom, attacker: &str, target: &str, now: i64) -> Option<bool> {
+    if let Some(allowed) = linh_thu_native::pvp(room,attacker,target,now) { return Some(allowed); }
+    if [attacker,target].iter().filter_map(|id|room.players.get(*id)).any(|p|lam_lang_native::managed(p)&&p.save[SAVE]["active"]==true){return Some(false);}
+    if let Some(allowed) = tam_lo_human::pvp(room,attacker,target,now) { return Some(allowed); }
+    if [attacker,target].iter().filter_map(|id|room.players.get(*id)).any(|p|p.save[SAVE]["kind"]=="tamlo"&&p.save[SAVE]["active"]==true) { return Some(false); }
     tmc::activity_pvp(room, attacker, target, now)
         .or_else(|| hu_thien::activity_pvp(room, attacker, target, now))
         .or_else(|| rift::activity_pvp(room, attacker, target, now))
         .or_else(|| pvp::activity_pvp(room, attacker, target, now))
+}
+
+pub(super) fn tam_lo_outgoing(p:&OnlinePlayer,damage:f64,now:i64)->f64 { tam_lo_human::outgoing(p,damage,now) }
+pub(super) fn tam_lo_incoming(p:&OnlinePlayer,damage:f64,now:i64)->f64 { tam_lo_human::incoming(p,damage,now) }
+pub(super) fn tam_lo_movement(p:&OnlinePlayer,now:i64)->f64 { tam_lo_human::movement(p,now) }
+pub(super) fn tam_lo_actions_blocked(p:&OnlinePlayer,now:i64)->bool { tam_lo_human::actions_blocked(p,now) }
+pub(super) fn lam_lang_exp_multiplier(state:&AppState,p:&OnlinePlayer,now:i64)->f64{lam_lang_native::exp_multiplier(state,p,now)}
+pub(super) fn lam_lang_loot_multiplier(state:&AppState,p:&OnlinePlayer,now:i64)->f64{lam_lang_native::loot_multiplier(state,p,now)}
+pub(super) fn linh_thu_incoming(room:&MapRoom,target:&str,damage:f64,now:i64)->f64{linh_thu_native::incoming(room,target,damage,now)}
+pub(super) fn linh_thu_absorb(p:&mut OnlinePlayer,damage:f64,now:i64)->f64{linh_thu_native::absorb(p,damage,now)}
+pub(super) fn linh_thu_record_damage(state:&AppState,room:&mut MapRoom,a:&str,b:&str,dealt:f64,killed:bool,now:i64)->bool{linh_thu_native::record_damage(state,room,a,b,dealt,killed,now)}
+pub(super) fn activity_enemy_snapshot(room:&MapRoom,enemy:&EnemyInstance,now:i64)->Value {
+    let mut out=crate::systems::social_competitions::territory_enemy_snapshot(room,enemy,now);
+    if let Some(metadata)=tam_lo_human::enemy_snapshot(room,enemy) { if let (Some(out),Some(metadata))=(out.as_object_mut(),metadata.as_object()){out.extend(metadata.clone());} }
+    if let Some(metadata)=lam_lang_native::enemy_snapshot(room,enemy) { if let (Some(out),Some(metadata))=(out.as_object_mut(),metadata.as_object()){out.extend(metadata.clone());} }
+    if let Some(metadata)=linh_thu_native::enemy_snapshot(room,enemy) { if let (Some(out),Some(metadata))=(out.as_object_mut(),metadata.as_object()){out.extend(metadata.clone());} }
+    out
 }
 
 pub(super) fn record_activity_damage(
@@ -58,7 +115,12 @@ pub(super) fn record_activity_damage(
     killed: bool,
     now: i64,
 ) {
-    if room.players.get(attacker).is_some_and(tmc::managed) {
+    // Native Linh Thu uses the state-aware combat hook to load its canonical
+    // period journal. Internal environmental hits are recorded by its battle.
+    if room.players.get(attacker).is_some_and(linh_thu_native::managed) { return; }
+    if room.players.get(attacker).is_some_and(tam_lo_human::managed) {
+        tam_lo_human::record_damage(room,attacker,target,dealt,killed,now);
+    } else if room.players.get(attacker).is_some_and(tmc::managed) {
         tmc::record_activity_damage(room, attacker, target, dealt, killed, now);
     } else if room.players.get(attacker).is_some_and(hu_thien::managed) {
         hu_thien::record_activity_damage(room, attacker, target, dealt, killed, now);
@@ -70,12 +132,37 @@ pub(super) fn record_activity_damage(
 }
 
 pub(super) fn map_definition(map: &str) -> Option<Value> {
-    rift::map_definition(map)
+    rift::map_definition(map).or_else(||tmc::schedule::map_definition(map))
 }
 
+pub(super) async fn tick_tmc_calendar(state:&std::sync::Arc<AppState>,now:i64){tmc::schedule::tick_global(state,now).await;}
+
 pub(super) fn recover_save(state: &AppState, save: &mut Value, id: &str, now: i64) {
+    tmc::schedule::recover_save(state,save,id,now);
+    tam_lo_human::recover_save(state,save,id,now);
+    lam_lang_native::recover_save(state,save,id,now);
+    linh_thu_native::recover_save(state,save,id,now);
     rift::recover_save(state, save, id, now);
     hu_thien::recover_save(state, save, id, now);
+    // Party members can disconnect while another member advances a map.
+    // Recover shared progress from durable receipts before map admission;
+    // retain personal harvest, chest ownership and travel acknowledgement.
+    if (save[SAVE]["nativeYenLang"]==true||save[SAVE]["nativeHuyetXich"]==true)&&save[SAVE]["active"]==true {
+        let session=shared_from_save(state,&save[SAVE]);
+        if session["members"].as_array().into_iter().flatten().any(|m|m["id"]==id) {
+            let changed_map=save[SAVE]["map"]!=session["map"];
+            for key in SHARED{save[SAVE][*key]=session[*key].clone();}
+            if session["nativeYenLang"]==true {
+                save[SAVE]["ylRewardOwner"]=json!(id);
+                if session["won"]==true&&save[SAVE]["ylChestEligible"].is_null(){save[SAVE]["ylChestEligible"]=json!(session["ylChestMembers"].as_array().into_iter().flatten().any(|m|m==id));}
+            }
+            if changed_map {
+                let mut dest=warp(state,session["map"].as_str().unwrap_or("mieu_hoang"),session["khu"].as_u64().unwrap_or(1)as u32);
+                if session["nativeHuyetXich"]==true&&session["hxPortalSpawn"].is_object(){dest["tx"]=session["hxPortalSpawn"]["tx"].clone();dest["ty"]=session["hxPortalSpawn"]["ty"].clone();}
+                save[SAVE]["pendingWarp"]=dest;
+            }
+        }
+    }
 }
 
 pub(super) fn visible(
@@ -85,7 +172,7 @@ pub(super) fn visible(
     target: &OnlinePlayer,
     now: i64,
 ) -> Option<bool> {
-    hu_thien::visible(state, room, observer, target, now)
+    linh_thu_native::visible(room,observer,&target.id,now).or_else(||tam_lo_human::visible(room, observer, target)).or_else(||hu_thien::visible(state, room, observer, target, now))
         .or_else(|| rift::visible(state, room, observer, target, now))
 }
 
@@ -96,7 +183,7 @@ pub(super) fn enemy_visible(
     target: &EnemyInstance,
     now: i64,
 ) -> Option<bool> {
-    hu_thien::enemy_visible(state, room, observer, target, now)
+    linh_thu_native::visible(room,observer,&target.id,now).or_else(||tam_lo_human::enemy_visible(room, observer, target)).or_else(||hu_thien::enemy_visible(state, room, observer, target, now))
         .or_else(|| rift::enemy_visible(state, room, observer, target, now))
 }
 
@@ -176,6 +263,12 @@ const SHARED: &[&str] = &[
     "questBossKilled",
     "readyAt",
     "rankingDamage",
+    "lamLangDowns",
+    "lamLangRescued",
+    "lamLangPillars",
+    "tamLoKills",
+    "nativeYenLang", "ylBossAt", "ylBossWarning", "ylSupAt", "ylNextCommand", "ylCommandSeq", "ylCommand", "ylEffects", "ylEffectSeq", "ylAmPha", "ylNextMa", "ylMaSeq", "ylHazard", "ylChestMembers", "ylNextCorpse", "ylCorpseSeq", "ylLayout",
+    "nativeHuyetXich", "hxCleared", "hxHarvested", "hxCollapseAt", "hxStages", "hxPortalSpawn",
 ];
 
 #[derive(Clone, Copy)]
@@ -305,9 +398,9 @@ const SPECS: &[Spec] = &[
         kind: "yenlang",
         name: "Yên Lãng Sơn",
         map: "yen_lang_son",
-        realm: "truc_co_1",
-        minutes: 30,
-        daily: 1,
+        realm: "luyen_khi_7",
+        minutes: 12,
+        daily: 3,
         fee: 0,
         stages: 3,
         group: false,
@@ -539,7 +632,16 @@ pub(super) fn start(
     kind: &str,
     now: i64,
 ) -> Value {
-    start_with_phu(state, room, players, kind, now, false)
+    start_with_phu(state, room, players, kind, now, false, false)
+}
+
+pub(super) fn start_party_huyet_xich(state:&AppState,room:&mut MapRoom,players:&mut [OnlinePlayer],now:i64)->Value{
+    if !(1..=6).contains(&players.len()){return fail("Huyết Xích cần 1–6 người.");}
+    if !players.first().is_some_and(|p|p.map_id=="mieu_hoang"&&super::public_rules::near_npc(state,p,"nu_tu_mieu_hoang")){return fail("Đội trưởng phải đứng cạnh nữ tu Miếu Hoang.");}
+    for p in players.iter(){if p.map_id!="mieu_hoang"{return fail("Cả tổ đội cần tập hợp tại Miếu Hoang.");}if let Some(why)=huyet_xich::entry_error(state,p,now){return fail(why);}}
+    let result=start_with_phu(state,room,players,"huyetsac",now,false,true);
+    if result["ok"]==true||result["applied"]==true{for p in players.iter(){huyet_xich::notice(p);huyet_xich::send_state(p,now);}}
+    result
 }
 
 fn start_with_phu(
@@ -549,7 +651,9 @@ fn start_with_phu(
     kind: &str,
     now: i64,
     phu: bool,
+    native_huyet: bool,
 ) -> Value {
+    if kind == "yenlang" { return fail("Đội trưởng đăng ký Yên Lãng Sơn tại nữ tu Miếu Hoang bằng tổ đội 2–6 người."); }
     let Some(s) = spec(kind) else {
         return fail("Không có hoạt động này.");
     };
@@ -557,7 +661,8 @@ fn start_with_phu(
         return fail("Không có người tham dự.");
     }
     for p in players.iter() {
-        if let Err(why) = allowed(state, p, s, now) {
+        let mut admission=s;if native_huyet{admission.daily=u64::MAX;}
+        if let Err(why) = allowed(state, p, admission, now) {
             return fail(why);
         }
         if kind == "tamkiep" {
@@ -620,6 +725,7 @@ fn start_with_phu(
         / players.len() as f64;
     let mut session = json!({"active":true,"id":id.simple().to_string(),"kind":kind,"map":s.map,"khu":khu,"start":now,"end":now+s.minutes*60_000,
         "power":power,"vitality":vitality,"members":players.iter().map(|p|json!({"id":p.id,"name":p.name})).collect::<Vec<_>>(),"stage":1,"progress":0,"menh":100,"done":false,"won":false,"revision":1,"training":true,"clock":now});
+    if native_huyet{huyet_xich::initialize(state,&mut session,now);}
     create_stage(state, &mut session, 1);
     if kind == "tamkiep" {
         session["readyAt"] = json!(now + 8000);
@@ -632,6 +738,7 @@ fn start_with_phu(
             mine["lives"]=json!(if kind=="tamkiep" {1}else{3});mine["rewarded"]=json!(false);mine["pendingWarp"]=warp(state,s.map,khu);
             if !p.save["flags"].is_object(){p.save["flags"]=json!({});}
             let n=usage(p,kind,now)+1;p.save["flags"]["activity_daily"][kind]=json!({"day":day(now),"n":n});
+            if native_huyet{huyet_xich::admit_flags(p,now);mine["return"]=warp(state,"mieu_hoang",1);mine["lives"]=json!(u32::MAX);}
             add_stones(&mut p.save,-s.fee);
             if kind=="vetnut"{crate::systems::combat::remove_bag_item(&mut p.save,"hu_khong_lenh",1);}
             p.save[SAVE]=mine;p.fly=0;p.do_sat=false;
@@ -648,7 +755,10 @@ fn start_with_phu(
 }
 
 fn shared_from(state: &AppState, p: &OnlinePlayer) -> Value {
-    let mut session = p.save[SAVE].clone();
+    shared_from_save(state,&p.save[SAVE])
+}
+fn shared_from_save(state:&AppState, saved:&Value)->Value{
+    let mut session = saved.clone();
     let id = session["id"].clone();
     for a in state.accounts.iter() {
         let saved = &a.save[SAVE];
@@ -681,6 +791,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
                 p.save[SAVE][*key] = session[*key].clone();
             }
             project_human(p, session);
+            yen_lang::project(p,session);
             crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
             super::rank::record_encounter_damage(&mut p.save, &p.id, session);
             if changed_map {
@@ -689,6 +800,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
                     session["map"].as_str().unwrap_or("tan_vien"),
                     session["khu"].as_u64().unwrap_or(1) as u32,
                 );
+                if session["nativeHuyetXich"]==true&&session["hxPortalSpawn"].is_object(){p.save[SAVE]["pendingWarp"]["tx"]=session["hxPortalSpawn"]["tx"].clone();p.save[SAVE]["pendingWarp"]["ty"]=session["hxPortalSpawn"]["ty"].clone();}
             }
         }
         return true;
@@ -701,6 +813,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
                 p.save[SAVE][*key] = session[*key].clone();
             }
             project_human(p, session);
+            yen_lang::project(p,session);
             crate::systems::inventory::record_quest_encounter_progress(&mut p.save);
             super::rank::record_encounter_damage(&mut p.save, &p.id, session);
             if changed_map {
@@ -709,6 +822,7 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
                     session["map"].as_str().unwrap_or("tan_vien"),
                     session["khu"].as_u64().unwrap_or(1) as u32,
                 );
+                if session["nativeHuyetXich"]==true&&session["hxPortalSpawn"].is_object(){p.save[SAVE]["pendingWarp"]["tx"]=session["hxPortalSpawn"]["tx"].clone();p.save[SAVE]["pendingWarp"]["ty"]=session["hxPortalSpawn"]["ty"].clone();}
             }
         }
         (json!({"ok":true}), true)
@@ -728,6 +842,8 @@ fn commit_shared(state: &AppState, room: &mut MapRoom, session: &Value) -> bool 
     committed
 }
 fn complete_stage(state: &AppState, session: &mut Value, now: i64) {
+    if yen_lang::complete(session) { return; }
+    if huyet_xich::complete(session,now){return;}
     if hu_thien::complete_stage(state, session, now) {
         return;
     }
@@ -759,6 +875,7 @@ fn complete_stage(state: &AppState, session: &mut Value, now: i64) {
         session["done"] = json!(true);
         session["won"] = json!(true);
     } else {
+        lam_lang::completed_stage(state, session, stage);
         session["clock"] = json!(now);
         create_stage(state, session, stage + 1);
     }
@@ -772,13 +889,16 @@ pub(super) fn hit(
     damage: f64,
     now: i64,
 ) -> bool {
+    if let Some(result) = linh_thu_native::hit(state,room,attacker,enemy,damage,now) { return result; }
+    if let Some(result) = lam_lang_native::hit(state,room,attacker,enemy,damage,now) { return result; }
+    if let Some(result) = tam_lo_human::hit(state,room,attacker,enemy,damage,now) { return result; }
     if let Some(result) = hu_thien::hit(state, room, attacker, enemy, damage, now) {
         return result;
     }
     if let Some(result) = rift::hit(state, room, attacker, enemy, damage, now) {
         return result;
     }
-    if !enemy.starts_with("act:") {
+    if !enemy.starts_with("act:") && !(room.players.get(attacker).is_some_and(yen_lang::managed) && enemy.starts_with("yl_")) {
         return false;
     }
     let Some(p) = room.players.get(attacker) else {
@@ -822,12 +942,17 @@ pub(super) fn hit(
         .as_str()
         .unwrap_or("")
         .to_owned();
+    let damage = lam_lang::outgoing_damage(state, p, damage);
+    let damage = yen_lang::outgoing(&mut session,p,&target_kind,damage,now);
     let hp = (hp_before - damage.max(0.0)).max(0.0);
     session["mobs"][index]["hp"] = json!(hp);
     session["mobs"][index]["dead"] = json!(hp <= 0.0);
     super::rank::record_encounter_hit(&mut session, attacker, &target_kind, hp_before - hp, now);
     pvp::record_enemy_damage(&mut session, attacker, hp_before - hp);
     if hp <= 0.0 {
+        yen_lang::defeated(&mut session,room,&target_kind,now);
+        lam_lang::enemy_defeated(state, &mut session, enemy, &target_kind);
+        tam_lo::enemy_defeated(&mut session);
         let kind = session["mobs"][index]["kind"]
             .as_str()
             .unwrap_or("")
@@ -870,7 +995,7 @@ pub(super) fn hit(
 }
 
 fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
-    let tag = json!([session["id"], session["stage"]]);
+    let tag = json!([session["id"], session["stage"],session["ylLayout"]]);
     if room.social_runtime.get("activity_loaded") == Some(&tag) {
         return;
     }
@@ -901,7 +1026,7 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
             hp_max: m["max"].as_f64().unwrap_or(1.0),
             atk: m["atk"].as_f64().unwrap_or(1.0),
             exp: 0,
-            range: if m["static"] == true { 180.0 } else { 34.0 },
+            range: if m["static"] == true { if session["nativeYenLang"]==true{200.0}else{180.0} } else { 34.0 },
             speed: if m["static"] == true { 0.0 } else { 65.0 },
             aggressive: true,
             is_boss: m["boss"] == true,
@@ -923,7 +1048,7 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
             wander_radius: 10.0,
             wander_pause: 2.0,
             leash_range: 1200.0,
-            hit_cooldown_ms: 1800,
+            hit_cooldown_ms: if session["nativeYenLang"]==true&&m["static"]==true{1500}else{1800},
             respawn_sec: 86_400,
             wander_x: x,
             wander_y: y,
@@ -936,6 +1061,7 @@ fn load_stage(state: &AppState, room: &mut MapRoom, session: &Value) {
 }
 
 fn reward_rows(state: &AppState, session: &Value) -> Vec<Value> {
+    if let Some(rows)=yen_lang::rewards(state,session){return rows;}
     if let Some(rows) = tmc::reward_rows(state, session)
         .or_else(|| hu_thien::reward_rows(state, session))
         .or_else(|| rift::reward_rows(state, session))
@@ -1046,7 +1172,21 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
         if id == "linh_thach" {
             add_stones(&mut proposed, n as i64);
         } else {
-            if !super::can_add_item(state, &proposed, id, n) {
+            // The public TamLo module defines its point wallet separately
+            // from ITEMS. It is a known virtual currency, not an unknown
+            // reward item and does not occupy an inventory item slot.
+            let tam_lo_points = kind_is_tam_lo_points(state, &p.save[SAVE], id);
+            let fits = if tam_lo_points {
+                n > 0 && crate::systems::combat::bag_item_count(&proposed,id).checked_add(n).is_some_and(|n|n<=9999)
+            } else { super::can_add_item(state, &proposed, id, n) };
+            if !fits {
+                // Collapse returns the player even when its private chest
+                // must wait. Keep the admission receipt until the bag clears.
+                if yen_lang::managed(p)&&p.save[SAVE]["ylAwaitingBag"]!=true {
+                    p.save[SAVE]["ylAwaitingBag"]=json!(true);
+                    p.save[SAVE]["pendingWarp"]=p.save[SAVE]["return"].clone();
+                    return json!({"ok":true,"deferred":true,"qua":[],"toast":"Núi đã sụp. Rương Yên Lãng Sơn đã giữ lại an toàn; dọn túi để tự nhận đủ phần thưởng trước khi mở hoạt động mới."});
+                }
                 return fail("Túi chưa đủ chỗ nhận thưởng; dọn túi rồi nhận lại.");
             }
             add_bag_item(&mut proposed, id, n);
@@ -1073,7 +1213,10 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
         proposed[SAVE]["tamKiepResult"] = result.clone();
         duel_result = Some(result);
     }
-    if kind == "lamlang" {
+    if kind == "lamlang"
+        && p.save[SAVE]["abandoned"] != true
+        && p.save[SAVE]["spectator"] != true
+    {
         let percent = if p.save[SAVE]["won"] == true {
             0.08
         } else {
@@ -1084,14 +1227,17 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
             .into_iter()
             .flatten()
             .find(|r| r["id"] == p.save["realm"])
-            .and_then(|r| r["needExp"].as_f64().or_else(|| r["exp"].as_f64()))
+            .and_then(|r| r["expMax"].as_f64().or_else(|| r["needExp"].as_f64()).or_else(|| r["exp"].as_f64()))
             .unwrap_or(1000.0);
         add_exp(&mut proposed, (exp * percent).round() as i64);
     }
     proposed[SAVE]["rewarded"] = json!(true);
+    if yen_lang::managed(p){proposed[SAVE]["ylAwaitingBag"]=json!(false);}
     proposed[SAVE]["active"] = json!(false);
     proposed[SAVE]["settledAt"] = json!(now);
     proposed[SAVE]["rewards"] = json!(rows);
+    tam_lo::record_result(&mut proposed);
+    tam_lo_human::record_result(&mut proposed);
     crate::systems::inventory::record_quest_encounter_progress(&mut proposed);
     proposed[SAVE]["pendingWarp"] = proposed[SAVE]["return"].clone();
     if !proposed[SAVE]["pendingWarp"].is_object() {
@@ -1104,6 +1250,10 @@ fn settle(state: &AppState, p: &mut OnlinePlayer, now: i64) -> Value {
         p.save[SAVE]["tamKiepResult"] = result.clone();
     }
     result
+}
+
+fn kind_is_tam_lo_points(state:&AppState,session:&Value,id:&str)->bool {
+    session["kind"]=="tamlo" && id=="diem_tam_lo" && state.world_data["TamLo"]["DIEM_ID"]==id
 }
 
 fn notify_advance(p: &mut OnlinePlayer, result: &Value) {
@@ -1129,6 +1279,11 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
     }
     let session = &p.save[SAVE];
     let s = spec(session["kind"].as_str().unwrap_or(""));
+    if session["nativeLinhThu"]==true||session["nativeTamLo"]==true||session["nativeLamLang"]==true {
+        // Native HUD frames and room snapshots already filter visibility per
+        // recipient. The generic catalogue must not disclose hidden actors.
+        return json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"nativeLinhThu":session["nativeLinhThu"]==true,"nativeTamLo":session["nativeTamLo"]==true,"nativeLamLang":session["nativeLamLang"]==true,"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"phase":session["phase"],"scores":session["scores"],"human":true,"training":false,"spectator":session["spectator"]==true,"kills":session["kills"],"damage":session["damage"],"rewards":session["rewards"],"enemies":[],"objectives":[]});
+    }
     let mut enemies = Vec::new();
     for m in session["mobs"]
         .as_array()
@@ -1138,7 +1293,43 @@ pub(super) fn current(state: &AppState, p: &OnlinePlayer, now: i64) -> Value {
     {
         enemies.push(json!({"id":m["id"],"name":if session["kind"]=="tamkiep" {json!("Bóng Tâm Ma")}else{state.world_data["ENEMY_DEFS"][m["kind"].as_str().unwrap_or("")]["name"].clone()},"x":m["x"],"y":m["y"],"hp":m["hp"],"max":m["max"]}));
     }
-    json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"human":session["human"]==true,"training":session["human"]!=true,"guildTeams":session["guildTeams"],"teams":session["teams"],"results":session["results"],"scores":session["scores"],"spectator":session["spectator"],"phase":session["phase"],"kills":session["kills"],"damage":session["damage"],"rewards":session["rewards"],"queue":if session["human"]==true&&session["phase"]=="queue"{if session["kind"]=="tmc"{json!({"guilds":2,"minimum":6,"maximum":20,"minimumGuild":3,"maximumGuild":10,"gatherMs":5000})}else{json!({"minimum":2,"maximum":16,"gatherMs":5000})}}else{Value::Null}})
+    let mut result = json!({"active":session["active"]==true,"id":session["id"],"kind":session["kind"],"name":s.map(|s|s.name).unwrap_or("Hoạt động"),"stage":session["stage"],"stageName":session["stageName"],"end":session["end"],"serverNow":now,"lives":session["lives"],"progress":session["progress"],"done":session["done"],"won":session["won"],"rewarded":session["rewarded"],"objectives":session["objectives"],"enemies":enemies,"radius":session["radius"],"center":session["center"],"human":session["human"]==true,"training":session["human"]!=true,"guildTeams":session["guildTeams"],"teams":session["teams"],"results":session["results"],"scores":session["scores"],"spectator":session["spectator"],"phase":session["phase"],"kills":session["kills"],"damage":session["damage"],"rewards":session["rewards"],"queue":if session["human"]==true&&session["phase"]=="queue"{if session["kind"]=="tmc"{json!({"guilds":2,"minimum":6,"maximum":20,"minimumGuild":3,"maximumGuild":10,"gatherMs":5000})}else{json!({"minimum":2,"maximum":16,"gatherMs":5000})}}else{Value::Null}});
+    if session["kind"] == "lamlang" {
+        result["oath"] = json!(lam_lang::oath(state, session));
+        result["menh"] = session["menh"].clone();
+        result["nativeLamLang"] = json!(session["nativeLamLang"]==true);
+    }
+    result
+}
+
+pub(super) fn lam_lang_enrich(
+    state: &AppState,
+    room: &MapRoom,
+    id: &str,
+    mut result: Value,
+    now: i64,
+) -> Value {
+    if let Some(player) = room.players.get(id) {
+        let native=lam_lang_native::managed(player)||player.save[SAVE]["kind"]!="lamlang"||player.save[SAVE]["active"]!=true;
+        result["ll"] = if native{lam_lang_native::preview(state,player,now)}else{lam_lang::preview(state, player, now)};
+        if player.save[SAVE]["kind"] == "lamlang" {
+            send_to_player(player, &if native{lam_lang_native::packet(state,player,now)}else{lam_lang::packet(state, player, now)});
+        }
+    }
+    result
+}
+
+pub(super) fn tam_lo_enrich(state: &AppState, room: &MapRoom, id: &str, cmd: &str, mut result: Value, now: i64) -> Value {
+    if let Some(p) = room.players.get(id) {
+        let native = tam_lo_human::managed(p) || !(p.save[SAVE]["kind"]=="tamlo" && p.save[SAVE]["active"]==true);
+        result["tl"] = if native { tam_lo_human::status(state,p,now) } else { tam_lo::status(state, p, now) };
+        if result["ok"] == true {
+            if native { tam_lo_human::send_state(state,p,now,matches!(cmd,"tamlo.xem"|"tamlo.ghiDanh"|"tamlo.vao"|"tamlo.mo"|"tamlo.xemTran")); }
+            else { tam_lo::send_state(state, p, now, matches!(cmd, "tamlo.xem" | "tamlo.ghiDanh" | "tamlo.vao" | "tamlo.mo" | "tamlo.xemTran")); }
+            if cmd == "tamlo.huyHoiThanh" { send_to_player(p,&json!({"op":"tl","act":"hoiThanhHuy","serverNow":now})); }
+        }
+    }
+    result
 }
 
 /// Build the response shape consumed by the public Sỹ Sách Điện window.
@@ -1394,6 +1585,7 @@ fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -
         add_bag_item(&mut p.save, &item, 1);
     }
     p.save[SAVE]["objectives"][index]["done"] = json!(true);
+    lam_lang::rescued(state, &mut p.save[SAVE], id);
     p.save[SAVE]["channel"] = Value::Null;
     if p.save[SAVE]["kind"] == "chientruong" && id.starts_with("chest_") {
         p.hp = (p.hp + p.hp_max * 0.25).min(p.hp_max);
@@ -1410,34 +1602,82 @@ fn interact(state: &AppState, p: &mut OnlinePlayer, payload: &Value, now: i64) -
 }
 
 pub(super) fn tick_world_status(state: &AppState, room: &mut MapRoom, now: i64) {
+    lam_lang_native::tick_invites(state,room,now);
     rift::tick_status(state, room, now);
 }
 
+fn settle_tick_reward(state: &AppState, p: &mut OnlinePlayer, now: i64) -> bool {
+    let result = state.transact_player_state(p, |p| {
+        let r = settle(state, p, now);
+        let changed = r["ok"] == true;
+        (r, changed)
+    });
+    let Ok(r) = result else { return false; };
+    if r["ok"] != true { return false; }
+    notify_advance(p, &r);
+    push_player_state(p, "activity.reward", None);
+    if let Some(toast) = r["toast"].as_str() {
+        send_to_player(p, &json!({"op":"toast","text":toast}));
+    }
+    if r["deferred"] == true {
+        send_to_player(p,&json!({"op":"party","act":"yl_notice","banner":false,"text":r["toast"]}));
+        send_to_player(p,&json!({"op":"party","act":"dungeon_closed","why":"yl_sup"}));
+        return true;
+    }
+    send_to_player(p,&json!({"op":"activity","act":"result","activity":current(state,p,now),"qua":r["qua"],"toast":r["toast"]}));
+    if p.save[SAVE]["kind"] == "huthien" {
+        send_to_player(p, &legacy_packet(state, p, now, "roi"));
+    }
+    if p.save[SAVE]["kind"] == "tamlo" { tam_lo::send_state(state, p, now, false); }
+    if yen_lang::managed(p) {
+        send_to_player(p,&json!({"op":"party","act":"yl_ruong","ds":r["qua"],"dat":false}));
+        send_to_player(p,&json!({"op":"party","act":"dungeon_closed","why":if p.save[SAVE]["won"]==true{"yl_sup"}else{"yl_thua"}}));
+    }
+    if huyet_xich::managed(p){send_to_player(p,&json!({"op":"party","act":"dungeon_closed","why":if p.save[SAVE]["won"]==true{"collapsed"}else{"expired"}}));}
+    false
+}
+
 pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
+    linh_thu_native::tick(state,room,now);
+    lam_lang_native::tick(state,room,now);
+    tam_lo_human::tick(state,room,now);
     tmc::tick(state, room, now);
     hu_thien::tick(state, room, now);
     rift::tick(state, room, now);
     pvp::tick(state, room, now);
+    tam_lo::sync_spectators(state, room, now);
+    // Retained personal chests must retry after the forced return, even if
+    // this ordinary public room also contains an unrelated active session.
+    for p in room.players.values_mut().filter(|p| {
+        yen_lang::managed(p) && p.save[SAVE]["active"] == true
+            && p.save[SAVE]["done"] == true && p.save[SAVE]["ylAwaitingBag"] == true
+    }) {
+        settle_tick_reward(state, p, now);
+    }
     let Some(id) = room
         .players
         .iter()
-        .find(|(_, p)| p.save[SAVE]["active"] == true && !human_managed(p))
+        .find(|(_, p)| p.save[SAVE]["active"] == true && !human_managed(p)
+            && !(yen_lang::managed(p) && p.save[SAVE]["done"] == true && p.save[SAVE]["ylAwaitingBag"] == true))
         .map(|(id, _)| id.clone())
     else {
         return;
     };
     let p = &room.players[&id];
     let mut session = shared_from(state, p);
+    let native_changed=yen_lang::advance(state,room,&mut session,now)|huyet_xich::advance(&mut session,now);
     if p.map_id != session["map"].as_str().unwrap_or("")
         || p.khu != session["khu"].as_u64().unwrap_or(0) as u32
     {
-        if now < session["end"].as_i64().unwrap_or(0) {
+        if now < session["end"].as_i64().unwrap_or(0)
+            && !(session["nativeYenLang"] == true && session["done"] == true) {
+            if session["nativeHuyetXich"]==true&&p.save[SAVE]["revision"]!=session["revision"] {
+                commit_shared(state,room,&session);
+            }
             return;
         }
-    } else {
-        load_stage(state, room, &session);
     }
-    let mut changed = room.players.values().any(|p| {
+    let mut changed = native_changed || room.players.values().any(|p| {
         p.save[SAVE]["id"] == session["id"] && p.save[SAVE]["revision"] != session["revision"]
     });
     if now >= session["end"].as_i64().unwrap_or(0) && session["done"] != true {
@@ -1494,13 +1734,19 @@ pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
             return;
         }
     }
+    if room.map_id==session["map"].as_str().unwrap_or("")&&room.khu as u64==session["khu"].as_u64().unwrap_or(0){load_stage(state,room,&session);}
+    yen_lang::announce(room,&session,now);
+    huyet_xich::tick_harvest(state,room,now);
+    if !lam_lang::tick(state, room, &session, now) {
+        return;
+    }
     let ids: Vec<_> = room.players.keys().cloned().collect();
     for id in ids {
         let p = room.players.get_mut(&id).unwrap();
         if p.save[SAVE]["active"] != true {
             continue;
         }
-        if p.downed && p.save[SAVE]["lastDown"].as_i64() != Some(p.downed_until_ms) {
+        if !yen_lang::managed(p) && !huyet_xich::managed(p) && p.downed && p.save[SAVE]["lastDown"].as_i64() != Some(p.downed_until_ms) {
             let result = state.transact_player_state(p, |p| {
                 let left = p.save[SAVE]["lives"]
                     .as_u64()
@@ -1519,6 +1765,7 @@ pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
                 tracing::error!(%e,"Cannot checkpoint encounter life");
             }
         }
+        if !tam_lo::tick_player(state, p, now) { continue; }
         if p.save[SAVE]["kind"] == "chientruong"
             && p.save[SAVE]["done"] != true
             && !p.downed
@@ -1535,30 +1782,18 @@ pub(super) fn tick(state: &AppState, room: &mut MapRoom, now: i64) {
                 }
             }
         }
-        if p.save[SAVE]["done"] == true && p.save[SAVE]["rewarded"] != true {
-            let result = state.transact_player_state(p, |p| {
-                let r = settle(state, p, now);
-                let changed = r["ok"] == true;
-                (r, changed)
-            });
-            if let Ok(r) = result {
-                if r["ok"] == true {
-                    notify_advance(p, &r);
-                    push_player_state(p, "activity.reward", None);
-                    if let Some(toast) = r["toast"].as_str() {
-                        send_to_player(p, &json!({"op":"toast","text":toast}));
-                    }
-                    send_to_player(
-                        p,
-                        &json!({"op":"activity","act":"result","activity":current(state,p,now),"qua":r["qua"],"toast":r["toast"]}),
-                    );
-                    if p.save[SAVE]["kind"] == "huthien" {
-                        send_to_player(p, &legacy_packet(state, p, now, "roi"));
-                    }
-                }
-            }
+        if p.save[SAVE]["done"] == true && p.save[SAVE]["rewarded"] != true
+            && !(yen_lang::managed(p) && p.save[SAVE]["ylAwaitingBag"] == true)
+            && settle_tick_reward(state, p, now) {
+            continue;
         }
         if now % 1000 < 100 {
+            yen_lang::send_packets(p,now);
+            if huyet_xich::managed(p){huyet_xich::send_state(p,now);}
+            if p.save[SAVE]["kind"] == "lamlang" {
+                send_to_player(p, &lam_lang::packet(state, p, now));
+            }
+            if p.save[SAVE]["kind"] == "tamlo" { tam_lo::send_state(state, p, now, false); }
             send_to_player(
                 p,
                 &json!({"op":"activity","act":"state","activity":current(state,p,now)}),
@@ -1590,6 +1825,7 @@ pub(super) fn handle(
             "tamkiep",
             now,
             payload["phu"] == true,
+            false,
         );
         if result["ok"] == true || result["applied"] == true {
             let mut p = roster.remove(0);
@@ -1619,6 +1855,14 @@ pub(super) fn handle(
     let kind_owned = kind.to_owned();
     let kind = kind_owned.as_str();
     let s = spec(kind)?;
+    if let Some(result) = linh_thu_native::handle(state,room,player,kind,action,payload,now) {return Some(result);}
+    if let Some(result) = lam_lang_native::handle(state,room,player,kind,action,payload,now) {return Some(result);}
+    if let Some(result) = tam_lo_human::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
+    if let Some(result) = tam_lo::handle(state, room, player, kind, action, payload, now) {
+        return Some(result);
+    }
     if let Some(result) = tmc::handle(state, room, player, kind, action, payload, now) {
         return Some(result);
     }
@@ -1705,34 +1949,6 @@ pub(super) fn handle(
             json!({"ok":true,"toast":"Đã mua Hư Không Lệnh."})
         }));
     }
-    if action == "doi" && kind == "tamlo" {
-        return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
-            let id = payload["id"]
-                .as_str()
-                .or_else(|| payload["ma"].as_str())
-                .unwrap_or("");
-            let Some(offer) = state.world_data["TamLo"]["QUAY_DOI"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|r| r["id"] == id)
-            else {
-                return fail("Không có món này.");
-            };
-            let cost = offer["gia"].as_u64().unwrap_or(u64::MAX);
-            if cost > u32::MAX as u64
-                || !super::can_add_item(state, &p.save, id, 1)
-                || !crate::systems::combat::remove_bag_item(&mut p.save, "diem_tam_lo", cost as u32)
-            {
-                return fail("Chưa đủ Điểm Tam Lộ hoặc túi đã đầy.");
-            }
-            add_bag_item(&mut p.save, id, 1);
-            if offer["khoa"] == true {
-                p.save["flags"]["khoa"][id] = json!(true);
-            }
-            json!({"ok":true})
-        }));
-    }
     if !super::activity_active(p) || p.save[SAVE]["kind"] != kind {
         return Some(fail("Chưa tham gia hoạt động này."));
     }
@@ -1756,14 +1972,7 @@ pub(super) fn handle(
     }
     if action == "the" && kind == "lamlang" {
         return Some(super::commit_gameplay(state, p, cmd, payload, |p| {
-            let id = payload["id"].as_str().unwrap_or("");
-            if !["kiem", "xuan", "menh"].contains(&id)
-                || p.save[SAVE]["stage"].as_u64().unwrap_or(3) >= 3
-            {
-                return fail("Thệ đã chốt hoặc không hợp lệ.");
-            }
-            p.save[SAVE]["oath"] = json!(id);
-            json!({"ok":true})
+            lam_lang::choose_oath(state, p, payload, now)
         }));
     }
     if matches!(

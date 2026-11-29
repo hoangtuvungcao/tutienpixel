@@ -3682,7 +3682,7 @@ try {
         a.chonTab = function (t) { g = "bxh" === t || "quay" === t || "xem" === t ? t : "ky", ["ky", "bxh", "quay", "xem"].forEach(function (t) { var n = K("#tl-tab-" + t); n && n.classList.toggle("hidden", t !== g); }), Array.prototype.forEach.call(document.querySelectorAll("#tl-tabs button"), function (t) { t.classList.toggle("on", t.dataset.tab === g); }), "bxh" === g || "quay" === g ? $() : "xem" === g && at(), gt(); }, a.hide = function () { e.panel && (a.open = !1, e.panel.classList.add("hidden"), l.key = "", a.updateToast()); }, a.toggle = function () { a.open ? a.hide() : a.show(); }, a.xemHuongDan = function () { var n = t.TamLoHuongDan, e = t.HoatCanh, i = g; n && e && !j() && (a.hide(), n.chieu() ? e.sauKhi(function () { "xong" !== n.lyDo && "thoat" !== n.lyDo || j() || a.show(i); }) : a.show(i)); }, a.hoiThanh = function () { var t = F(); j() && t && !r.xem && (r.hoiThanh ? W("huyHoiThanh") : t.downed || W("hoiThanh")); }, a.nhan = function (i) { if (i && e.root)
             switch (i.serverNow && U(i.serverNow), i.act) {
                 case "st":
-                    a.st = i, "number" == typeof i.soXem && i.lich && (a.xemMoi = { ky: i.lich.id, so: i.soXem }), l.key = "", i.lich && i.lich.id === l.suat && (l.xinLuc = 0), gt(), a.updateToast();
+                    a.st = i, syncHumanPrompt(i), "number" == typeof i.soXem && i.lich && (a.xemMoi = { ky: i.lich.id, so: i.soXem }), l.key = "", i.lich && i.lich.id === l.suat && (l.xinLuc = 0), gt(), a.updateToast();
                     break;
                 case "cn":
                 case "chia":
@@ -3747,6 +3747,14 @@ try {
                     break;
                 case "ketqua":
                     r.ketqua = i, function () { var a = r.ketqua; if (a && e.kq) {
+                        if (a.local) {
+                            V(K("#tl-kq-hang"), a.xem ? "LƯỢT XEM KẾT THÚC" : "thang" === a.ketQua ? "HOÀN THÀNH THỬ LUYỆN" : "THỬ LUYỆN KẾT THÚC");
+                            var localResult = K("#tl-kq-top");
+                            localResult.innerHTML = "";
+                            ["Tam Lộ NPC cục bộ · " + X(1e3 * (a.thoi || 0)) + ".", "Đã hạ " + (a.ha ? a.ha[0] : 0) + " đơn vị NPC · phá " + (a.tru ? a.tru[0] : 0) + " / 3 trụ.", a.qua && a.qua.length ? "Phần thưởng: " + a.qua.map(function (row) { var item = t.ITEMS && t.ITEMS[row.id]; return (item ? item.name : row.id === "linh_thach" ? "Linh Thạch" : row.id === n.DIEM_ID ? n.DIEM_TEN : row.id) + " ×" + row.n; }).join(", ") + "." : "Không có phần thưởng cho người xem hoặc rời sớm."].forEach(function (text) { var row = document.createElement("div"); row.textContent = text; localResult.appendChild(row); });
+                            e.kq.classList.remove("hidden");
+                            return;
+                        }
                         var i = a.xem ? a.thang >= 0 ? n.DOI[a.thang].ten.toUpperCase() + " THẮNG" : "HOÀ" : "thang" === a.ketQua ? "THẮNG" : "thua" === a.ketQua ? "THUA" : "HOÀ";
                         V(K("#tl-kq-hang"), i + " · " + (a.tenBang || ""));
                         var o = K("#tl-kq-top");
@@ -3832,7 +3840,7 @@ try {
                     else
                         s[r.doi] - o > 0 ? l += " · bùa ta " + X(s[r.doi] - o) : s[1 - r.doi] - o > 0 && (l += " · bùa địch " + X(s[1 - r.doi] - o));
                 }
-                V(e.rong, h), V(e.baron, l), e.rong.classList.toggle("song", !(!a || !a.rong.song)), e.baron.classList.toggle("song", !(!a || !a.baron.song));
+                a && a.local && (h = a.stageName || "Thử luyện NPC cục bộ", l = "Ba mạng · không có Rồng / Baron"), V(e.rong, h), V(e.baron, l), e.rong.classList.toggle("song", !(!a || !a.rong.song)), e.baron.classList.toggle("song", !(!a || !a.baron.song));
                 for (var m = "", f = 0; f < r.buff.length; f++) {
                     var v = r.buff[f], b = v.den ? Math.ceil((v.den - q()) / 1e3) : -1;
                     if (!(v.den && b <= 0)) {
@@ -3886,7 +3894,7 @@ try {
             var p = "CHUAN_BI" === r.giaiDoan;
             return u(p ? r.khoiLuc : r.vaoLuc, r.batDauLuc, 1e4), c.label = p ? "Trận bắt đầu sau" : "Đang vào trận", c.sub = d + s, c.btn = "Đang vào trận", c;
         } return h && "HUY" === h.trangThai ? (c.label = "Kỳ này nghỉ", c.btn = "Không ghép được trận", c) : null; }, a.treXin = function (t, n, a) { var e = n - t.moDangKyLuc; return e >= 0 && e < 3e3 ? Math.floor(6e3 * a) : 0; }, a.updateToast = function () { if (e.toast) {
-            var i, o = q(), r = n.lich(o), d = R(), c = t.Gateway && t.Gateway.ready && (i = F()) && i.realmId && n.bangCua(i.realmId).bang ? a.toastModel(r, a.st, o, d) : null;
+            var i, o = q(), r = a.st && (a.st.local || nativeHuman(a.st)) ? { id: a.st.lich.id, batDauLuc: o + 15e5, moDangKyLuc: o - 1e4 } : n.lich(o), d = R(), c = a.st && a.st.local ? localToast(a.st, o, d) : nativeHuman(a.st) ? humanToast(a.st, o, d) : t.Gateway && t.Gateway.ready && (i = F()) && i.realmId && n.bangCua(i.realmId).bang ? a.toastModel(r, a.st, o, d) : null;
             c && l.suat !== c.id && (l.suat = c.id, l.thuGon = function (t) { try {
                 return window.localStorage.getItem(h) === t;
             }
@@ -3903,7 +3911,7 @@ try {
                 } }), c && (h = Math.max(h, Math.round(c))), t.style.top = h + "px", t.style.right = l + "px"; }());
             }
         } };
-        var v = { GHI_DANH: "Đã ghi danh", CHO_CHAP_NHAN: "Chờ chấp nhận trận", CHIA_DOI: "Đang chia đội", CHUAN_BI: "Đang chuẩn bị trận", DANG_DAU: "Đang trong trận", XONG: "Đã xong kỳ này", HUY: "Kỳ này nghỉ" }, b = { CHUA_MO: "Chưa mở sổ", DANG_KY: "Đang nhận ghi danh", CHAP_NHAN: "Đang chấp nhận trận đấu", CHIA_DOI: "Đang chia đội", MAN_CHO: "Đang vào trận", CHUAN_BI: "Đang vào trận", DANG_DAU: "Đang diễn ra" };
+        var v = { GHI_DANH: "Đã ghi danh", CHO_GHEP: "Đang ghép người chơi", CHO_CHAP_NHAN: "Chờ chấp nhận trận", CHIA_DOI: "Đang chia đội", MAN_CHO: "Đang tải vào trận", CHUAN_BI: "Đang chuẩn bị trận", DANG_DAU: "Đang trong trận", XONG: "Đã xong kỳ này", HUY: "Kỳ này nghỉ" }, b = { CHUA_MO: "Chưa mở sổ", DANG_KY: "Đang nhận ghi danh", CHAP_NHAN: "Đang chấp nhận trận đấu", CHIA_DOI: "Đang chia đội", MAN_CHO: "Đang vào trận", CHUAN_BI: "Đang vào trận", DANG_DAU: "Đang diễn ra" };
         a._veTamTru = ft, a.drawGround = function (a, e, i, o) { if (j() && t.TamLoVe && (function (a, e, i, o) { var r = t.TileMap, h = t.CONFIG.TILE, l = r && r.data && r.data.ground; if (l && t.Renderer) {
             var d, c, u, s, g, m, f = t.Renderer.w, v = t.Renderer.h, b = Math.max(0, Math.floor(e / h)), p = Math.max(0, Math.floor(i / h)), y = Math.min(r.width - 1, Math.floor((e + f) / h)), x = Math.min(r.height - 1, Math.floor((i + v) / h)), T = !!(t.TamLoArt && t.TamLoArt.dangDung && t.TamLoArt.dangDung(r) && t.TamLoArt.tl.S && t.TamLoArt.tl.S.xong);
             for (c = p; !T && c <= x; c++)
@@ -4036,7 +4044,7 @@ try {
     function Q(t) { return Math.max(0, Math.ceil(t / 1e3)); }
     function z(n) { var a = n && t.realmById ? t.realmById(n) : null; return a ? a.name : ""; }
     function J(t, a, e) { var i = n.DOI[t]; return { doiThu: !a, doSat: !1, coDich: !a, bar: !0, barW: 24, barH: 3, frame: i.khung, barNen: "#1d1719", barMau: i.thanh, barSang: i.thanhSang, nameColor: e ? "#9aa3ad" : i.mau, co: s[t] }; }
-    function Z(t) { "ghi_danh" === t ? W("ghiDanh") : "huy" === t ? W("huy") : "roi" === t ? W("roi") : "xem" === t && a.show("xem"); }
+    function Z(n) { "ghi_danh" === n ? W("ghiDanh") : "huy" === n ? W("huy") : "roi" === n ? W("roi") : "chap_nhan" === n ? t.TamLoCho && t.TamLoCho.chapNhan ? t.TamLoCho.chapNhan() : W("chapNhan", {}) : "xem" === n && a.show("xem"); }
     function $() { W("bxh", {}, function (a) { a && a.ok && (m = a, function () { var t = K("#tl-bxh"); if (t)
         if (t.innerHTML = "", m) {
             var a = m.me || {}, e = document.createElement("div");
@@ -4086,7 +4094,7 @@ try {
         var h = t.SceneWorld && t.SceneWorld.map;
         n && t.Camera && t.Camera.snapTo && t.Renderer && h && t.Camera.snapTo(e, i, t.Renderer.w, t.Renderer.h, h.pxWidth, h.pxHeight);
     } }
-    function ot() { ht("Đội " + (n.DOI[r.doi] || n.DOI[0]).ten, "Phá nhà chính địch · lính ra sau 15 giây kể từ lúc khởi trận"); }
+    function ot() { r.ghep && r.ghep.local ? ht("Thử luyện Tam Lộ cục bộ", "Chín vệ binh → ba trụ → nhà chính · ba mạng") : ht("Đội " + (n.DOI[r.doi] || n.DOI[0]).ten, "Phá nhà chính địch · lính ra sau 15 giây kể từ lúc khởi trận"); }
     function rt() { j() && r.ghep && !r.khoi && ot(); }
     function ht(t, n) { e.banner && t && (r.banner = { han: Date.now() + 3800 }, e.banner.querySelector("strong").textContent = t, e.banner.querySelector("small").textContent = n || "", e.banner.classList.remove("hidden"), e.banner.classList.remove("pop"), e.banner.offsetWidth, e.banner.classList.add("pop")); }
     function lt(t, n) { if (e.bao && t) {
@@ -4108,7 +4116,73 @@ try {
         t && l.suat ? window.localStorage.setItem(h, l.suat) : window.localStorage.removeItem(h);
     }
     catch (t) { } l.key = "", a.updateToast(); }
+    function localToast(st, now, map) {
+        if (map === n.MAP || !t.Gateway || !t.Gateway.ready || st.trongTran) return null;
+        return { id: st.lich.id, sub: "Thử luyện NPC cục bộ", label: "Tam Lộ mở cả ngày", clock: String(st.remaining || 0) + " lượt", fill: 0, urgent: false, act: st.duDieuKien ? "ghi_danh" : null, btn: st.duDieuKien ? "Vào thử luyện" : "Chưa đủ điều kiện", why: st.tuCachWhy || "Một người · chín vệ binh, ba trụ, nhà chính" };
+    }
+    function localPanel(st) {
+        e.training && e.training.classList.add("hidden");
+        V(e.phase, "THỬ LUYỆN NPC CỤC BỘ"); V(e.clock, "Mở cả ngày");
+        var kicker = e.panel.querySelector(".sheet-kicker"); kicker && V(kicker, "MỘT NGƯỜI · BA CHẶNG");
+        e.hdNut && e.hdNut.classList.add("hidden");
+        var lines = [st.rules || "", "Còn " + (st.remaining || 0) + " lượt hôm nay.", "Xếp Hạng chỉ ghi các lượt thử luyện NPC cục bộ; tiêu Điểm Tam Lộ không làm giảm điểm tích lũy."];
+        st.tuCachWhy && !st.trongTran && lines.push(st.tuCachWhy);
+        var key = lines.join("\u0001"); if (e.info._h !== key) { e.info._h = key; e.info.innerHTML = ""; lines.forEach(function (text) { var row = document.createElement("div"); row.textContent = text; e.info.appendChild(row); }); }
+        var inside = st.trongTran && j(), canEnter = !st.trongTran && st.duDieuKien;
+        e.act.dataset.act = inside ? "roi" : canEnter ? "ghi_danh" : "";
+        V(e.act, inside ? r.xem ? "Thôi Xem" : "Về Làng (không thưởng)" : st.trongTran ? "Đang chuyển tới lượt chơi…" : canEnter ? "Vào thử luyện" : st.tuCachWhy || "Chưa đủ điều kiện");
+        e.act.disabled = !inside && !canEnter;
+    }
+    function nativeHuman(st) { return !!(st && st.nativeTamLo && st.human && st.localScheduler && !st.local); }
+    function syncHumanPrompt(st) {
+        if (!nativeHuman(st) || !t.TamLoCho) return;
+        if ("CHO_CHAP_NHAN" === st.trangThai && st.chapNhan) {
+            var cn = st.chapNhan;
+            t.TamLoCho.nhan({ act: "cn", den: cn.den, tong: cn.tong, da: cn.da, toi: cn.toi, tenBang: st.tenBang });
+        }
+        else if ("CHIA_DOI" === st.trangThai && st.lich)
+            t.TamLoCho.nhan({ act: "chia", den: st.lich.chiaDoiDenLuc, tong: st.queue && st.queue.minimum || 10, tenBang: st.tenBang });
+        else if (!st.daGhi) t.TamLoCho.roi();
+    }
+    function humanModel(st, now) {
+        var queue = st.queue || {}, minimum = queue.minimum || 10, count = queue.count || 0, phase = st.trangThai, cn = st.chapNhan, prompt = t.TamLoCho && t.TamLoCho.trangThai && t.TamLoCho.trangThai().cn;
+        if (cn && prompt && prompt.den === cn.den && !prompt.ket && !prompt.chia) cn = prompt;
+        var model = { id: st.lich.id, sub: "Tam Lộ 5 chọi 5" + (st.tenBang ? " · " + st.tenBang : ""), label: "Ghép người chơi cả ngày", clock: String(st.remaining || 0) + " lượt", fill: 0, urgent: false, act: null, btn: st.tuCachWhy || "Chưa đủ điều kiện", why: st.tuCachWhy || "Đủ " + minimum + " người cùng bảng, cùng khu để mở trận; chưa trừ lượt khi chờ." };
+        if (st.trongTran && j()) { model.label = v[phase] || "Đang trong trận"; model.act = "roi"; model.btn = r.xem ? "Thôi Xem" : "Về Làng (rời trận)"; return model; }
+        if (!st.daGhi) { if (st.duDieuKien) { model.act = "ghi_danh"; model.btn = "Ghép trận 5 chọi 5"; } return model; }
+        model.label = v[phase] || "Đang vào trận";
+        if ("CHO_GHEP" === phase) {
+            model.clock = count + "/" + minimum; model.act = "huy"; model.btn = "Huỷ ghép trận";
+            model.why = "Hàng chờ " + count + "/" + minimum + " người; gom " + Math.round((queue.gatherMs || 5000) / 1e3) + " giây, tự huỷ sau " + Math.round((queue.expiresMs || 120000) / 1e3) + " giây. Chưa trừ lượt.";
+        }
+        else if ("CHO_CHAP_NHAN" === phase && cn) {
+            var left = Math.max(0, cn.den - now); model.clock = X(left); model.urgent = left <= 5000; model.act = cn.toi || !left ? null : "chap_nhan"; model.btn = cn.toi ? "✓ Chờ người chơi khác" : left ? "Chơi luôn!" : "Hết hạn chấp nhận";
+            model.why = (cn.da || 0) + "/" + (cn.tong || minimum) + " người đã chấp nhận; chỉ trừ lượt khi đủ người đồng ý.";
+        }
+        else {
+            var end = st.lich && ("CHIA_DOI" === phase ? st.lich.chiaDoiDenLuc : "MAN_CHO" === phase ? st.lich.vaoLuc : "CHUAN_BI" === phase ? st.lich.khoiLuc : 0);
+            model.clock = end ? X(Math.max(0, end - now)) : ""; model.btn = model.label; model.why = "Hai đội được cân theo cảnh giới và chiến lực. Giữ kết nối để vào trận.";
+        }
+        return model;
+    }
+    function humanToast(st, now, map) {
+        return map === n.MAP || st.trongTran || !t.Gateway || !t.Gateway.ready ? null : humanModel(st, now);
+    }
+    function humanPanel(st) {
+        var model = humanModel(st, q()), lines = [st.rules || "5 chọi 5 người thật · ba đường, trụ, lính, rừng, Rồng và Baron.", model.why, "Còn " + (st.remaining || 0) + " lượt hôm nay. Xếp Hạng ghi riêng các trận người chơi; thử luyện một người có bảng riêng."];
+        V(e.phase, model.label); V(e.clock, "CHO_GHEP" === st.trangThai ? model.clock + " người" : st.daGhi ? model.clock : "Mở cả ngày");
+        var kicker = e.panel.querySelector(".sheet-kicker"); kicker && V(kicker, "5 CHỌI 5 · BA ĐƯỜNG");
+        e.hdNut && e.hdNut.classList.toggle("hidden", j());
+        var key = lines.join("\u0001"); if (e.info._h !== key) { e.info._h = key; e.info.innerHTML = ""; lines.forEach(function (text) { var row = document.createElement("div"); row.textContent = text; e.info.appendChild(row); }); }
+        e.act.dataset.act = model.act || ""; V(e.act, model.btn); e.act.disabled = !model.act;
+        if (!e.training) { e.training = document.createElement("button"); e.training.type = "button"; e.training.className = "btn-sub"; e.training.textContent = "Thử luyện một người (NPC)"; e.training.addEventListener("click", function () { W("ghiDanh", { training: true }); }); e.act.parentNode.appendChild(e.training); }
+        e.training.classList.toggle("hidden", !!st.daGhi || !!st.trongTran); e.training.disabled = !st.duDieuKien || !!st.daGhi || !!st.trongTran;
+    }
     function gt() { if (e.panel && !e.panel.classList.contains("hidden")) {
+        if (a.st && a.st.local) { localPanel(a.st); return; }
+        if (nativeHuman(a.st)) { humanPanel(a.st); return; }
+        e.training && e.training.classList.add("hidden");
+        var kicker = e.panel.querySelector(".sheet-kicker"); kicker && V(kicker, "5 CHỌI 5 · BA ĐƯỜNG");
         var t, i, o = a.st, h = q(), l = n.lich(h);
         V(e.phase, b[l.giaiDoan] || l.giaiDoan), e.hdNut && e.hdNut.classList.toggle("hidden", j()), "CHUA_MO" === l.giaiDoan ? (t = l.moDangKyLuc, i = "mở sổ ghi danh") : "DANG_KY" === l.giaiDoan ? (t = l.batDauLuc, i = "chốt sổ và hỏi chấp nhận trận đấu") : "CHAP_NHAN" === l.giaiDoan ? (t = l.chapNhanDenLuc, i = "hết hạn chấp nhận") : "CHIA_DOI" === l.giaiDoan ? (t = l.chiaDoiDenLuc, i = "chia đội xong") : "MAN_CHO" === l.giaiDoan ? (t = l.vaoLuc, i = "vào căn cứ") : "CHUAN_BI" === l.giaiDoan ? (t = l.khoiLuc, i = "khởi trận") : (t = l.ketThucLuc, i = "hết trận"), V(e.clock, X(t - h));
         var d = ["Còn " + X(t - h) + " nữa " + i + ".", "5 chọi 5 chia đội CÂN theo cảnh giới + chiến lực · ba đường, trụ, lính, bãi rừng, Rồng, Baron · chỉ thấy kẻ địch trong tầm nhìn của đội · hạ địch được Sát Khí.", "Mở " + n.moTaLich() + " (chốt sổ sau " + n.PHUT_GHEP + " phút). Giữ nguyên trang bị, dùng chiêu như thường, chỉ cấm đả tọa · tối đa 25 phút.", 'Chốt sổ xong hiện bảng "Chấp nhận trận đấu" ' + Math.round(n.CHAP_NHAN_MS / 1e3) + ' giây: bấm "Chơi luôn!" để vào trận — không bấm kịp thì mất suất kỳ này (không trừ lượt). Rồi ' + Math.round(n.CHIA_DOI_MS / 1e3) + " giây chia đội: cùng sức gặp nhau, hai đội ngang cảnh giới và chiến lực.", "Phá nhà chính địch để thắng; hết giờ thì so số trụ đã phá, rồi số hạ. Thắng: " + n.THUONG_THANG.linh_thach + " Linh Thạch + " + n.THUONG_THANG.diem + " " + n.DIEM_TEN + " · thua hoặc hoà: một nửa (" + n.THUONG_THUA.linh_thach + " + " + n.THUONG_THUA.diem + "). Treo máy gần hết trận thì không có thưởng."];

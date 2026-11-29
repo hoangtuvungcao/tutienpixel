@@ -38,6 +38,7 @@ function bootFixture({ failFirstImport = false, delayImport = false, missingEntr
   function load(id) {
     if (id === '../config/runtimeConfig') return evaluate('config/runtimeConfig.ts');
     if (id === '../services/supabaseAuthClient') return evaluate('services/supabaseAuthClient.ts');
+    if (id === './startupDiagnostics.js') return evaluate('engine/startupDiagnostics.js');
     assert.equal(id, './engineModules', 'engine modules must be behind the dynamic import boundary');
     imports++;
     if (failFirstImport && imports === 1) throw new Error('temporary chunk load failure');
@@ -73,6 +74,19 @@ test('engine evaluation waits for config/auth and concurrent startup boots onlin
   await fixture.api.initializeTuTienGameEngine();
   assert.equal(fixture.boots(), 1);
   assert.equal(fixture.window.__ns_.Net.online, true);
+});
+
+test('first navigation creates the engine namespace before publishing startup diagnostics', async () => {
+  const fixture = bootFixture({ installEntry(_context, window) {
+    window.__ns_.bootEngine = () => {
+      assert.equal(window.__ns_.Net.init(), true);
+    };
+  } });
+  delete fixture.window.__ns_;
+  await fixture.api.initializeTuTienGameEngine();
+  assert.equal(fixture.imports(), 1);
+  assert.equal(fixture.window.__ns_.Net.online, true);
+  assert.equal(typeof fixture.window.__ns_.StartupPerformance.mark, 'function');
 });
 
 function legacyModule(file, number) {

@@ -929,10 +929,11 @@ fn recover_warps(reg: &mut TournamentRegistry, players: &HashMap<String, OnlineP
     }
 }
 pub fn active(player: &OnlinePlayer) -> bool {
-    player.skill_ready_at.contains_key("_tournament") || is_spectator(player)
+    player.skill_ready_at.contains_key("_tournament") || player.skill_ready_at.contains_key("_tournament_spectator")
 }
 pub fn is_spectator(player: &OnlinePlayer) -> bool {
     player.skill_ready_at.contains_key("_tournament_spectator")
+        || (player.save["svActivity"]["active"] == true && player.save["svActivity"]["spectator"] == true)
 }
 
 pub fn can_attack(a: &OnlinePlayer, b: &OnlinePlayer, now: i64) -> Option<bool> {

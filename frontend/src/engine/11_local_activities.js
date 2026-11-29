@@ -65,6 +65,15 @@
             body.appendChild(node("small", Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " · " + Number(current.lives || 0) + " mạng" + (current.kind === "linhthu" ? " · " + Number(current.progress || 0) + "/600 điểm" : "")));
             if (current.kind === "chientruong") body.appendChild(node("p", "Ở trong bo quanh [64, 64] · bán kính " + Math.round(Number(current.radius || 0) / 32) + " ô."));
             if (current.kind === "linhthu") body.appendChild(node("p", "Hạ vệ binh, rồi ít nhất hai đồng môn giữ quanh [42, 13]."));
+            if (current.kind === "lamlang") {
+                body.appendChild(node("p", "Tông Mệnh: " + Number(current.menh == null ? 100 : current.menh) + "% · hết Tông Mệnh cả đội thua."));
+                body.appendChild(node("small", "Chọn Thệ trước khi Tà Soái hiện. Cứu lồng +4, xong tuyến lồng +20, phá trụ +5 Tông Mệnh; gục mất 5."));
+                [["kiem", "Liệt Kiếm", "+15% sát thương"], ["xuan", "Hồi Xuân", "+3% máu mỗi 3 giây"], ["menh", "Hộ Mệnh", "gục mất nửa Tông Mệnh"]].forEach(function (vow) {
+                    body.appendChild(button(vow[1] + (current.oath === vow[0] ? " ✓" : "") + " · " + vow[2], function () {
+                        send("lamlang.the", { id: vow[0] });
+                    }, current.done || Number(current.stage || 1) >= 3));
+                });
+            }
             (current.objectives || []).filter(function (o) { return !o.done; }).forEach(function (o) {
                 body.appendChild(button((channel === o.id ? "Đang niệm… " : "Tương tác: ") + o.name + " " + coordinates(o), function () { interact(o); }, !!channel || distance(o) > 100));
             });
@@ -83,7 +92,11 @@
                 line.appendChild(node("strong", activity.name));
                 var people = activity.guildTeams ? "2 tông · " + activity.minimumGuild + "–" + activity.maximumGuild + " người thật/tông" : activity.raid ? activity.minimumGuild + "–" + activity.maximumGuild + " người/tông · nhiều tông tranh điện" : activity.human ? activity.minimum + (activity.maximum != null ? "–" + activity.maximum : "+") + " người thật" : activity.group ? "3+ đồng môn" : "1 người";
                 line.appendChild(node("small", activity.minutes + " phút · " + activity.used + "/" + activity.daily + " lượt · " + people + (activity.fee ? " · " + activity.fee + " LT" : "")));
-                line.appendChild(button(activity.guildTeams ? "Ghép hai tông" : activity.raid ? "Ghi danh tông môn" : activity.human ? activity.queue ? "Ghép người thật" : "Vào hoạt động" : "Vào thử luyện", function () { send("activity.vao", { kind: activity.id }); }, activity.used >= activity.daily));
+                line.appendChild(button(activity.guildTeams ? "Ghép hai tông" : activity.raid ? "Ghi danh tông môn" : activity.human ? activity.queue ? "Ghép người thật" : "Vào hoạt động" : "Vào thử luyện", function () {
+                    var payload = { kind: activity.id };
+                    if (activity.id === "linhthu" && !activity.human) payload.training = true;
+                    send("activity.vao", payload);
+                }, activity.used >= activity.daily));
                 if (activity.id === "vetnut") line.appendChild(button("Mua Hư Không Lệnh · 300 LT", function () { send("vetnut.muaVe", {}); }));
                 body.appendChild(line);
             });

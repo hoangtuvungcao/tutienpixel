@@ -20,6 +20,8 @@ fn player(state: &std::sync::Arc<AppState>) -> OnlinePlayer {
 async fn hau_ky_brew_normal_command_rolls_back_storage_failure_and_survives_restart() {
     let state = test_support::state();
     let mut p = player(&state);
+    p.x = 528.0;
+    p.y = 368.0;
     p.save["stage"] = json!(37);
     p.save["bag"] = json!({"dinh_co_dan_phuong":1,"toai_khong_linh_chi":1,"van_hoang_huyet_lan":1,
         "yeu_dan_cap_6":31,"huyet_ngoc_chi":1,"pha_canh_dan":10});

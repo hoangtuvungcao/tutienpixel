@@ -747,6 +747,30 @@ try {
 !function (t) {
     "use strict";
     var n = t.LinhThuUI = { st: null, tran: null, nhip: null, bang: [], ket: null }, a = {}, i = 0, e = null, h = 0, l = [], o = [], r = [], d = { text: "", phu: "", den: 0 }, c = "", s = 0, g = { khoa: 0, so: 0, xong: !1, het: 0 };
+    var shownResults = null, resultStorageKey = "pixel:linhthu:results:v1";
+    function resultReceipt(packet) {
+        var owner = t.Auth && t.Auth.user && t.Auth.user.id;
+        return owner != null && owner !== "" && typeof packet.runId === "string" && packet.runId
+            && typeof packet.resultId === "string" && packet.resultId
+            ? JSON.stringify([String(owner), packet.runId, packet.resultId]) : null;
+    }
+    function resultWasShown(receipt, remember) {
+        if (!receipt) return false;
+        if (shownResults === null) {
+            shownResults = [];
+            try {
+                var saved = JSON.parse(window.sessionStorage.getItem(resultStorageKey) || "[]");
+                if (Array.isArray(saved)) shownResults = saved.filter(function (key) { return typeof key === "string"; }).slice(-64);
+            } catch (error) { }
+        }
+        if (shownResults.indexOf(receipt) >= 0) return true;
+        if (remember) {
+            shownResults.push(receipt);
+            if (shownResults.length > 64) shownResults.shift();
+            try { window.sessionStorage.setItem(resultStorageKey, JSON.stringify(shownResults)); } catch (error) { }
+        }
+        return false;
+    }
     function u() { return t.LinhThu; }
     function f() { return t.Gateway; }
     function p() { return Date.now() + i; }
@@ -758,7 +782,14 @@ try {
     function T(t, n, a) { var i = document.createElement(t); return n && (i.className = n), void 0 !== a && (i.textContent = a), i; }
     function k() { var n = t.SceneWorld && t.SceneWorld.map; return n && n.data && n.data.id || ""; }
     function S() { return !!u() && k() === u().MAP; }
-    function I(t, n, a) { var i = f(); i && i.cmd ? i.cmd("linhthu." + t, a || {}, n) : n && n({ ok: !1, why: "Chưa nối được máy chủ." }); }
+    function I(action, done, payload) {
+        var gateway = f();
+        if (!gateway || !gateway.cmd) return done && done({ ok: false, why: "Chưa nối được máy chủ." });
+        gateway.cmd("linhthu." + action, payload || {}, function (reply) {
+            if (reply && reply.st) n.nhan(reply.st);
+            done && done(reply);
+        });
+    }
     function C(t) { var a = n.tran || n.st && n.st.tran, i = a && a.ben && a.ben[t]; return i ? i.ten : u() ? u().DOI[t].phia : ""; }
     function N() { return Math.round((u() ? u().AN.NIEM_MS : 5e3) / 1e3); }
     function A() { return Math.round((u() ? u().THU_TAM.NIEM_MS : 8e3) / 1e3); }
@@ -797,9 +828,13 @@ try {
         if (String(e[a].id) === i || e[a].than && String(e[a].than) === i)
             return e[a].doi; return null; }(t.id); return null != a && a !== n.tran.doi; }, n.init = function () { !a.hud && "undefined" != typeof document && document.body && (a.the = T("aside", "tmc-toast lt-the hidden"), a.the.id = "lt-the", a.the.innerHTML = '<div class="tmc-card"><button class="tmc-head" type="button" title="Mở tab Thụ trong cửa sổ Tông Môn"><span class="tmc-icon lt-icon" aria-hidden="true">樹</span><span class="tmc-title"><strong class="tmc-label">Linh Thụ</strong><small class="tmc-sub"></small></span><b class="tmc-clock">--:--</b></button><button class="tmc-min" type="button" aria-label="Ẩn" title="Ẩn">✕</button><button class="tmc-act hidden" type="button"></button></div>', document.body.appendChild(a.the), a.theSub = a.the.querySelector(".tmc-sub"), a.theClock = a.the.querySelector(".tmc-clock"), a.theAct = a.the.querySelector(".tmc-act"), a.the.querySelector(".tmc-head").addEventListener("click", function () { n.moTab(); }), a.the.querySelector(".tmc-min").addEventListener("click", function () { c = U(), a.the.classList.add("hidden"); }), a.theAct.addEventListener("click", function () { "ghiDanh" === a.theAct.dataset.act && n.ghiDanh(); }), a.hud = T("div", "lt-hud hidden"), a.hud.id = "lt-hud", a.hud.innerHTML = '<div class="lt-ben d0"><span class="lt-ten"></span><b class="lt-diem">0</b><div class="lt-thanh"><i></i></div><small class="lt-phu"></small></div><div class="lt-giua"><b class="lt-gio">10:00</b><small class="lt-cay"></small><small class="lt-an"></small><small class="lt-tam hidden"></small><small class="lt-co hidden"></small></div><div class="lt-ben d1"><span class="lt-ten"></span><b class="lt-diem">0</b><div class="lt-thanh"><i></i></div><small class="lt-phu"></small></div>', a.hud.addEventListener("click", function () { n.bangMo = !n.bangMo, E(); }), document.body.appendChild(a.hud), a.biaNut = T("button", "lt-bia-nut hidden"), a.biaNut.type = "button", a.biaNut.addEventListener("click", function () { I("hoiSinh", function (t) { t && t.ok && n.nhip ? (n.nhip.chonBia = t.bia ? 1 : 0, _()) : t && !t.ok && m(t.why); }, { bia: !(!n.nhip || 0 !== n.nhip.chonBia) }); }), document.body.appendChild(a.biaNut), a.giua = T("div", "lt-giua-man hidden"), a.giua.id = "lt-giua-man", document.body.appendChild(a.giua), a.tin = T("div", "lt-tin"), a.tin.id = "lt-tin", document.body.appendChild(a.tin), a.bang = T("div", "lt-bang hidden"), a.bang.id = "lt-bang", document.body.appendChild(a.bang), a.ket = T("div", "lt-ket hidden"), a.ket.id = "lt-ket", document.body.appendChild(a.ket), a.khai = T("div", "lt-khai hidden"), a.khai.id = "lt-khai", document.body.appendChild(a.khai)); }, n.nhan = function (i) { switch (n.init(), i.serverNow && v(i.serverNow), i.act) {
         case "st":
-            n.st = i, i.lich && i.lich.bayGio && !i.serverNow && v(i.lich.bayGio), e && "undefined" != typeof document && document.body.contains(e) && q();
+            n.st = i, i.lich && i.lich.bayGio && !i.serverNow && v(i.lich.bayGio);
+            if (i.nativeLinhThu && i.tran && i.tran.act === "ghep"
+                && (!n.tran || n.tran.id !== i.tran.id)) n.nhan(i.tran);
+            e && "undefined" != typeof document && document.body.contains(e) && q();
             break;
         case "ghep":
+            if (i.id && n.tran && n.tran.id === i.id) { n.tran = i; break; }
             i.nhanLuc = Date.now(), n.tran = i, n.ket = null, n.nhip = null, n.bang = [], a.ket && a.ket.classList.add("hidden"), t.HoatCanh && t.HoatCanh.dang && "linh_thu" === t.HoatCanh.dang() || (H("CHUAN_BI" === i.trangThai ? "Vào sân Linh Thụ" : "Đã vào lại trận", C(0) + " · " + C(1)), b("gong"));
             break;
         case "khoi":
@@ -865,7 +900,11 @@ try {
         case "hoiSinh":
             n.guc = null, H(i.bia ? "Hồi sinh ở Bia Tiền Đồn!" : "Hồi sinh!", "Bảo hộ " + Math.round((u() ? u().BAO_HO_MS : 3e3) / 1e3) + " giây"), b("revive");
             break;
-        case "ketqua": n.ket = i, n.guc = null, function () { var i = n.ket, e = u(); if (i && a.ket) {
+        case "ketqua":
+            n.ket = i, n.guc = null;
+            var receipt = resultReceipt(i);
+            if (resultWasShown(receipt, false)) break;
+            !function () { var i = n.ket, e = u(); if (i && a.ket) {
             var h = i.tomTat || {}, l = h.ben || [{}, {}];
             a.ket.innerHTML = "";
             var o = T("div", "lt-ket-hop " + (i.ketQua || ""));
@@ -873,10 +912,11 @@ try {
             var r = (i.qua || []).map(function (n) { var a = t.ITEMS && t.ITEMS[n.id]; return ("linh_thach" === n.id ? "Linh Thạch" : a ? a.name : n.id) + " ×" + n.n; });
             o.appendChild(T("p", "lt-ket-qua", r.length ? "Thưởng: " + r.join(", ") : "Không có thưởng (góp mặt quá ít).")), h.quy && i.doi >= 0 && h.quy[i.doi] > 0 && o.appendChild(T("small", null, "Quỹ tông +" + y(h.quy[i.doi]) + " Linh Thạch"));
             var d = T("div", "lt-ket-nut"), c = T("button", "tm-nut chinh", "Về làng");
-            c.type = "button", c.addEventListener("click", function () { I("roi", function (t) { t && !t.ok && m(t.why); }), a.ket.classList.add("hidden"); });
+            c.type = "button", c.addEventListener("click", function () { I("roi", function (reply) { reply && reply.ok ? a.ket.classList.add("hidden") : reply && m(reply.why); }); });
             var s = T("button", "tm-nut", "Đóng");
             s.type = "button", s.addEventListener("click", function () { a.ket.classList.add("hidden"); }), d.appendChild(c), d.appendChild(s), o.appendChild(d), o.appendChild(T("small", "lt-ket-chu", "Tự về làng sau " + Math.round((i.ve || 45e3) / 1e3) + " giây.")), a.ket.appendChild(o), a.ket.classList.remove("hidden");
         } }(), b("thang" === i.ketQua ? "pvp_win" : "thua" === i.ketQua ? "pvp_lose" : "pvp_draw");
+            a.ket && resultWasShown(receipt, true);
     } }, n.update = function () { if ("undefined" != typeof document) {
         n.init(), function () { var t = n.tran; if (t && a.khai && S() && !n.ket) {
             var i = n.nhip && n.nhip.t0 || t.t0 || 0, e = n.nhip && n.nhip.tt || t.trangThai;
@@ -1911,7 +1951,7 @@ try {
                     var p = A.bang || [];
                     p.length ? p.forEach(function (i) { var e = b("div", "hct-hang" + (i.khoa ? " khoa" : "")); e.appendChild(M(i.id)); var u = b("div", "hct-giua"); if (u.appendChild(b("div", "hct-hang-ten", c(i.id))), i.khoa)
                         return u.appendChild(b("div", "hct-hang-phu", "Cần " + h.tenBac(i.bac))), e.appendChild(u), void a.appendChild(e); var d = h.tachCong(i.gia).phieu, p = Math.floor(i.gia * (1 - h.TY_LE_PHIEU) + 1e-9); u.appendChild(b("div", "hct-hang-phu", d.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " phiếu + " + p + " LT/món · còn nhận " + i.con + (i.con >= 1 || "number" != typeof i.cc || !n.TopHacThi || !n.TopHacThi.dangMo(I()) ? "" : " · cống thêm " + i.cc))), e.appendChild(u); var l = 0 | i.co, g = n.TopHacThi, m = !(i.con >= 1) && l > 0 && !(!g || !g.dangMo(I())), C = "number" == typeof i.cc, v = m ? C ? Math.min(l, i.cc) : l : Math.min(l, i.con), y = U(v, v), s = b("button", "hct-nut" + (m ? " cong" : ""), m ? v > 0 ? "Cống" : "Đủ" : l ? "Bán" : "Hết hàng"); s.type = "button", m && (s.title = v > 0 ? "Quỷ Nha đã đủ hàng — cống chỉ lấy điểm Đua Top" : "Hôm nay đã cống đủ món này"), s.disabled = !(v > 0 && !t.kham && o), l || (y.disabled = !0), s.addEventListener("click", function () { var a = Math.floor(Number(y.value) || 0); f(m ? "hacthi.cong" : "hacthi.ban", { itemId: i.id, qty: a, requestId: r() }, function (a) { if (a && a.ok)
-                        return a.bang && (A.bang = a.bang), n.Audio && n.Audio.play("coin"), void G(); P(); }); }); var H = b("div", "hct-phai"); H.appendChild(y), H.appendChild(s), e.appendChild(H), a.appendChild(e); }) : a.appendChild(b("p", "hct-ghi", A.loi ? "Lại gần Quỷ Nha để xem giá." : "Đang hỏi giá…"));
+                        return a.bang && (A.bang = a.bang), n.Audio && n.Audio.play("coin"), void G(); P(); }); }); hctDemandQuote(i, y, u, m); var H = b("div", "hct-phai"); H.appendChild(y), H.appendChild(s), e.appendChild(H), a.appendChild(e); }) : a.appendChild(b("p", "hct-ghi", A.loi ? "Lại gần Quỷ Nha để xem giá." : "Đang hỏi giá…"));
                 }
                 else
                     a.appendChild(b("p", "hct-ghi", "Giao chuyến hàng đầu trước."));
@@ -1927,6 +1967,22 @@ try {
         else
             u.appendChild(b("p", "hct-ghi", "Chỉ mở khi chơi trực tuyến."));
     } }
+    a.baoGiaLo = function (row, quantity) {
+        quantity = Number(quantity);
+        if (!row || !Array.isArray(row.giaLo) || !Number.isInteger(quantity) || quantity < 1 || quantity > row.con)
+            return null;
+        var total = row.giaLo[quantity];
+        return Number.isSafeInteger(total) && total >= 0 ? { total: total, phieu: total * 4 / 100, lt: Math.floor(total / 5) } : null;
+    };
+    function hctDemandQuote(row, input, parent, donate) {
+        if (donate || !Array.isArray(row.giaLo)) return;
+        var label = b("div", "hct-hang-phu");
+        function refresh() {
+            var quote = a.baoGiaLo(row, input.value);
+            label.textContent = quote ? "Cả lô: " + d(quote.phieu) + " phiếu + " + d(quote.lt) + " LT · giá giảm theo từng món" : "Chọn số lượng trong nhu cầu còn lại.";
+        }
+        input.addEventListener("input", refresh), refresh(), parent.appendChild(label);
+    }
     function U(n, a) { var i = b("input", "hct-sl"); return i.type = "number", i.min = 1, i.max = Math.max(1, n), i.value = String(Math.max(1, Math.min(n, a || n))), i; }
     function I() { var a = n.Gateway && n.Gateway.gioMayChu ? n.Gateway.gioMayChu() : null; return "number" == typeof a && isFinite(a) ? a : Date.now(); }
     a.mo = function (n, t) { i() && (N = n || "thu_mua", D = t || null, _ = !0, l = null, (T || ((T = b("div", "hct-lop")).addEventListener("click", function (n) { n.target === T && a.dong(); }), document.body.appendChild(T), T)).style.display = "flex", P(), G()); }, a.dong = function () { _ = !1, T && (T.style.display = "none"); }, a.dangMo = function () { return _; };
@@ -8292,6 +8348,39 @@ try {
     var i = n.SceneWorld = { player: null, map: null, enemies: [], critters: [], waterTime: 0, moteTimer: 0, spiritTimer: 0, menuOpen: !1, menuBuilt: !1, ritual: null, ascend: null, foundationBreakthrough: null, brewing: null, fishing: null, fishingAuto: !1, autoDC: null, diNV: null, tuChay: null, qiSurge: null, transitioning: !1, portalCooldowns: {}, portalCooldownNotified: {}, autoOn: !1, autoTargetId: null, autoPathTimer: 0, autoSkillIdx: 0, brewCooldownUntil: 0, approach: null, chopping: null, drops: [], escortFollower: null, questGuideOn: e.store.get("pntt_quest_guide_on", !0) }, o = [];
     function h() { return !!(n.Gateway && n.Gateway.connected && n.Gateway.ready); }
     function r(a, t) { h() && n.Gateway.cmd(a, t); }
+    function completeOnlineBrew(brew) {
+        n.HUD.setCaption("Đang chờ kết quả từ Đan Lô…");
+        var receive = function (reply) {
+            n.HUD.setCaption(null);
+            if (!reply || !0 !== reply.ok) {
+                var retry = !reply || reply.retryable || reply.pending;
+                n.HUD.openDialog("Đan Lô", reply && reply.why || "Chưa nhận được kết quả luyện đan.", retry ? {
+                    actionLabel: "Thử lại", onAction: function () { completeOnlineBrew(brew); }
+                } : {});
+                return;
+            }
+            if (!1 === reply.success) {
+                n.HUD.openDialog("Ghép Yêu Đan", "Yêu khí không dồn lại được — ba mảnh đan đã tan trong lò.");
+                return;
+            }
+            var id = reply.itemId || brew.make, item = n.ITEMS[id] || {}, show = function () {
+                n.HUD.openDialog(item.name || "Đan Lô", item.desc || "Luyện đan thành công!", {
+                    reward: [{ icon: item.icon, name: item.name || id, qty: reply.n || 1 }]
+                });
+            };
+            n.VFX.spawnRing(brew.prop.x, brew.prop.y - 20, "#f0d27a", 36, .85);
+            n.HUD.refreshBag && n.HUD.refreshBag();
+            if (n.DanThanhVao && n.DanThanhVao.chieu && n.DanThanhVao.chieu(brew.make, brew.prop, i.player)
+                && n.HoatCanh && n.HoatCanh.sauKhi)
+                n.HoatCanh.sauKhi(show);
+            else
+                show();
+        };
+        if (n.Gateway && "function" == typeof n.Gateway.cmd)
+            n.Gateway.cmd("brew", { recipeId: brew.make }, receive);
+        else
+            receive({ ok: !1, retryable: !0, why: "Mất kết nối tới Đan Lô; hãy thử lại khi đã nối máy chủ." });
+    }
     function c(a) { a && n.Chat && n.Chat.enterMap && n.Chat.enterMap(a.name || ""), a && n.Audio && n.Audio.setMap && n.Audio.setMap(a.id), a && n.Assets && (n.Assets.pinMap(a.id), n.Assets.idle(function () { n.Assets.prefetchNeighbors(a, 1); })); }
     function u() { n.VFX.clear(), n.Skills.reset(), n.Targeting.clear(), n.Targeting.quenGiaoTranh && n.Targeting.quenGiaoTranh(), i.ritual = null, i.ascend = null, i.foundationBreakthrough = null, i.brewing = null, i.fishing = null, i.fishingAuto = !1, i.qiSurge = null, i.approach = null, i.chopping = null, i.manualCast = null, i.autoTargetId = null, i.tuChiDuong = !1, i.autoNghiDen = n.Game.time + 2, xt(), n.HUD.closeDialog(), n.HUD.setCaption(null), i.player && (i.player.sitLocked = !1); }
     function l(a, t) { n.Skills.update(a, i.enemies, function (n) { k(n, t); }), n.VFX.update(a); }
@@ -8631,6 +8720,11 @@ try {
             } return ""; }(), { reward: [{ icon: "leaf_token", name: "Cảnh giới: " + a.realm, qty: 1 }] }); }() : u || (e.acc += t, e.acc > .1 && (e.acc = 0, n.VFX.spawnMote(o.x + (26 * Math.random() - 13), o.y - 4))); }(o), i.player.update(o, u), xn(o), l(o, c), void n.HUD.update(o); if (i.qiSurge)
         return n.Targeting.clear(), function (a) { var t = i.qiSurge, e = i.player; t.t += a, t.t < 2.4 ? (0 !== t.phase && (t.phase = 0, n.HUD.setCaption("Dược lực tan trong huyết mạch — linh khí quanh mạch suối bị hút về…")), t.acc += a, t.acc > .04 && (t.acc = 0, n.VFX.spawnGather(e.x, e.y, 38 + 44 * Math.random())), Math.floor(2 * t.t) !== Math.floor(2 * (t.t - a)) && n.VFX.spawnRing(e.x, e.y - 12, "#7fc0a0", 26, .7), n.Camera.shake(1, .1)) : t.phase < 1 ? (t.phase = 1, n.Player.addExp(e, e.expMax || 0, !0), n.Quest.setFlag("dung_tu_khi_duoc"), n.VFX.spawnFlash(.35, "#bff3d8"), n.VFX.spawnPillar(e.x, e.y, 1.6), n.VFX.spawnRing(e.x, e.y - 14, "#dff3ff", 72, .85), n.Camera.shake(3.2, .3), n.HUD.announce("TỤ KHÍ — Đạo Hạnh dồn về đan điền"), n.Quest.save()) : t.t >= 5 ? function () { var a = i.player, t = i.qiSurge && i.qiSurge.prop; i.qiSurge = null, a.sitLocked = !1, n.HUD.setCaption(null), $n(); var e = n.Breakthrough && n.Breakthrough.check(a), o = !!(t && "meditate_stone" === t.type && e && e.ready && !e.blocked && e.next); n.HUD.openDialog("Tụ Khí Thành", "Dược lực tan vào kinh mạch, linh khí cuộn về đan điền. Đạo Hạnh đã VIÊN MÃN.\n\n" + (o ? "Nhân lúc linh khí đang đầy, phá quan lên " + e.next.name + " ngay tại đây." : "Đạo Hạnh đầy không tự lên tầng — ra đài đá bấm E để phá quan."), o ? { actionLabel: "Phá Quan Ngay", onAction: function () { fa(t); } } : { reward: [{ icon: "potion", name: "Đạo Hạnh viên mãn", qty: 1 }] }); }() : (t.acc += a, t.acc > .1 && (t.acc = 0, n.VFX.spawnMote(e.x + (26 * Math.random() - 13), e.y - 4))); }(o), c.update(o, u), xn(o), l(o, c), void n.HUD.update(o); if (i.brewing)
         return n.Targeting.clear(), function (a) { var t = i.brewing; t.t += a, t.acc += a, t.acc > .09 && (t.acc = 0, n.VFX.spawnSmoke(t.prop.x, t.prop.y - 26, 1), Math.random() < .4 && n.VFX.spawnMote(t.prop.x + (14 * Math.random() - 7), t.prop.y - 24)); var e = "tu_khi_dan" === t.make ? 3.4 : 2.6; if (!(t.t < e)) {
+            if (t.online || h()) {
+                i.brewing = null;
+                completeOnlineBrew(t);
+                return;
+            }
             var o = n.Inventory, c = n.Quest;
             if (i.brewing = null, n.HUD.setCaption(null), "ghep_yeu_dan" !== t.make && "ghep_yeu_dan_phu" !== t.make) {
                 r("brew", { recipeId: t.make });
@@ -9826,7 +9920,7 @@ try {
                     var o = n.Quest.brewList();
                     if (o.length) {
                         var h = Math.max(0, Math.ceil(i.brewCooldownUntil - n.Game.time));
-                        n.DanLoUI ? n.DanLoUI.open(a, o, h, function (t) { i.brewing = { t: 0, prop: a, acc: 0, make: t.id }, n.HUD.setCaption(t.caption); }) : n.HUD.openDialog(a.name, "Một chiếc đan lô bằng gang đã cũ, bụng lô khắc hoa văn bát quái mờ hết nét.\n" + (h > 0 ? "Lò còn nóng, chờ thêm " + h + " giây nữa mới nhóm lại được.\n" : "") + "\nChọn đan phương muốn luyện:", { choices: o.map(function (o) { var r, c = o.needItem && !e.has(o.needItem), u = !t.hasRecipe(o.recipe); return r = c ? "Cần " + o.needItemName : o.recipe.map(function (a) { var t = n.ITEMS[a.id]; return (t ? t.name : a.id) + " " + n.Inventory.count(a.id) + "/" + a.qty; }).join(" · ") + (u ? " — còn thiếu" : "") + " · " + o.note, { label: o.name, note: r, icon: o.icon, disabled: c || u || o.repeat && h > 0, onChoose: function () { i.brewing = { t: 0, prop: a, acc: 0, make: o.id }, n.HUD.setCaption(o.caption); } }; }) });
+                        n.DanLoUI ? n.DanLoUI.open(a, o, h, function (t) { i.brewing = { t: 0, prop: a, acc: 0, make: t.id, online: !!(n.Gateway && n.Gateway.connected && n.Gateway.ready) }, n.HUD.setCaption(t.caption); }) : n.HUD.openDialog(a.name, "Một chiếc đan lô bằng gang đã cũ, bụng lô khắc hoa văn bát quái mờ hết nét.\n" + (h > 0 ? "Lò còn nóng, chờ thêm " + h + " giây nữa mới nhóm lại được.\n" : "") + "\nChọn đan phương muốn luyện:", { choices: o.map(function (o) { var r, c = o.needItem && !e.has(o.needItem), u = !t.hasRecipe(o.recipe); return r = c ? "Cần " + o.needItemName : o.recipe.map(function (a) { var t = n.ITEMS[a.id]; return (t ? t.name : a.id) + " " + n.Inventory.count(a.id) + "/" + a.qty; }).join(" · ") + (u ? " — còn thiếu" : "") + " · " + o.note, { label: o.name, note: r, icon: o.icon, disabled: c || u || o.repeat && h > 0, onChoose: function () { i.brewing = { t: 0, prop: a, acc: 0, make: o.id, online: !!(n.Gateway && n.Gateway.connected && n.Gateway.ready) }, n.HUD.setCaption(o.caption); } }; }) });
                     }
                     else
                         n.HUD.openDialog(a.name, "Lò còn ấm than, nhưng lúc này ngươi chưa có đan phương nào để nhóm lửa.");
@@ -10640,7 +10734,7 @@ try {
     } }, e.interact = function (o) { if (!o)
         return !1; if ("nu_tu_mieu_hoang" === o.id) {
         y("huyet_status");
-        var r = [{ label: "Đăng ký Huyết Xích Cấm Địa", icon: "spirit_stone", note: (h = m(n.Progress && n.Progress.realmId), "1–6 người · Miễn phí · " + Math.max(0, Math.min(h, 0 | a.used)) + "/" + h + " lượt"), onChoose: D, phu: { label: "Mời tổ đội", title: "Đăng lời mời lên kênh Thế Giới — ai bấm Vào nhóm là vào đội", onChoose: function () { y("tuyen", { dungeonId: t[0] }); } } }], i = n.YenLangUI && n.YenLangUI.choice && n.YenLangUI.choice();
+        var r = [{ label: "Đăng ký Huyết Xích Cấm Địa", icon: "spirit_stone", note: (h = m(n.Progress && n.Progress.realmId), "1–6 người · 100 Linh Thạch/người · " + Math.max(0, Math.min(h, 0 | a.used)) + "/" + h + " lượt"), onChoose: D, phu: { label: "Mời tổ đội", title: "Đăng lời mời lên kênh Thế Giới — ai bấm Vào nhóm là vào đội", onChoose: function () { y("tuyen", { dungeonId: t[0] }); } } }], i = n.YenLangUI && n.YenLangUI.choice && n.YenLangUI.choice();
         return i && r.splice(1, 0, i), n.HuyetXichHuongDan && n.HoatCanh && r.splice(1, 0, { label: "Xem Hướng Dẫn Huyết Xích", note: "Phim ngắn", onChoose: function () { e.xemHuongDan(o); } }), i && n.YenLangHuongDan && n.HoatCanh && n.YenLangUI.xemHuongDan && r.splice(r.indexOf(i) + 1, 0, { label: "Xem Hướng Dẫn Yên Lãng Sơn", note: "Phim ngắn", onChoose: function () { n.YenLangUI.xemHuongDan(o); } }), g("", { choiceOnly: !0, hideClose: !0, choices: r }), !0;
     } var h; if (p() && ["bich_ngoc_chop", "tran_than_thach", "dia_linh_qua", "truc_co_thao"].indexOf(o.type) >= 0) {
         var u = s() + ":" + o.id;
@@ -10706,11 +10800,53 @@ try {
                 reply = reply || { ok: false, retryable: true, why: "Chưa nhận được xác nhận. Bấm Đổi lại cùng món để tiếp tục giao dịch cũ." };
             }
             reply && reply.ll && C(reply.ll);
+            if (command === "lamlang.moLao" && payload.phase !== "finish" && reply && reply.ok && reply.channel > 0) {
+                var channelGateway = gateway, channelSocket = gateway.socket, channelOwner = n.Auth && n.Auth.user && n.Auth.user.id;
+                var channelRun = t.st && t.st.runId, channelPayload = Object.assign({}, payload, { phase: "finish" });
+                d("Đang phá phong ấn; giữ nguyên vị trí.");
+                setTimeout(function () {
+                    if (g() !== channelGateway || channelGateway.socket !== channelSocket || !channelGateway.ready
+                        || channelOwner !== (n.Auth && n.Auth.user && n.Auth.user.id)
+                        || !t.st || t.st.runId !== channelRun || !t.st.trongBiCanh || t.st.gd === "xong") return;
+                    T("lamlang.moLao", channelPayload, onReply);
+                }, Math.min(60000, Number(reply.channel)) + 120);
+            }
             reply && reply.ok ? reply.toast && d(reply.toast) : d(reply && reply.why || "Chưa thực hiện được.");
             onReply && onReply(reply);
         });
     }
     function C(n) { t.ngoai = n || null, n && n.serverNow && (e = Number(n.serverNow) - Date.now()); }
+    var shownResults = null, resultStorageKey = "pixel:lamlang:results:v1";
+    function showResult(packet) {
+        var owner = n.Auth && n.Auth.user && n.Auth.user.id;
+        var resultKey = owner != null && owner !== "" && typeof packet.runId === "string" && packet.runId
+            && typeof packet.resultId === "string" && packet.resultId
+            ? JSON.stringify([String(owner), packet.runId, packet.resultId]) : null;
+        if (shownResults === null) {
+            shownResults = [];
+            try {
+                var saved = JSON.parse(window.sessionStorage.getItem(resultStorageKey) || "[]");
+                if (Array.isArray(saved)) shownResults = saved.filter(function (key) { return typeof key === "string"; }).slice(-64);
+            } catch (error) { }
+        }
+        if (resultKey && shownResults.indexOf(resultKey) >= 0) return;
+        var rules = r(), reward = packet.thuong, lines = [];
+        // daNhan confirms the server has paid this result. Only its stable
+        // identity, rather than that payment flag, identifies a repeated packet.
+        if (reward) {
+            lines.push("+" + reward.linhThach + " Linh Thạch · +" + reward.chienHuan + " Chiến Huân");
+            lines.push("+" + reward.tuVi + " Tu Vi · +" + reward.congHien + " Cống Hiến");
+        } else if (packet.daNhan) lines.push("Hôm nay đạo hữu đã nhận thưởng Lãm Làng rồi.");
+        if (packet.buff) lines.push("Cả tông: +" + Math.round(100 * packet.buff.exp) + "% Đạo Hạnh hạ quái, +" + Math.round(100 * packet.buff.drop) + "% rơi đồ trong " + packet.buff.gio + " giờ.");
+        c().openDialog(packet.kq === "thang" ? "Giữ Trọn Linh Mạch" : "Lãm Làng Thất Thủ",
+            (packet.lyDo ? packet.lyDo + ".\n\n" : "") + lines.join("\n")
+            + "\n\nBí cảnh đưa mọi người ra sau " + Math.round(rules.DONG_SAU_MS / 1e3) + " giây.", {});
+        if (resultKey) {
+            shownResults.push(resultKey);
+            if (shownResults.length > 64) shownResults.shift();
+            try { window.sessionStorage.setItem(resultStorageKey, JSON.stringify(shownResults)); } catch (error) { }
+        }
+    }
     function b(n) { var t = Math.max(0, n - m()), e = Math.floor(t / 36e5); return (e ? e + " giờ " : "") + Math.floor(t % 36e5 / 6e4) + " phút"; }
     function v() { c().openDialog("Mở Bí Cảnh Lãm Làng", "Mở lượt hôm nay cho cả tông? Đạo hữu vào ngay; đồng môn đang trực tuyến nhận lời mời.\n\nHết 1 phút tập hợp mà chưa đủ " + r().TOI_THIEU + " người trong bí cảnh thì lượt huỷ, không tính.", { actionLabel: "Mở bí cảnh", onAction: function () { T("lamlang.mo"); } }); }
     t.xemTruoc = function () { var n = g(); n && n.cmd && n.ready && n.cmd("lamlang.xem", {}, function (n) { n && n.ok && C(n.ll); }); }, t.choiceQuanSu = function () { return { label: "Bí Cảnh Lãm Làng", note: (n = t.ngoai, n ? n.run ? n.run.laThanhVien ? "Lượt đang mở — vào lại" : n.run.conNhan ? "Đang mở · " + n.run.soNguoi + "/" + r().TOI_DA + " người — vào ngay" : "Đang mở · đã khoá cửa" : n.daMoHomNay ? "Hôm nay tông đã vào" + (n.buffDen ? " · buff còn " + b(n.buffDen) : "") : "Mỗi ngày một lượt · 3–" + r().TOI_DA + " đồng môn · 15 phút" : "Mỗi ngày một lượt · nên đi " + r().NGUOI_SAN + "–" + r().CHUAN_NGUOI + " đồng môn · 15 phút"), icon: "chien_huan", onChoose: function () { t.moBang(); } }; var n; }, t.choiceTiem = function () { return { label: "Tiệm Chiến Huân", note: "Đang có " + f() + " Chiến Huân · y phục, bùa chú, trận bàn", icon: "chien_huan", onChoose: function () { t.moTiem(); } }; }, t.moBang = function () { var e = r(), o = t.ngoai || {}, a = 'Lão lật trang sổ có vẽ bản đồ Lãm Làng:\n\n"Tà Tu chiếm làng trên Linh Mạch, cướp Lãm Làng Ấn. Tông môn vào giữ làng — mười lăm phút, cả tông chung một Tông Mệnh."\n\n01:00 chia hai mũi: Cổng Đông phá ba lồng cứu phàm dân · Đài Đá phá hai Tà Mạch Trụ (trụ bắn pha lê như trụ Liên Minh — thay nhau gánh, kéo Vệ Binh ra khỏi tầm trụ).\nTà Soái Hoàng Cửu Bảo hiện ở Tế Đàn khi xong hai tuyến (muộn nhất 07:00), cầm một món binh khí Kết Đan, gọi Quỷ Phiên, nổ Tà Hỏa vào chỗ đứng.\n⚠ Cần ' + e.NGUOI_SAN + " đồng môn trở lên, cân chuẩn cho " + e.CHUAN_NGUOI + ": máu tà vật theo số người, đi đông hơn thì tà vật mạnh thêm. Tà Soái có bốn đòn buộc đồng môn PHỐI HỢP — Huyết Ấn (dồn vào vòng chia đòn), Xích Tà (giữ gần bạn bị nối), Trận Nhãn (giữ đủ ấn phù cùng lúc), Phá Thế (dồn sát thương) — nên đội 3–5 người vẫn hạ được nếu ăn ý.\nThắng: " + e.THUONG.thang.linhThach + " Linh Thạch, " + e.THUONG.thang.chienHuan + " Chiến Huân, Tu Vi, " + e.THUONG.thang.congHien + " Cống Hiến mỗi người; cả tông +" + Math.round(100 * e.BUFF.exp) + "% Đạo Hạnh, +" + Math.round(100 * e.BUFF.drop) + "% rơi đồ trong 24 giờ."; o.buffDen && (a += "\n\nBuff Lãm Làng của tông còn " + b(o.buffDen) + "."); var i = []; if (o.run && o.run.laThanhVien)
@@ -10769,11 +10905,32 @@ try {
                 n.Chat && n.Chat.setInvite && n.Chat.setInvite("lamlang", { name: t.tongTen || "Tông môn", id: "mo-" + (t.moLuc || 0), expiresAt: (Number(t.moLuc) || m()) + o.BOSS_MUON_NHAT_MS - e, text: (t.moBoi || "Tông Chủ") + " đã mở Bí Cảnh Lãm Làng! Tập hợp trong " + o.giayDoc(o.TAP_HOP_MS) + " — cần ít nhất " + o.TOI_THIEU + " đồng môn.", viec: [{ label: "Vào Lãm Làng", onChoose: function () { T("lamlang.vao"); } }, { label: "Để sau", onChoose: function () { } }] }, "mo-" + (t.moLuc || 0));
             } }(o);
             case "banner": return t.banner(o.text, o.phu);
-            case "ket": return function (n) { var t = r(), e = n.thuong, o = []; n.daNhan ? o.push("Hôm nay đạo hữu đã nhận thưởng Lãm Làng rồi.") : e && (o.push("+" + e.linhThach + " Linh Thạch · +" + e.chienHuan + " Chiến Huân"), o.push("+" + e.tuVi + " Tu Vi · +" + e.congHien + " Cống Hiến")), n.buff && o.push("Cả tông: +" + Math.round(100 * n.buff.exp) + "% Đạo Hạnh hạ quái, +" + Math.round(100 * n.buff.drop) + "% rơi đồ trong " + n.buff.gio + " giờ."), c().openDialog("thang" === n.kq ? "Giữ Trọn Linh Mạch" : "Lãm Làng Thất Thủ", (n.lyDo ? n.lyDo + ".\n\n" : "") + o.join("\n") + "\n\nBí cảnh đưa mọi người ra sau " + Math.round(t.DONG_SAU_MS / 1e3) + " giây.", {}); }(o);
+            case "ket": return showResult(o);
             case "roi":
             case "dong": return t.st = "dong" === o.k ? null : t.st, n.Chat && n.Chat.setInvite && n.Chat.setInvite("lamlang", null), void _();
         } }, t.moThe = function () { var n = r(), e = t.st, o = !e || "quyet_chien" === e.gd || "xong" === e.gd, a = n.THE_THU_TU.map(function (t) { var a = n.THE[t]; return { label: a.ten + (e && e.the === t ? " ✓" : ""), note: a.mo, disabled: o, onChoose: function () { T("lamlang.the", { id: t }); } }; }); c().openDialog("Thệ Nguyện", "Lập một lời thệ trước khi xuất trận. Chưa chọn thì mặc định " + n.THE[n.THE_MAC_DINH].ten + ". Tà Soái hiện là thệ đã chốt.", { choices: a }); }, t.interact = function (n) { if (!n || "ll_lao" !== n.type || !p())
         return !1; var e = t.st, o = e && e.lao && e.lao.filter(function (t) { return t.id === n.id; })[0]; return e && "tap_hop" !== e.gd ? o && "giam" !== o.tt ? (d("cuu" === o.tt ? "Lồng này đã phá." : "Phàm dân trong lồng này đã bị huyết tế."), !0) : (T("lamlang.moLao", { propId: n.id }), !0) : (d("Chờ Song Tuyến bắt đầu (01:00) rồi hãy phá phong ấn."), !0); }, t.banner = function (t, e) { document.body && t && (n.TaSoaiHien && n.TaSoaiHien.giuBanner(t, e) || (h || ((h = document.createElement("div")).id = "lam-lang-banner", h.setAttribute("aria-live", "polite"), h.innerHTML = "<b></b><small></small>", document.body.appendChild(h)), h.querySelector("b").textContent = t, h.querySelector("small").textContent = e || "", h.hidden = !1, h.classList.remove("hien"), h.offsetWidth, h.classList.add("hien"), u = Date.now() + 3600)); }, setInterval(_, 500);
+    var publicMoBang = t.moBang, publicMoThe = t.moThe;
+    t.moBang = function () {
+        var status = t.ngoai;
+        if (!status || !status.local) return publicMoBang();
+        var choices = [], inRun = status.run && status.run.laThanhVien;
+        if (inRun) choices.push({ label: "Xem lượt Lãm Làng", note: "Tiến độ do máy chủ xác nhận", onChoose: function () { c().closeDialog && c().closeDialog(); n.LocalActivityUI && n.LocalActivityUI.open(); } });
+        else choices.push({ label: "Mở lượt Lãm Làng", note: "3–15 đồng môn đủ điều kiện trong cùng khu", disabled: !status.coTong || !status.duCanhGioi || status.daDuHomNay, onChoose: function () { T("lamlang.mo", {}, function (reply) { if (reply && reply.ok) c().closeDialog && c().closeDialog(); }); } });
+        choices.push({ label: "Tiệm Chiến Huân", note: "Đang có " + f() + " Chiến Huân", onChoose: function () { t.moTiem(); } });
+        c().openDialog("Bí Cảnh Lãm Làng", status.rules || "Thử luyện theo luật máy chủ.", { choices: choices });
+        t.xemTruoc();
+    };
+    t.moThe = function () {
+        var state = t.st;
+        if (!state || !state.local) return publicMoThe();
+        var locked = state.gd === "quyet_chien" || state.gd === "xong";
+        c().openDialog("Thệ Nguyện", "Thệ chốt khi Tà Soái hiện. Hồi Xuân không hồi bù các nhịp đã qua.", { choices: [
+            ["kiem", "Liệt Kiếm Thệ", "+15% sát thương lên tà vật"],
+            ["xuan", "Hồi Xuân Thệ", "Hồi 3% máu mỗi 3 giây"],
+            ["menh", "Hộ Mệnh Thệ", "Gục mất một nửa Tông Mệnh"]
+        ].map(function (vow) { return { label: vow[1] + (state.the === vow[0] ? " ✓" : ""), note: vow[2], disabled: locked, onChoose: function () { T("lamlang.the", { id: vow[0] }); } }; }) });
+    };
 }(__ns_);
 
 } catch (err) { __loi_(err); }
@@ -11461,7 +11618,7 @@ try {
     function M() { var t = n.SceneWorld && n.SceneWorld.map; return t && t.data && t.data.id || ""; }
     function w() { return !!_() && M() === _().MAP; }
     function T() { var n = b(); return !!(n && n.connected && n.ready); }
-    function L() { var n = b() && b().party; return !!(n && n.activeRunId && /^yl-/.test(String(n.activeRunId))); }
+    function L() { var t = b() && b().party, e = n.Utils && n.Utils.store && n.CONFIG && n.Utils.store.get(n.CONFIG.PROGRESS_KEY, null), a = e && e.svActivity; return !!(t && t.activeRunId && /^yl-/.test(String(t.activeRunId)) || a && a.kind === "yenlang" && a.active && +a.end > k()); }
     function S() { var n = _(), t = L(), e = b() && b().party, a = e && e.members ? e.members.length : 1, i = t ? "Lượt của đội vẫn đang mở. Vào lại không tính thêm lượt." : n.CHU.xac_nhan + "\n\n" + (a < n.TOI_THIEU ? "Cần lập tổ đội " + n.TOI_THIEU + "–" + n.TOI_DA + " người, đội trưởng đăng ký." : "Miễn phí, tính một lượt hôm nay của từng thành viên. Đồng đội ở Miếu Hoang hay ở bản đồ thường nào cũng được đưa thẳng vào — không cần cùng bản đồ, cùng khu."); x().openDialog("Yên Lãng Sơn", i, { actionLabel: t ? "Vào lại" : "Mở Yên Lãng Sơn", onAction: function () { T() ? b().partyEnterDungeon(n.MAP) : v("Cần kết nối máy chủ để mở phó bản tổ đội."); } }); }
     function C() { for (var t = n.SceneWorld, e = t && t.enemies, a = _() && _().TOC_TRUONG_ID, i = 0; e && i < e.length; i++)
         if (e[i] && e[i].id === a && !e[i].dead)

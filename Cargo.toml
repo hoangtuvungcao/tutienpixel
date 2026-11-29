@@ -9,8 +9,13 @@ name = "tutienpixel-server"
 path = "src/main.rs"
 
 [[bin]]
-name = "sync-assets"
-path = "src/bin/sync_assets.rs"
+name = "capture-assets"
+path = "src/bin/capture_assets.rs"
+required-features = ["asset-capture"]
+
+[features]
+# Historical network capture is a maintenance action, never a server build step.
+asset-capture = []
 
 [dependencies]
 tokio = { version = "1.43", features = ["full"] }

@@ -8,11 +8,24 @@ use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
 
 mod activity_transaction;
 mod boss_loot;
+mod doc_skills;
+mod doc_stacks;
 mod effects;
+pub(crate) mod enemy_controls;
+mod hon_swarms;
 mod passives;
 mod public_rare_loot;
+mod puppets;
 mod quest_loot;
+#[cfg(test)]
+mod visibility_tests;
+pub(crate) use doc_skills::snapshots as doc_skill_snapshots;
+pub(crate) use doc_stacks::snapshots as doc_stack_snapshots;
 pub use effects::*;
+pub(crate) use hon_swarms::snapshot as hon_swarm_snapshot;
+pub(crate) use puppets::{
+    command as puppet_command, snapshot as puppet_snapshot, state_packet as puppet_state_packet,
+};
 
 #[cfg(test)]
 #[path = "combat/public_rare_loot_eligibility_tests.rs"]
@@ -122,6 +135,66 @@ pub fn broadcast_room(room: &MapRoom, msg: &Value) {
     }
 }
 
+pub(crate) fn combat_actor_visible_to(
+    state: Option<&AppState>,
+    room: &MapRoom,
+    observer: &str,
+    actor: &str,
+    now: i64,
+) -> bool {
+    if observer == actor || actor.is_empty() {
+        return true;
+    }
+    // Production combat always supplies state. A legacy internal callback
+    // without its visibility context must not reveal a private encounter.
+    let ordinary = !matches!(
+        room.map_id.as_str(),
+        "tam_ma"
+            | "tam_lo"
+            | "linh_thu"
+            | "hu_thien_3"
+            | "vet_nut_1"
+            | "vet_nut_2"
+            | "vet_nut_3"
+            | "vet_nut_4"
+            | "vet_nut_5"
+    );
+    if let Some(p) = room.players.get(actor) {
+        state
+            .map(|state| {
+                crate::systems::social_activities::tam_ma_visible_to(state, room, observer, p, now)
+            })
+            .unwrap_or(ordinary)
+    } else if let Some(e) = room.enemies.get(actor) {
+        state
+            .map(|state| {
+                crate::systems::social_activities::enemy_visible(state, room, observer, e, now)
+            })
+            .unwrap_or(ordinary)
+    } else {
+        ordinary
+    }
+}
+
+/// Combat events carry the same actor visibility as native world snapshots.
+/// Keep the ordinary room/system broadcast API separate from these events.
+pub(crate) fn broadcast_combat(
+    state: Option<&AppState>,
+    room: &MapRoom,
+    msg: &Value,
+    actors: &[&str],
+    now: i64,
+) {
+    let text = msg.to_string();
+    for p in room.players.values().filter(|p| {
+        actors
+            .iter()
+            .all(|id| combat_actor_visible_to(state, room, &p.id, id, now))
+    }) {
+        let _ = p.tx.send(text.clone());
+    }
+}
+
 pub fn send_to_player(p: &OnlinePlayer, msg: &Value) {
     let _ = p.tx.send(msg.to_string());
 }
@@ -138,7 +211,10 @@ pub(crate) fn world_enemies_for(
             crate::systems::social_activities::enemy_visible(state, room, observer, enemy, now)
         })
         .map(|enemy| {
-            crate::systems::social_competitions::territory_enemy_snapshot(room, enemy, now)
+            let mut out =
+                crate::systems::social_activities::activity_enemy_snapshot(room, enemy, now);
+            out["dk"] = json!(doc_stacks::highest(room, &enemy.id, now) > 0);
+            out
         })
         .collect()
 }
@@ -152,6 +228,9 @@ pub(crate) fn client_target_visible(
     target: &str,
     now: i64,
 ) -> bool {
+    if !doc_skills::target_visible(room, observer, target, now) {
+        return false;
+    }
     if let Some(enemy) = room.enemies.get(target) {
         crate::systems::social_activities::enemy_visible(state, room, observer, enemy, now)
     } else if let Some(player) = room.players.get(target) {
@@ -578,13 +657,16 @@ async fn attack_uncommitted(
         }
         None => return,
     };
+    let patk = patk * doc_stacks::outgoing_multiplier(state, room, player_id, now_ms);
 
     if downed {
         return;
     }
+    doc_skills::reveal(room, player_id, now_ms);
 
     // Broadcast attack animation to other players
-    broadcast_room(
+    broadcast_combat(
+        Some(state),
         &room,
         &json!({
             "op": "act",
@@ -592,6 +674,8 @@ async fn attack_uncommitted(
             "k": "attack",
             "dir": p_dir
         }),
+        &[player_id],
+        now_ms,
     );
 
     // Find enemy target (either explicit targetId or closest enemy within 160px)
@@ -633,6 +717,10 @@ async fn attack_uncommitted(
     };
 
     if let Some(eid) = chosen_eid {
+        if let Some(player) = room.players.get_mut(player_id) {
+            puppets::owner_attacked(player, &eid, now_ms);
+            hon_swarms::owner_target(state, player, &eid, now_ms);
+        }
         let dmg = (patk * rand::thread_rng().gen_range(0.95..1.15))
             .round()
             .max(1.0);
@@ -642,8 +730,14 @@ async fn attack_uncommitted(
             .get_mut(player_id)
             .map(|p| passives::sword_hit(state, p, dmg, now_ms, &mut observer_fx))
             .unwrap_or(dmg);
-        passives::fanout(&room, observer_fx);
-        apply_damage_to_enemy(state, &mut room, player_id, &eid, dmg, None).await;
+        passives::fanout(Some(state), &room, observer_fx, now_ms);
+        if apply_damage_to_enemy(state, &mut room, player_id, &eid, dmg, None).await {
+            if let Some(p) = room.players.get(player_id) {
+                let n = doc_skills::form_poison(state, p, now_ms);
+                let power = p.skill_power;
+                doc_stacks::attach(state, room, player_id, &eid, n, power, now_ms);
+            }
+        }
         return;
     }
     if target_id.is_none()
@@ -673,6 +767,9 @@ async fn attack_uncommitted(
                 .get(&tid)
                 .is_some_and(|p| !p.downed && p.invuln_until_ms <= now_ms);
             if in_range && vulnerable && can_pvp(state, &room, player_id, &tid, now_ms) {
+                if let Some(player) = room.players.get_mut(player_id) {
+                    hon_swarms::owner_target(state, player, &tid, now_ms);
+                }
                 let mut observer_fx = Vec::new();
                 let damage = room
                     .players
@@ -687,15 +784,25 @@ async fn attack_uncommitted(
                         )
                     })
                     .unwrap_or(patk.round().max(1.0));
-                passives::fanout(&room, observer_fx);
+                passives::fanout(Some(state), &room, observer_fx, now_ms);
+                let n = room
+                    .players
+                    .get(player_id)
+                    .map(|p| doc_skills::form_poison(state, p, now_ms))
+                    .unwrap_or(0);
+                let power = room
+                    .players
+                    .get(player_id)
+                    .map(|p| p.skill_power)
+                    .unwrap_or(patk);
                 hit_target(
                     state,
                     &mut room,
                     player_id,
                     &tid,
                     damage,
-                    &Value::Null,
-                    patk,
+                    &json!({"kind":"doc","n":n}),
+                    power,
                     now_ms,
                 )
                 .await;
@@ -876,17 +983,34 @@ async fn skill_uncommitted(
     });
 
     let now_ms = AppState::now_ms();
+    let control_escape = skill_def.is_some_and(|d| d["dao"] == "doc" && d["thoatXac"].is_object());
+    let casting_blocked = |p: &OnlinePlayer| {
+        if control_escape {
+            p.downed
+                || crate::systems::social_activities::tam_lo_actions_blocked(p, now_ms)
+                || crate::systems::social_competitions::ladder_countdown(p, now_ms)
+                || status_active(p, "nhapDinh", now_ms)
+        } else {
+            actions_blocked(p, now_ms) || status_active(p, "cam_an", now_ms)
+        }
+    };
     let Some(caster) = room.players.get(player_id) else {
         return;
     };
     if crate::systems::tournament::is_spectator(caster)
-        || actions_blocked(caster, now_ms)
-        || status_active(caster, "cam_an", now_ms)
+        || casting_blocked(caster)
         || (is_bien_hinh && status_active(caster, "form", now_ms))
         || msg
             .get("ep")
             .is_some_and(|ep| ep.as_u64() != Some(caster.map_epoch as u64))
     {
+        return;
+    }
+    if doc_skills::waiting(room, caster, &skill_id, now_ms) {
+        send_to_player(
+            caster,
+            &json!({"op":"skill_res","s":skill_id,"ok":0,"n":0,"why":"waiting"}),
+        );
         return;
     }
     if let Some(def) = skill_def {
@@ -911,10 +1035,12 @@ async fn skill_uncommitted(
             return;
         }
     }
-    let self_cast = skill_def
-        .and_then(|d| d.get("shape"))
-        .and_then(Value::as_str)
-        == Some("self");
+    let self_cast = matches!(
+        skill_def
+            .and_then(|d| d.get("shape"))
+            .and_then(Value::as_str),
+        Some("self" | "aura")
+    );
     let (cx, cy) = if self_cast {
         (caster.x, caster.y)
     } else if let Some(target) = target_id.as_ref() {
@@ -972,7 +1098,7 @@ async fn skill_uncommitted(
     let mut observer_fx = Vec::new();
     let (px, py, p_sp_pow, downed) = match room.players.get_mut(player_id) {
         Some(p) => {
-            if actions_blocked(p, now_ms) {
+            if casting_blocked(p) {
                 return;
             }
             // Kiểm tra hồi chiêu và Linh Lực / Thần Thức trước khi thi triển
@@ -1017,24 +1143,65 @@ async fn skill_uncommitted(
         }
         None => return,
     };
-    passives::fanout(&room, std::mem::take(&mut observer_fx));
+    let p_sp_pow = p_sp_pow * doc_stacks::outgoing_multiplier(state, room, player_id, now_ms);
+    passives::fanout(Some(state), &room, std::mem::take(&mut observer_fx), now_ms);
 
     if downed {
         return;
     }
 
+    if let Some(target) = target_id
+        .as_deref()
+        .filter(|id| room.enemies.contains_key(*id))
+    {
+        if let Some(player) = room.players.get_mut(player_id) {
+            puppets::owner_attacked(player, target, now_ms);
+        }
+    }
+    if let Some(target) = target_id.as_deref() {
+        if let Some(player) = room.players.get_mut(player_id) {
+            hon_swarms::owner_target(state, player, target, now_ms);
+        }
+    }
+
+    if skill_def.is_none_or(|def| def["shape"] != "self") {
+        doc_skills::reveal(room, player_id, now_ms);
+    }
     // Broadcast skill cast VFX to everyone in room
-    broadcast_room(
+    let cast_actors: Vec<_> = std::iter::once(player_id)
+        .chain(target_id.as_deref())
+        .collect();
+    broadcast_combat(
+        Some(state),
         &room,
         &json!({
             "op": "act",
             "id": player_id,
-            "k": skill_id,
-            "hx": cx,
-            "hy": cy,
-            "targetId": target_id
+            "k": "spell",
+            "s": skill_id,
+            "ax": cx,
+            "ay": cy,
+            "t": target_id
         }),
+        &cast_actors,
+        now_ms,
     );
+
+    if let Some(def) = skill_def {
+        if doc_skills::begin(
+            state,
+            room,
+            player_id,
+            def,
+            cx,
+            cy,
+            target_id.as_deref(),
+            p_sp_pow,
+            now_ms,
+        ) {
+            return;
+        }
+    }
 
     if is_support {
         let def = skill_def.unwrap();
@@ -1114,7 +1281,7 @@ async fn skill_uncommitted(
         (Some(def), Some(p)) => passives::fire_effect(state, p, def, &mut observer_fx),
         _ => Value::Null,
     };
-    passives::fanout(&room, observer_fx);
+    passives::fanout(Some(state), &room, observer_fx, now_ms);
     if let Some(def) = skill_def.filter(|d| d["shape"] == "bolt") {
         let mut bolt_def = def.clone();
         bolt_def["effect"] = cast_effect;
@@ -2510,6 +2677,76 @@ mod audit_tests {
     }
 
     #[tokio::test]
+    async fn lam_lang_guild_buff_changes_actual_kill_rewards_once_and_requires_live_membership() {
+        for (member, active, expected_exp, expected_loot) in [
+            (true, true, 105, 101),
+            (true, false, 100, 100),
+            (false, true, 100, 100),
+        ] {
+            let (state, arc, enemy_id) = fixture().await;
+            state.config.write().await.rates.item_drop_chance_multiplier = 100.0;
+            let now = AppState::now_ms();
+            let mut room = arc.write().await;
+            let enemy = room.enemies.get_mut(&enemy_id).unwrap();
+            enemy.exp = 100;
+            enemy.natural_spawn = false;
+            enemy.mutant = false;
+            let p = room.players.get_mut("test-player").unwrap();
+            p.save["exp"] = json!(0);
+            p.sect_id = Some("lam-lang-reward-test".into());
+            // Save flags and the cached sect id cannot award the guild buff.
+            p.save["flags"]["lamLang"] = json!({"buffDen":now+600_000});
+            enroll_combat_player(&state, p);
+            state.sects.insert(
+                "lam-lang-reward-test".into(),
+                crate::state::SectRecord {
+                    id: "lam-lang-reward-test".into(),
+                    ten: "Thưởng Lam Lang".into(),
+                    phe: "chinh_dao".into(),
+                    chu_id: "guild-owner".into(),
+                    chu_ten: "Chủ tông".into(),
+                    cap: 1,
+                    quy: 0,
+                    thong_bao: String::new(),
+                    co: json!({"lamLang":{"buffDen":if active {now+600_000}else{now-1}}}),
+                    thanh_vien: if member {
+                        vec![json!({"id":"test-player"})]
+                    } else {
+                        Vec::new()
+                    },
+                    don_xin: Vec::new(),
+                },
+            );
+            assert!(apply_damage_to_enemy(
+                &state,
+                &mut room,
+                "test-player",
+                &enemy_id,
+                200_000.0,
+                None,
+            )
+            .await);
+            assert_eq!(room.players["test-player"].save["exp"], expected_exp);
+            assert_eq!(
+                room.loot.values().map(|l| l.qty).sum::<u32>(),
+                expected_loot
+            );
+            assert!(room
+                .loot
+                .values()
+                .all(|l| l.owner_id.as_deref() == Some("test-player")));
+            assert_eq!(
+                test_support::restart(&state)
+                    .accounts
+                    .get("test-player")
+                    .unwrap()
+                    .save["exp"],
+                expected_exp
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn configured_meditation_multiplier_changes_actual_tick_reward_and_retains_fractions() {
         for (multiplier, expected) in [(0.0, 0), (1.0, 4), (2.0, 8)] {
             let state = test_support::state();
@@ -2737,6 +2974,78 @@ mod audit_tests {
         );
         assert!(r.combat_effects.is_empty());
         assert!(movement_multiplier(p, AppState::now_ms()) > 0.0);
+    }
+
+    #[tokio::test]
+    async fn tam_lo_spectator_cannot_attack_cast_or_be_targeted_by_normal_enemy_ai() {
+        let (state, room, enemy) = fixture().await;
+        let now = AppState::now_ms();
+        {
+            let mut r = room.write().await;
+            let e = r.enemies.get_mut(&enemy).unwrap();
+            e.atk = 25.0;
+            e.speed = 100.0;
+            e.last_attack_ms = 0;
+            e.aggro_target = Some("test-player".into());
+            let p = r.players.get_mut("test-player").unwrap();
+            p.save["svActivity"] = json!({"id":"tamlo-spectator-test","kind":"tamlo",
+                "active":true,"spectator":true,"map":"tam_lo","khu":1,"end":now+60000});
+            p.hp = p.hp_max;
+            p.mp = p.mp_max;
+            p.sp = p.sp_max;
+            p.bp = p.bp_max;
+            enroll_combat_player(&state, p);
+        }
+        let before = {
+            let r = room.read().await;
+            let p = &r.players["test-player"];
+            (
+                p.hp,
+                p.mp,
+                p.sp,
+                p.bp,
+                p.save.clone(),
+                p.skill_ready_at.clone(),
+            )
+        };
+        handle_attack(&state, &room, "test-player", &json!({"targetId":enemy})).await;
+        handle_skill(
+            &state,
+            &room,
+            "test-player",
+            &json!({"skillId":"loi_chuong","targetId":enemy}),
+        )
+        .await;
+        {
+            let r = room.read().await;
+            let p = &r.players["test-player"];
+            assert_eq!(
+                (
+                    p.hp,
+                    p.mp,
+                    p.sp,
+                    p.bp,
+                    p.save.clone(),
+                    p.skill_ready_at.clone()
+                ),
+                before
+            );
+            assert!(r.combat_effects.is_empty());
+            assert_eq!(r.enemies[&enemy].hp, 100_000.0);
+        }
+        tick_room(&state, room.clone(), now + 100, 1.0).await;
+        let r = room.read().await;
+        let p = &r.players["test-player"];
+        assert_eq!(
+            (p.hp, p.mp, p.sp, p.bp),
+            (before.0, before.1, before.2, before.3)
+        );
+        assert_eq!(r.enemies[&enemy].hp, 100_000.0);
+        assert_eq!(r.enemies[&enemy].last_attack_ms, 0);
+        assert_ne!(
+            r.enemies[&enemy].aggro_target.as_deref(),
+            Some("test-player")
+        );
     }
 
     #[tokio::test]
@@ -3130,7 +3439,13 @@ async fn spawn_boss_midfight_loot(
         spawned.push(loot.to_json());
         room.loot.insert(id, loot);
     }
-    broadcast_room(room, &json!({"op":"loot","l":spawned}));
+    broadcast_combat(
+        Some(state),
+        room,
+        &json!({"op":"loot","l":spawned}),
+        &[attacker_id, enemy_id],
+        now_ms,
+    );
 }
 
 async fn damage_enemy_uncommitted(
@@ -3144,6 +3459,9 @@ async fn damage_enemy_uncommitted(
 ) {
     let mut killed_info = None;
     let hp_before = room.enemies.get(enemy_id).map_or(0.0, |enemy| enemy.hp);
+    if dmg > 0.0 {
+        enemy_controls::wake_positive(room, enemy_id, now_ms);
+    }
 
     if let Some(e) = room.enemies.get_mut(enemy_id) {
         if e.dead {
@@ -3194,7 +3512,8 @@ async fn damage_enemy_uncommitted(
         apply_status_with_passives(state, room, attacker_id, enemy_id, eff, power, now_ms);
     }
 
-    broadcast_room(
+    broadcast_combat(
+        Some(state),
         room,
         &json!({
             "op": "hit",
@@ -3202,6 +3521,8 @@ async fn damage_enemy_uncommitted(
             "dmg": dmg.round() as i32,
             "by": attacker_id
         }),
+        &[attacker_id, enemy_id],
+        now_ms,
     );
 
     spawn_boss_midfight_loot(state, room, attacker_id, enemy_id, hp_before, now_ms).await;
@@ -3221,33 +3542,47 @@ async fn damage_enemy_uncommitted(
         // Fixed quest/mail rewards deliberately do not pass through this path.
         let territory_multiplier =
             crate::systems::social_competitions::territory_exp_multiplier(&room.map_id, room.khu);
-        let exp_gain = ((base_exp as f64) * cfg.rates.exp_kill_multiplier * territory_multiplier)
+        let (lam_lang_exp, lam_lang_loot) = room
+            .players
+            .get(attacker_id)
+            .map(|p| {
+                (
+                    crate::systems::social_activities::lam_lang_exp_multiplier(state, p, now_ms),
+                    crate::systems::social_activities::lam_lang_loot_multiplier(state, p, now_ms),
+                )
+            })
+            .unwrap_or((1.0, 1.0));
+        let exp_gain = ((base_exp as f64)
+            * cfg.rates.exp_kill_multiplier
+            * territory_multiplier
+            * lam_lang_exp)
             .round()
             .max(1.0) as i64;
         let stones_gain = (stones_base * cfg.rates.stones_drop_multiplier)
             .round()
             .max(1.0) as i64;
-        let loot_qty = scaled_loot_quantity(cfg.rates.item_drop_chance_multiplier, rand::random());
+        let drop_multiplier = cfg.rates.item_drop_chance_multiplier * lam_lang_loot;
+        let loot_qty = scaled_loot_quantity(drop_multiplier, rand::random());
         let mut drops = crate::state::enemy_variants::material_drops(
             &state.game_data,
             &etype,
             killed.mutant,
             killed.natural_spawn,
-            cfg.rates.item_drop_chance_multiplier,
+            drop_multiplier,
             rand::random,
         );
         drops.extend(quest_loot::material_drops(
             &state.game_data,
             &etype,
             killed.natural_spawn,
-            cfg.rates.item_drop_chance_multiplier,
+            drop_multiplier,
             rand::random,
         ));
         drops.extend(boss_loot::material_drops(
             &state.game_data,
             &etype,
             killed.natural_spawn,
-            cfg.rates.item_drop_chance_multiplier,
+            drop_multiplier,
             rand::random,
         ));
         let gender = room
@@ -3260,7 +3595,7 @@ async fn damage_enemy_uncommitted(
             gender,
             &etype,
             killed.natural_spawn,
-            cfg.rates.item_drop_chance_multiplier,
+            drop_multiplier,
             rand::random,
         ));
         if let Some(player) = room.players.get(attacker_id) {
@@ -3290,13 +3625,14 @@ async fn damage_enemy_uncommitted(
                 quest_save.as_ref(),
                 &etype,
                 killed.natural_spawn,
-                cfg.rates.item_drop_chance_multiplier,
+                drop_multiplier,
                 rand::random,
             ));
         }
         drop(cfg);
 
-        broadcast_room(
+        broadcast_combat(
+            Some(state),
             room,
             &json!({
                 "op": "kill",
@@ -3304,6 +3640,8 @@ async fn damage_enemy_uncommitted(
                 "by": attacker_id,
                 "exp": exp_gain
             }),
+            &[attacker_id, &eid],
+            now_ms,
         );
 
         // The baseline is one guaranteed drop. Whole multiples grant extra
@@ -3337,7 +3675,13 @@ async fn damage_enemy_uncommitted(
             spawned_loot.push(gl.to_json());
         }
         if !spawned_loot.is_empty() {
-            broadcast_room(room, &json!({"op":"loot","l":spawned_loot}));
+            broadcast_combat(
+                Some(state),
+                room,
+                &json!({"op":"loot","l":spawned_loot}),
+                &[attacker_id, &eid],
+                now_ms,
+            );
         }
 
         // Update killer's EXP, stones, kills, and quest progress
@@ -3385,7 +3729,7 @@ async fn damage_enemy_uncommitted(
             }
             push_player_state(p, "kill", None);
         }
-        passives::fanout(room, observer_fx);
+        passives::fanout(Some(state), room, observer_fx, now_ms);
     }
 }
 
@@ -3794,7 +4138,7 @@ async fn tick_room(
                 p.hp = (p.hp + 4.0 * dt * healing_multiplier(p, now_ms)).min(p.hp_max);
                 p.mp = (p.mp + 6.0 * dt).min(p.mp_max);
                 p.sp = (p.sp + 3.0 * dt).min(p.sp_max);
-                p.bp = (p.bp + 18.0 * dt).min(p.bp_max);
+                p.bp = (p.bp + 18.0 * dt * shield_healing_multiplier(p, now_ms)).min(p.bp_max);
                 if (p.hp - old_hp).abs() > 0.01
                     || (p.mp - old_mp).abs() > 0.01
                     || (p.sp - old_sp).abs() > 0.01
@@ -3826,7 +4170,7 @@ async fn tick_room(
                     vitals_changed = true;
                 }
                 if now_ms - p.last_combat_ms > 3000 && p.bp < p.bp_max {
-                    p.bp = (p.bp + 10.0 * dt).min(p.bp_max);
+                    p.bp = (p.bp + 10.0 * dt * shield_healing_multiplier(p, now_ms)).min(p.bp_max);
                     vitals_changed = true;
                 }
             }
@@ -3844,13 +4188,18 @@ async fn tick_room(
                 );
             }
         }
-        passives::fanout(&room, observer_fx);
+        passives::fanout(Some(state), &room, observer_fx, now_ms);
 
         for pid in state_updates {
             if let Some(p) = room.players.get_mut(&pid) {
                 push_player_state(p, "meditate", None);
             }
         }
+
+        doc_stacks::tick(state, &mut room, now_ms).await;
+        doc_skills::tick(state, &mut room, now_ms).await;
+        hon_swarms::tick(state, &mut room, now_ms).await;
+        puppets::tick(state, &mut room, now_ms, dt).await;
 
         // 2. Update enemies (respawn, DoTs, chase, attack)
         let mut newly_spawned: Vec<Value> = Vec::new();
@@ -3873,11 +4222,46 @@ async fn tick_room(
             })
             .collect();
 
-        let player_positions: HashMap<String, (f64, f64, bool)> = room
+        let mut player_positions: HashMap<String, (f64, f64, bool)> = room
             .players
             .iter()
+            .filter(|(_, p)| !crate::systems::tournament::is_spectator(p))
             .map(|(id, p)| (id.clone(), (p.x, p.y, p.downed)))
             .collect();
+        player_positions.extend(puppets::target_positions(state, &room, now_ms));
+
+        let enemy_motion: HashMap<_, _> = room
+            .enemies
+            .values()
+            .map(|enemy| {
+                let target = enemy.aggro_target.as_deref().and_then(|id| {
+                    player_positions
+                        .get(id)
+                        .and_then(|(x, y, downed)| (!*downed).then_some((*x, *y)))
+                });
+                (
+                    enemy.id.clone(),
+                    enemy_controls::motion(
+                        &room,
+                        &enemy.id,
+                        enemy.x,
+                        enemy.y,
+                        enemy.speed,
+                        enemy.spawn_x,
+                        enemy.spawn_y,
+                        target,
+                        now_ms,
+                        dt,
+                    ),
+                )
+            })
+            .collect();
+        let map = room.map_id.clone();
+        let native_lam_lang = map == "lam_lang"
+            && room
+                .players
+                .values()
+                .any(|p| p.save["svActivity"]["nativeLamLang"] == true);
 
         for (_eid, e) in room.enemies.iter_mut() {
             if e.enemy_type.starts_with("tieu_xa_") || e.enemy_type == "pd_bia" {
@@ -3919,6 +4303,53 @@ async fn tick_room(
                 e.stun_t = (e.stun_t - dt).max(0.0);
                 continue;
             }
+            if e.enemy_type == "lt_phan_than"
+                || (map == "tam_lo" && e.enemy_type.starts_with("tl_"))
+                || (native_lam_lang
+                    && (e.id.starts_with("ll_")
+                        || (e.id.starts_with("act:") && e.id.contains(":ll:"))))
+            {
+                // Native battle AI owns its canonical position and animation.
+                // The ordinary loop only advances shared status timers.
+                continue;
+            }
+            let control = enemy_motion.get(&e.id);
+            let rooted = control.is_some_and(|control| control.rooted);
+            if let Some(control) = control.filter(|control| control.suppress_attacks) {
+                let before = (e.x, e.y);
+                if let Some((x, y)) = control.forced {
+                    if !point_blocked(state, &map, x, e.y, false)
+                        && !crate::systems::formation::blocks_walls(&walls, e.x, e.y, x, e.y)
+                    {
+                        e.x = x;
+                    }
+                    if !point_blocked(state, &map, e.x, y, false)
+                        && !crate::systems::formation::blocks_walls(&walls, e.x, e.y, e.x, y)
+                    {
+                        e.y = y;
+                    }
+                }
+                let (dx, dy) = (e.x - before.0, e.y - before.1);
+                if dx != 0.0 || dy != 0.0 {
+                    e.dir = if dx.abs() > dy.abs() {
+                        if dx < 0.0 {
+                            1
+                        } else {
+                            2
+                        }
+                    } else if dy < 0.0 {
+                        3
+                    } else {
+                        0
+                    };
+                }
+                e.state = if (e.x - before.0).hypot(e.y - before.1) > 0.0 {
+                    "walk".into()
+                } else {
+                    "idle".into()
+                };
+                continue;
+            }
 
             // Aggro / AI
             if e.aggro_target.is_none() && e.aggressive && e.aggro_range > 0.0 {
@@ -3946,7 +4377,7 @@ async fn tick_room(
                         let dx = tx - e.x;
                         let dy = ty - e.y;
                         let dist = (dx * dx + dy * dy).sqrt();
-                        if dist > e.range + 8.0 && e.speed > 0.0 {
+                        if dist > e.range + 8.0 && e.speed > 0.0 && !rooted {
                             let spd = e.speed
                                 * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
                                     0.5
@@ -3994,7 +4425,7 @@ async fn tick_room(
                 let dx = e.wander_x - e.x;
                 let dy = e.wander_y - e.y;
                 let dist = (dx * dx + dy * dy).sqrt();
-                if dist > 2.0 && e.speed > 0.0 {
+                if dist > 2.0 && e.speed > 0.0 && !rooted {
                     let spd = e.speed
                         * enemy_slow.get(&e.id).copied().unwrap_or(if e.slow_t > 0.0 {
                             0.5
@@ -4048,10 +4479,27 @@ async fn tick_room(
             }
         }
         for sp in newly_spawned {
-            broadcast_room(&room, &json!({ "op": "spawn", "e": sp }));
+            let enemy = sp["id"].as_str().unwrap_or("").to_owned();
+            broadcast_combat(
+                Some(state),
+                &room,
+                &json!({ "op": "spawn", "e": sp }),
+                &[&enemy],
+                now_ms,
+            );
         }
 
         for (target_pid, by_eid, raw_atk) in player_hurts {
+            let raw_atk = raw_atk * doc_stacks::outgoing_multiplier(state, &room, &by_eid, now_ms);
+            if puppets::hurt(
+                state,
+                &mut room,
+                &target_pid,
+                raw_atk.round().max(1.0),
+                now_ms,
+            ) {
+                continue;
+            }
             let hp_before = room.players.get(&target_pid).map(|p| p.hp).unwrap_or(0.0);
             damage_player_with_passives(
                 state,
@@ -4071,16 +4519,29 @@ async fn tick_room(
             }
         }
 
+        puppets::broadcast(state, &mut room, now_ms);
+        hon_swarms::broadcast(state, &mut room, now_ms);
+
         // 3. Clean up expired ground loot
-        let expired_loot: Vec<String> = room
+        let expired_loot: Vec<_> = room
             .loot
             .iter()
             .filter(|(_, l)| now_ms >= l.expires_at_ms)
-            .map(|(id, _)| id.clone())
+            .map(|(id, loot)| (id.clone(), loot.owner_id.clone()))
             .collect();
-        for lid in expired_loot {
+        for (lid, owner) in expired_loot {
             room.loot.remove(&lid);
-            broadcast_room(&room, &json!({ "op": "loot_gone", "id": lid }));
+            if lid.starts_with("hacthi-cargo:") {
+                room.social_runtime.remove(&lid);
+            }
+            let actors: Vec<_> = owner.as_deref().into_iter().collect();
+            broadcast_combat(
+                Some(state),
+                &room,
+                &json!({ "op": "loot_gone", "id": lid }),
+                &actors,
+                now_ms,
+            );
         }
     }
     if !simulation.publish(state, &mut room, "world.tick") {
@@ -4092,6 +4553,8 @@ async fn tick_room(
     room.snap_sq += 1;
     let sq = room.snap_sq;
     if room.map_id == "tam_ma"
+        || room.map_id == "tam_lo"
+        || room.map_id == "linh_thu"
         || room.map_id == "hu_thien_3"
         || matches!(
             room.map_id.as_str(),
@@ -4117,7 +4580,12 @@ async fn tick_room(
     let ef: Vec<Value> = room
         .enemies
         .values()
-        .map(|e| crate::systems::social_competitions::territory_enemy_snapshot(&room, e, now_ms))
+        .map(|e| {
+            let mut out =
+                crate::systems::social_activities::activity_enemy_snapshot(&room, e, now_ms);
+            out["dk"] = json!(doc_stacks::highest(&room, &e.id, now_ms) > 0);
+            out
+        })
         .collect();
     let pf: Vec<Value> = room
         .players

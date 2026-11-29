@@ -1718,23 +1718,27 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                 };
                 let targets = targets_in_radius(state, room, &owner, x, y, r, cap, now);
                 let mut positions = Vec::new();
-                for target in targets {
-                    if let Some((tx, ty)) = target_position(room, &target) {
+                for target in &targets {
+                    if let Some((tx, ty)) = target_position(room, target) {
                         positions.push(json!([tx, ty]));
                     }
-                    let (base, coef) = if room.players.contains_key(&target) {
+                    let (base, coef) = if room.players.contains_key(target) {
                         ("pvpDamage", "pvpCoef")
                     } else {
                         ("damage", "dmgCoef")
                     };
                     let damage = number(&d, base).max((power * number(&d, coef)).round());
-                    hit_target(state, room, &owner, &target, damage, &eff, power, now).await;
+                    hit_target(state, room, &owner, target, damage, &eff, power, now).await;
                 }
                 if !positions.is_empty() {
+                    let target_ids: Vec<_> = targets.iter().map(String::as_str).collect();
                     effect_fx(
+                        Some(state),
                         room,
                         &owner,
                         json!({"k":if bolt{"tran_loi_bao"}else{"tran_liet_hoa"},"x":x,"y":y,"t":positions}),
+                        &target_ids,
+                        now,
                     );
                 }
             }
@@ -1758,16 +1762,17 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                         * (1.0 + number(&d, "stackStep") * stacks as f64))
                         .round()
                         .max(1.0);
+                    let targets = targets_in_radius(state, room, &owner, x, y, r, maximum, now);
                     let mut positions = Vec::new();
-                    for target in targets_in_radius(state, room, &owner, x, y, r, maximum, now) {
-                        if let Some((tx, ty)) = target_position(room, &target) {
+                    for target in &targets {
+                        if let Some((tx, ty)) = target_position(room, target) {
                             positions.push(json!([tx, ty]));
                         }
                         hit_target(
                             state,
                             room,
                             &owner,
-                            &target,
+                            target,
                             damage,
                             &eye_def["effect"],
                             power,
@@ -1775,10 +1780,14 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                         )
                         .await;
                     }
+                    let target_ids: Vec<_> = targets.iter().map(String::as_str).collect();
                     effect_fx(
+                        Some(state),
                         room,
                         &owner,
                         json!({"k":"tran_tu_tuong","x":x+number(eye_def,"dx")*r,"y":y+number(eye_def,"dy")*r,"e":eye,"s":stacks,"t":positions}),
+                        &target_ids,
+                        now,
                     );
                 }
                 let seconds = interval as f64 / 1000.0;
@@ -1826,9 +1835,12 @@ async fn tick_effects_uncommitted(state: &Arc<AppState>, room: &mut MapRoom, now
                         "damage":(power*number(strike,"coef")).round().max(1.0),"effect":eff,"power":power,"nextAt":now+strike["noMs"].as_i64().unwrap_or(2000)}),
                     );
                     effect_fx(
+                        Some(state),
                         room,
                         &owner,
                         json!({"k":if key=="DAO_GIA"{"tran_dao_gia"}else{"tran_cuu_u"},"x":tx,"y":ty,"q":q,"ms":strike["noMs"],"r":strike["vung"]}),
+                        &[&target],
+                        now,
                     );
                 }
             }
@@ -1853,6 +1865,7 @@ mod tests {
             snap_sq: 0,
             snapshot_cache: Default::default(),
             players,
+            admission_reservations: Default::default(),
             enemies: HashMap::new(),
             loot: HashMap::new(),
             formations: HashMap::new(),

@@ -4,9 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { copyWebBundle, validateWebBundle } from '../../scripts/package-web.mjs';
 import { capturedPngCrcRepairs, repairPngCrc } from '../../scripts/repair-captured-png-crc.mjs';
+import { releaseManifestName, verifyReleaseManifest, writeReleaseManifest } from '../../scripts/frontend-release.mjs';
 
 function bundleFixture(t) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-package-'));
@@ -28,6 +30,7 @@ function mobileFixture(t) {
   for (const entry of [
     'scripts/package-mobile.mjs',
     'scripts/package-web.mjs',
+    'scripts/frontend-release.mjs',
     'scripts/repair-captured-png-crc.mjs',
     'mobile/mobile-server-config.cjs',
     'mobile/capacitor.config.json',
@@ -70,6 +73,32 @@ test('staging rejects an incomplete build before modifying an existing destinati
   fs.rmSync(path.join(source, 'assets/website/logo.png'));
   assert.throws(() => copyWebBundle(destination, source), /Missing web resource/);
   assert.equal(fs.existsSync(path.join(destination, 'assets/website/logo.png')), true);
+});
+
+test('staging carries a verified release inventory and rejects mixed releases before replacing output', (t) => {
+  const { source, destination } = bundleFixture(t);
+  for (const page of ['index.html', 'admin.html']) {
+    fs.appendFileSync(path.join(source, page), '<meta name="game2-frontend-release" content="1">');
+  }
+  assert.throws(() => copyWebBundle(destination, source), /Missing frontend release manifest/);
+  assert.equal(fs.existsSync(destination), false);
+  const manifest = writeReleaseManifest(source, ['index.html', 'admin.html', 'js/app.js', 'manifest.webmanifest'], { extraPaths: ['styles'] });
+  copyWebBundle(destination, source);
+  assert.deepEqual(verifyReleaseManifest(destination, { required: true }), manifest);
+  fs.writeFileSync(path.join(source, 'js/app.js'), 'different release');
+  assert.throws(() => copyWebBundle(destination, source), /Frontend release integrity mismatch: js\/app.js/);
+  assert.equal(fs.readFileSync(path.join(destination, 'js/app.js'), 'utf8'), 'js/app.js');
+});
+
+test('staging an older unmarked bundle removes the replaced release inventory', (t) => {
+  const { source, destination } = bundleFixture(t);
+  writeReleaseManifest(source, ['index.html', 'admin.html', 'js/app.js'], { extraPaths: ['styles'] });
+  copyWebBundle(destination, source);
+  assert.equal(fs.existsSync(path.join(destination, releaseManifestName)), true);
+  fs.unlinkSync(path.join(source, releaseManifestName));
+  copyWebBundle(destination, source);
+  assert.equal(fs.existsSync(path.join(destination, releaseManifestName)), false);
+  assert.equal(verifyReleaseManifest(destination), null);
 });
 
 test('staging refuses source overlap and resource traversal', (t) => {
@@ -312,10 +341,34 @@ printf 'release backend' > "$CARGO_TARGET_DIR/release/tutienpixel-server"
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(fs.readFileSync(cargoLog, 'utf8').trim().split('\n'), ['build', '--locked', '--release', '--bins']);
+  assert.deepEqual(fs.readFileSync(cargoLog, 'utf8').trim().split('\n'), ['build', '--locked', '--release', '--bin', 'tutienpixel-server']);
   assert.equal(fs.readFileSync(path.join(root, 'dist/backend/tutienpixel-server'), 'utf8'), 'release backend');
   assert.match(result.stdout, /Windows installer: build separately/);
   assert.match(result.stdout, /iOS native builds require macOS\/Xcode/);
+});
+
+test('Make backend builds lock dependencies and separate development from production releases', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-make-backend-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  const cargoLog = path.join(root, 'cargo-arguments');
+  fs.writeFileSync(path.join(bin, 'cargo'), '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$PIXEL_MAKE_CARGO_LOG"\nprintf "%s" "$CARGO_TARGET_DIR" > "$PIXEL_MAKE_TARGET_LOG"\n', { mode: 0o755 });
+  const targetDir = path.join(root, 'cargo output');
+  const targetLog = path.join(root, 'cargo-target');
+  for (const [target, expected] of [
+    ['build-backend', ['build', '--locked', '--bin', 'tutienpixel-server']],
+    ['release-backend', ['build', '--locked', '--release', '--bin', 'tutienpixel-server']],
+  ]) {
+    const result = spawnSync('make', ['--no-print-directory', '-f', fileURLToPath(new URL('../../Makefile', import.meta.url)), target], {
+      cwd: root,
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CARGO_TARGET_DIR: targetDir, PIXEL_MAKE_CARGO_LOG: cargoLog, PIXEL_MAKE_TARGET_LOG: targetLog },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readFileSync(cargoLog, 'utf8').trim().split('\n'), expected, target);
+    assert.equal(fs.readFileSync(targetLog, 'utf8'), targetDir);
+  }
 });
 
 test('server deployment embeds its own SQL source and builds from the independent repository', () => {
